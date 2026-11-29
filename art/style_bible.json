@@ -1,0 +1,54 @@
+{
+  "project": "SILO_V2",
+  "version": "0.1.0",
+  "art_direction": {
+    "name": "Gritty Illustrated Subterranean Industrial Cutaway (Style A)",
+    "references": [
+      "This War of Mine (cross-section framing & gritty atmospheric depth)",
+      "Barotrauma (industrial pipes, bulkheads, machinery silhouettes)",
+      "Alien / Severance (retro-industrial CRT terminals, brushed steel, austere lighting)"
+    ],
+    "camera_rule": "Strict orthographic side-on 2D architectural cutaway elevation. Perfectly horizontal floor and ceiling lines, strictly vertical left and right bulkhead walls. No angled isometric tilt. Designed to tile seamlessly in a 2D side-view game engine.",
+    "lighting_rule": "Balanced moody mid-key ambient lighting with clear form readability (avoid pitch-black crush so engine dynamic lights can sculpt shadows). Localized warm sodium-amber industrial lamps and cold phosphor-green or cyan CRT telemetry glows.",
+    "forbidden": [
+      "characters",
+      "people",
+      "silhouettes of workers",
+      "UI elements",
+      "text labels",
+      "watermarks",
+      "cutaway frame borders",
+      "bright daylight",
+      "clean futuristic sci-fi white plastic"
+    ]
+  },
+  "palette": {
+    "concrete_shadow": "#14181C",
+    "steel_dark": "#232A30",
+    "industrial_mid": "#3B444B",
+    "rust_accent": "#7A3E26",
+    "sodium_warm": "#E8A24A",
+    "crt_phosphor": "#45D68A",
+    "telemetry_cyan": "#4BC8D6",
+    "alert_crimson": "#D93B3B"
+  },
+  "grid_spec": {
+    "tile_px": 64,
+    "standard_room_px": [1024, 576],
+    "small_room_px": [512, 576],
+    "portrait_px": [256, 256]
+  },
+  "prompt_templates": {
+    "room_backdrop": "Strict orthographic side-on 2D architectural cutaway cross-section of {subject} inside an aging subterranean industrial silo. Perfectly flat horizontal floor slab at bottom, horizontal ceiling bulkhead at top, vertical steel-reinforced concrete walls on left and right, shallow dark recessed background depth. Gritty painterly hand-inked industrial game art style inspired by This War of Mine and Barotrauma: weathered poured concrete, riveted dark gunmetal steel, rust streaks, heavy bolted pipes, catwalks, grated steel decking. Balanced moody lighting with warm sodium-amber caged work lamps and subtle phosphor-green/cyan retro CRT telemetry displays. Empty room with NO people, NO characters, NO UI, NO text, NO borders, NO watermarks.",
+    "prop_sheet": "Clean orthographic side-view 2D game asset sprite sheet arranged in a neat {cols}x{rows} grid with generous spacing on a completely flat, solid uniform bright magenta (#FF00FF) chroma-key background. No drop shadows on the background, no overlapping cells. Gritty painterly industrial game art matching weathered gunmetal steel, rust accents, riveted machinery, retro-industrial CRT accents. Items: {items}. NO text, NO labels, NO grid lines, NO people.",
+    "portrait_sheet": "A neat {cols}x{rows} contact sheet grid of square head-and-shoulders character dossier portraits for an aging subterranean industrial silo. Gritty painterly illustration style (This War of Mine / Disco Elysium grounded realism), weathered faces, muted industrial jumpsuits and coveralls, subtle dramatic warm tungsten side-light against dark concrete bulkhead backdrop. Distinct ages, genders, and expressions: {subjects}. NO text, NO borders, NO badges with readable lettering."
+  },
+  "processing_defaults": {
+    "palette_harmonize_strength": 0.16,
+    "normal_strength": 2.4,
+    "normal_fine_weight": 0.45,
+    "normal_coarse_weight": 0.55,
+    "emission_luminance_threshold": 0.72,
+    "emission_saturation_boost": 1.25
+  }
+}

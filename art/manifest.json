@@ -1,0 +1,24 @@
+{
+  "version": "0.1.0",
+  "description": "Master asset manifest for SILO v2. Maps raw AI-generated sheets/images in art/raw/ to compiled, Godot-ready diffuse, normal, emission, and CanvasTexture resources in assets/.",
+  "quota_budget": {
+    "vertical_slice_target_generations": 15,
+    "notes": "Use multi-asset sheets (props 3x2, portraits 3x3) and reusable room shells to produce 60-80+ game assets within ~15 total image generations."
+  },
+  "assets": [
+    {
+      "id": "room_deep_pump_station",
+      "kind": "room_backdrop",
+      "tier": "deep_mechanical",
+      "raw_path": "art/raw/room_deep_pump_station_raw.png",
+      "out_dir": "assets/rooms/deep_mechanical",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.6,
+      "emission_threshold": 0.70,
+      "prompt_subject": "a deep-level subterranean water pumping station and IT telemetry alcove featuring a massive bolted centrifugal water pump, thick riveted overhead pressure pipes, rusted maintenance catwalk, caged warm amber industrial lamps, and a recessed retro-industrial CRT monitoring console on the right bulkhead"
+    }
+  ]
+}

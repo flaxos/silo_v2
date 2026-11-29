@@ -1,0 +1,163 @@
+# SILO v2 — Game Design Document (GDD)
+
+> **Working Title:** `silo_v2`  
+> **Engine:** Godot 4.4+ (2D/2.5D Stylized Cutaway with Dynamic Lighting & Shaders)  
+> **Genre:** Subterranean Institutional Thriller × Cutaway Survival Management  
+> **Inspirations:** *Frostpunk* (escalating crisis pressure & moral trade-offs) × *Beholder / Papers, Please* (surveillance, misinformation, institutional leverage) × *This War of Mine / Fallout Shelter* (moody side-on cutaway).
+
+---
+
+## 1. Product Thesis & v2 Philosophy
+
+**Playable core loop first. Atmosphere and visual readability first. Simulation depth only where the player can see it, feel it, and exploit it.**
+
+In `silo_v2`, you do not build a utopia from empty dirt, and you are not an omniscient mayor with a god cursor. You inherit an aging, vertically stratified underground industrial habitat housing **500–1,200 persistent dwellers** — and you run it from the shadows as the **Head of Information Systems (IT)**.
+
+Engineering holds the wrenches. Security holds the batons. Medical holds the clinics. The Council holds the gavel. **You hold the cables, sensors, door locks, dispatch algorithms, surveillance feeds, and the truth.**
+
+### Design Pillars
+1. **Shadow Power Over Brute Force:** You rarely solve a problem cleanly by brute authority. Your sharpest tools are deflection, conflation, telemetry spoofing, algorithmic bias, blackmail, and covert operatives — orchestrating chain reactions where rivals take the blame while IT keeps its hands clean.
+2. **The Spine Rules Space; IT Rules Speed:** A colossal central spiral staircase and heavily restricted freight lifts (**The Spine**) physically separate the Silo's tiers. Walking between Deep Mechanical and the Crown takes hours; IT signals cross the entire habitat in milliseconds.
+3. **Thin People, Thick Rooms, Emergent Heroes:** Every dweller in the Silo is a persistent simulated entity — searchable in IT terminals, trackable via badge swipes, capable of believing rumors, striking, or being recruited — without drowning the codebase in invisible biology or over-engineered micro-simulation.
+4. **Generational Succession ("Shadows"):** Power passes from mentor to apprentice. You choose, train, and test your own **IT Shadow** — and when you die, retire, or are forced out, **you become your Shadow**. Rival Department Heads pick their Shadows too, turning succession planning into a multi-generational chess game.
+5. **Gameplay Truth (3–4 Link Causality):** Crises emerge from real, readable infrastructure and social chains (`Pump Wear → Water Pressure Drop → Lower-Tier Rationing → Unrest & Agitators`), never arbitrary magic stat drops — and never 10-step metallurgical spreadsheets.
+6. **Mint Visual Craft From Sprint 0:** Gritty hand-inked painterly cutaway artwork backed by a quota-smart AI art pipeline, automatic normal maps, emission masks, and Godot 4 real-time `PointLight2D` lighting.
+
+---
+
+## 2. Setting & Original Lore Pillars
+
+`silo_v2` takes place in an original, self-contained subterranean habitat. It embraces the claustrophobic atmosphere and institutional tensions of subterranean survival fiction while maintaining **100% original worldbuilding, terminology, and characters**.
+
+- **The Habitat (Vertical Stratification):** A colossal cylindrical concrete-and-steel shaft sunk deep into bedrock, divided into three cultural and physical strata:
+  - **The Crown (Upper Tiers):** Council chambers, administration, civic plazas, clean air, privileged apartments, and the Topside Sensor Hub.
+  - **The Mid-Decks (Middle Tiers):** Dense residential blocks, clinics, canteens, hydroponics, Security headquarters, and the **IT Core**.
+  - **The Deep (Lower Tiers):** Water pumps, generators, workshops, recycling/scrubbers, ore/scrap reclamation, and sweltering worker dorms.
+- **The Spine (Critical Spatial & Political Pillar):** The central vertical shaft housing a steep spiral stairwell and tightly regulated mechanical freight lifts. No passenger elevators exist for common citizens. Vertical movement is slow, tiring, and choke-pointed — creating natural social stratification, delayed physical responses during emergencies, and massive strategic value for lift priority overrides and stairwell lock-gates.
+- **The Legacy Vault:** A concealed, air-gapped server vault accessible only to the Head of IT and their designated Shadow. It holds generational audit ledgers, unredacted sensor archives, blackmail dossiers, emergency override keys, and the accumulated secrets of every past IT Director.
+- **The Topside Feed (Surface Lenses):** Public civic screens display live telemetry from external atmospheric cameras at the Silo crown. Maintaining, filtering, or doctoring external sensor telemetry is an IT-exclusive leverage point tied to existential citizen anxiety.
+- **Pre-Silo Relics (Light Systemic Flavor):** Occasional unsanctioned pre-Silo hardware or artifacts circulate in the underground economy. They are not the sole plot axis, but serve as high-value contraband for blackmail, framing rivals, or covert bargaining.
+
+---
+
+## 3. Core Gameplay Loop & Time Model
+
+### Watch Cycles (Making Generations Playable)
+Time advances in **Watch Cycles**, where **1 Cycle = 1 compressed Silo Month** (`12 Cycles = 1 Silo Year`).
+- **Real-Time With Pause:** `Pause`, `0.5×` (tactical crisis slow-mo), `1×` (~90–120 real seconds per Cycle), `2×`, and `4×`.
+- **Visual Shift Rhythm:** Each Cycle sweeps through a rich ambient lighting rhythm (Work Shift → Evening Rush → Night Maintenance), making the cutaway feel alive while letting **1 Silo Year pass in ~18–24 real minutes**.
+- **Why this scale works:** A 30-Cycle **"First Watch"** campaign spans ~2.5 years (plenty of time to select/train your IT Shadow and survive a Department Head succession crisis), and **Endless Mode** naturally spans decades and multiple generations of Shadow handovers!
+
+### The Minute-to-Minute Loop
+```
+OBSERVE CUTAWAY & TELEMETRY (spotting brownouts, wear, crowds, anomalies, rumors)
+        ↓
+INVESTIGATE & WIRE-TAP (click rooms/dwellers, read badge logs, uncover secrets/culprits)
+        ↓
+CHOOSE YOUR PLAY (Clean Fix vs. Shadow-Ops Smoke & Mirrors vs. Hard Override)
+        ↓
+WATCH SYSTEMIC CHAIN UNFOLD (blame shifts, crowds move, factions clash, wear compounds)
+        ↓
+MANAGE FALLOUT (Habitat Integrity vs. Civil Unrest vs. IT Suspicion + Shadow Grooming)
+```
+
+---
+
+## 4. The Tension Triangle & Resources
+
+### Three Global Failure / Pressure Axes
+1. **Habitat Integrity (Survival):** If core life support collapses permanently (prolonged blackout, dry reservoir, toxic air, famine), the Silo fails.
+2. **Civil Unrest (Public Order):** Driven by shortages, dark/cold tiers, unequal rations, harsh crackdowns, and inflammatory rumors. Escalates from *Grumbling → Work Slowdowns → Strikes → Sector Riots → Open Rebellion*.
+3. **IT Suspicion (Your Cover):** Tracks how much the Council, Security, and public suspect IT is manipulating systems or fabricating telemetry.
+   - *Low (0–30%):* IT operates unseen as "neutral technicians."
+   - *Elevated (31–60%):* Rival Heads double-check reports; Council demands audits; spoofing gets harder.
+   - *High (61–85%):* Security patrols IT decks; rivals launch counter-investigations; whistleblowers hunt for proof.
+   - *Critical (86–100%):* Formal Purge / Raid on IT Core — survive via desperate coup/blackmail or be removed from office (triggering forced Shadow succession or Game Over if compromised).
+
+### Five Tight Core Resources (3–4 Link Causality Max)
+| Resource | Source | Consumers / Impact |
+|---|---|---|
+| **Power (MW)** | Deep Generators / Turbines | Lights, Pumps, Scrubbers, Lifts, IT Servers. Deficit triggers localized tier brownouts/blackouts. |
+| **Water & Air (%)** | Deep Pumps + Scrubbers | Required by all tiers. Drops trigger sickness, productivity loss, and rapid unrest. |
+| **Rations** | Hydroponics + Canteens | Feeds dwellers by tier priority. Shortages fuel resentment, theft, and riots. |
+| **Spare Parts** | Deep Workshop + Reclamation | Consumed by Engineering to repair machine wear. Bottlenecks force triage choices. |
+| **IT Compute / Bandwidth** | IT Server Core (Powered) | **Player's active operational budget** — allocated across Surveillance, Spoofing, Automated Dispatch, Comms Spin, and Vault Decryption. |
+
+---
+
+## 5. Shadow Power: Indirect Manipulation & Chain Playbook
+
+The player does **not** directly command Engineering crews or Security squads. Instead, IT pulls five tiers of levers — designed to chain together into creative, low-fingerprint sequences:
+
+| Lever Category | Example Player Actions | Suspicion Risk | Systemic Outcome |
+|---|---|---|---|
+| **1. Telemetry Spoofing** | Mask a failing pump; trigger a fake gas/radiation alert in Sector 4; delay warning beacons | Low–Med (high if caught!) | Redirects Engineering/Security physically via The Spine; clears protesting crowds without ordering a crackdown. |
+| **2. Framing & Conflation** | Doctor a maintenance audit; merge two unrelated incidents into one memo; spin a blackout as Deep-tier sabotage | Low–Med | Shifts blame onto a rival Department Head or faction; turns workers against Engineering or Council instead of IT. |
+| **3. Algorithmic Bias** | Quietly tilt ration weights, clinic triage queues, freight lift schedules, or aptitude exam scores | Very Low (stacks if greedy) | Gradually starves or rewards specific tiers; rigs who gets promoted to a rival's Shadow! |
+| **4. Surveillance & Leverage** | Tap room CCTV/comms; pull citizen badge logs; recruit informants; open a Blackmail Dossier | Low (costs Compute) | Uncovers real secrets (hoarding, contraband relics, negligence, covert meetings) to coerce Heads or drop as public distractions. |
+| **5. Hard Overrides** | Lock blast doors; cut tier lighting/comms; halt freight lifts; revoke individual badges | **High** | Instant physical control during emergencies — leaves obvious IT fingerprints and spikes Suspicion. |
+
+### Signature "Smoke & Mirrors" Combo Examples
+- **The Phantom Leak:** Deep mechanics plan a strike in Pump Room B. Instead of calling Security (spiking Unrest + IT Suspicion), you spoof a *coolant leak alarm* on their floor → automatic evacuation clears the strike meeting → while Engineering scrambles, you quietly slip a ration boost to the loudest shift foreman to fracture the union.
+- **The Poisoned Heir:** Security Chief is suspicious of you and aging toward retirement. You tap his office, find his favored Shadow candidate's hidden black-market relic trade, and tweak the Council aptitude ledger so a pliant candidate you already have dirt on inherits Security instead.
+- **The Scapegoat Cascade:** A real water shortage hits Mid-Decks. You suppress the pump wear diagnostic for 1 Cycle while leaking authentic (cherry-picked) Crown luxury water-usage logs to Mid-Deck terminals → Mid-Decks protest the Council instead of investigating why IT's dispatch queue stalled.
+
+---
+
+## 6. Simulation Scale Architecture: "Thin People, Thick Rooms, Emergent Heroes"
+
+`silo_v2` simulates **every dweller (500–1,200 persistent citizens)** cleanly at 60+ FPS with zero v1 bloat.
+
+### Layer 1: Thin Persistent Dwellers (All 500–1,200 Citizens)
+Stored in flat, cache-friendly arrays (`DwellerStore`) updating in `< 1 ms` per tick:
+- `id`, `name`, `age`, `home_level`, `work_room`, `department`, `shift`, `current_room`, `health`, `morale`, `grievance`, `trust_in_it`, `rumor_id`, `badge_flags`, `is_informant`, `secret_tag`.
+- **No** Mendelian genetics, inbreeding math, romance matrices, or individual cell-level pathfinding.
+- Every dweller commutes visually through **The Spine** and rooms via Godot `MultiMeshInstance2D` (single draw call), leaves real badge logs, contributes real labor/demand, catches rumors in shared rooms, and can be inspected, tracked, badge-revoked, or recruited into your Shadow Network.
+
+### Layer 2: Thick Rooms & Machines (~25–40 Distinct Rooms Across 8–12 Levels)
+Each room tracks lighting/power state, machine wear, active workers, crowd density, surveillance coverage (blind spot vs. wired CCTV), active spoofed telemetry, and local unrest/rumor density.
+
+### Layer 3: Named Figures, Shadows & Emergent Heroes (~15–25 High-Detail Characters)
+- **5 Department Heads:** **Engineering**, **Security**, **Medical**, **Council (Mayor)**, and **Deep Operations / Labor**. Each has Age, Loyalty/Suspicion toward IT, Agenda, hidden Secrets, and a **designated Shadow**.
+- **Your IT Shadow:** Recruited directly from the real population (filtering by Technical Skill, Discretion, Ambition, Loyalty). Assign them shadowing tasks, Vault access, and risky ops to train them. When you age out, die, or are ousted cleanly, **the camera cuts to the Legacy Vault handover and you play on as your Shadow**, inheriting their reputation, traits, and any enemies you made!
+- **Covert Shadow Network (Recruited Operatives):** Recruit ordinary dwellers from the crowd (using favors, pay/rations, or leverage) to serve as eyes in CCTV blind spots, whisper counter-rumors, plant contraband relics, or watch rival Shadows.
+- **Emergent Agitators & Whistleblowers:** When any regular citizen crosses critical grievance/suspicion thresholds, the simulation promotes them into a named **Flashpoint Character** with a portrait and active scheme — emerging organically from real habitat neglect or heavy-handed IT actions.
+
+---
+
+## 7. Campaign & Multi-Generational Endless Mode
+
+### Phase 1: "First Watch" Campaign (30 Watch Cycles / ~2.5 Silo Years)
+- **Opening Hook (Diegetic Tutorial):** Your predecessor — the dying Head of IT — hands you the physical key to the **Legacy Vault**. You *begin* the game stepping up from IT Shadow to Head of IT, immediately choosing your own Shadow while inheriting three quietly ticking problems.
+- **Act I (Cycles 1–10 — Inherited Decay):** Learn telemetry, brownout triage, Spine lift routing, and subtle spoofing/framing while selecting your IT Shadow.
+- **Act II (Cycles 11–20 — Faction Fracture):** Rival Department Head succession struggle, emergent Deep-tier agitators, covert informant recruiting, contraband relic & blackmail chains.
+- **Act III (Cycles 21–30 — The Great Strain):** Compounding Deep infrastructure failure collides with a political crisis (Rebel Push vs. Council Crackdown vs. Topside Lens Anomaly).
+- **Endings:** *The Unseen Hand* (Shadow Puppetmaster), *The Glass Silo* (Reformer / Transparent Survival), *Iron Spine* (Authoritarian Security State), *Purged From the Vault* (Exposed & Deposed), or *Dark Silo* (Habitat Collapse).
+
+### Phase 2: Multi-Generational Endless Mode
+Upon completing First Watch (or launching directly into Endless), the campaign unlocks into **Generational Survival**:
+- Years roll across decades; Heads and players retire or die and hand over power to groomed Shadows.
+- The **Legacy Vault** accumulates generational history — buried cover-ups from 20 years ago can resurface to haunt your successor!
+- Aging habitat entropy escalates across generations, demanding ever sharper shadowcraft.
+
+---
+
+## 8. Visual Direction, UI & Quota-Smart AI Art Pipeline
+
+- **Locked Aesthetic (Style A):** Gritty illustrated 2.5D orthographic side-on cutaway (*This War of Mine* × *Barotrauma* × *Alien* retro-industrial tech). Weathered poured concrete, riveted gunmetal steel, rust streaks, warm sodium-amber lamps, and phosphor-green/cyan CRT glows.
+- **Dynamic 2D Lighting:** Every room backdrop and prop compiles with an auto-generated **multi-scale Sobel Normal Map (`_n.png`)** and **Emission Mask (`_e.png`)** bundled into a Godot 4 `CanvasTexture` (`.tres`). Power loss dims `PointLight2D` sources in real time, leaving only battery-backed CRT screens and crimson emergency beacons glowing in the dark.
+- **Diegetic Industrial HUD:** Minimalist brushed-steel & amber/green CRT tactical overlays — zero walls of prose. Crisp 2-line alerts, click-to-locate Spine zoom, clean dossier cards with portraits, and visual telemetry bars.
+- **Quota-Smart AI Art Pipeline:** Built directly into `art/` and `tools/art_pipeline/compile_assets.py`. Uses Antigravity `image-generator` with **style-anchor reference locking** and **multi-asset sheets** (`3×2` prop sheets, `3×3` portrait sheets, reusable tier room shells) to produce **70–90+ cohesive Godot assets in ~15–20 total image generations**.
+- **Audio Scope:** Music and sound effects are **explicitly deferred** beyond the core roadmap until all gameplay, QoL, and hardening milestones are complete.
+
+---
+
+## 9. Explicit Non-Goals (Anti-v1 Guardrails)
+
+To guarantee `silo_v2` never repeats v1's over-engineering trap, the following are **strictly prohibited**:
+1. **No headless-only sprints** after Sprint 0 — every sprint must launch into a visibly improved, playable Godot build.
+2. **No invisible deep biology/sociology** (no Mendelian blood genetics, inbreeding coefficients, bilateral romance graphs, or SEIR contact-tracing matrices).
+3. **No 10-step metallurgical mass-conservation chains** — infrastructure chains stay ≤ 4 causal links.
+4. **No browser debug viewer or parallel web frontend** — Godot 4 native game UI *is* the sole playable interface.
+5. **No "anti-magic bureaucratic impotence"** — every player action must feel tactile, readable, and impactful (with real Suspicion/Unrest trade-offs rather than disclaimers about what it cannot do).
+6. **No audio/music implementation** during Sprints 0–10.
