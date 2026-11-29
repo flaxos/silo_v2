@@ -1,7 +1,7 @@
 class_name InspectorPanel
 extends PanelContainer
 ## Right-side diegetic tactical Inspector & Shadow-Ops Console
-## 5 tabs: INSPECT (I) | OPS (O) | SHADOW (U) | NET (N) | HEADS (H)
+## 6 tabs: INSPECT (I) | OPS (O) | VAULT (V) | SHADOW (U) | NET (N) | HEADS (H)
 ## Strictly read-only presentation: emits command signals for SiloStage -> WorldState.enqueue_command().
 
 signal command_requested(cmd_type: String, payload: Dictionary)
@@ -10,14 +10,16 @@ signal focus_dweller_requested(dweller_id: int)
 
 const TAB_INSPECT := 0
 const TAB_OPS := 1
-const TAB_SHADOW := 2
-const TAB_NETWORK := 3
-const TAB_HEADS := 4
+const TAB_VAULT := 2
+const TAB_SHADOW := 3
+const TAB_NETWORK := 4
+const TAB_HEADS := 5
 
 var _active_tab: int = TAB_INSPECT
 var _tab_buttons: Array[Button] = []
 var _inspect_box: VBoxContainer
 var _ops_box: VBoxContainer
+var _vault_tab: VaultTabView
 var _shadow_tab: ShadowTabView
 var _network_tab: NetworkTabView
 var _heads_box: VBoxContainer
@@ -40,16 +42,17 @@ var _portrait_cache: Dictionary = {}
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(392.0, 0.0)
+	custom_minimum_size = Vector2(416.0, 0.0)
 	add_theme_stylebox_override("panel", _panel_style(Color(0.055, 0.072, 0.088, 0.95), Color(0.24, 0.31, 0.36, 1.0)))
 	_build_layout()
 	set_tab(TAB_INSPECT)
 
 
 func set_tab(tab_idx: int) -> void:
-	_active_tab = clampi(tab_idx, 0, 4)
+	_active_tab = clampi(tab_idx, 0, 5)
 	_inspect_box.visible = (_active_tab == TAB_INSPECT)
 	_ops_box.visible = (_active_tab == TAB_OPS)
+	_vault_tab.visible = (_active_tab == TAB_VAULT)
 	_shadow_tab.visible = (_active_tab == TAB_SHADOW)
 	_network_tab.visible = (_active_tab == TAB_NETWORK)
 	_heads_box.visible = (_active_tab == TAB_HEADS)
@@ -64,6 +67,8 @@ func refresh(ws: WorldState, selected_room_id: String, selected_dweller_id: int)
 			_refresh_inspect(ws, selected_room_id, selected_dweller_id)
 		TAB_OPS:
 			_refresh_ops(ws)
+		TAB_VAULT:
+			_vault_tab.refresh(ws)
 		TAB_SHADOW:
 			_shadow_tab.refresh(ws)
 		TAB_NETWORK:
@@ -73,12 +78,22 @@ func refresh(ws: WorldState, selected_room_id: String, selected_dweller_id: int)
 
 
 func _update_tab_badges(ws: WorldState) -> void:
-	if _tab_buttons.size() < 5:
+	if _tab_buttons.size() < 6:
 		return
+	var v := ws.vault
+	var urgent := v.audit_active or not v.active_topside_dilemma.is_empty()
+	var vault_items := v.get_active_dossier_count() + v.relics.size()
+	if urgent:
+		_tab_buttons[TAB_VAULT].text = "VAULT!"
+	elif vault_items > 0:
+		_tab_buttons[TAB_VAULT].text = "VLT(%d)" % vault_items
+	else:
+		_tab_buttons[TAB_VAULT].text = "VAULT"
+
 	if ws.network.it_shadow.is_empty():
-		_tab_buttons[TAB_SHADOW].text = "SHADOW*"
+		_tab_buttons[TAB_SHADOW].text = "SHAD*"
 	elif ws.network.can_voluntary_succession():
-		_tab_buttons[TAB_SHADOW].text = "SHADOW✓"
+		_tab_buttons[TAB_SHADOW].text = "SHAD✓"
 	else:
 		_tab_buttons[TAB_SHADOW].text = "SHADOW"
 
@@ -98,13 +113,14 @@ func _build_layout() -> void:
 	root.add_theme_constant_override("separation", 8)
 	margin.add_child(root)
 
-	# 5-tab selector strip
+	# 6-tab selector strip
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
+	tabs.add_theme_constant_override("separation", 3)
 	root.add_child(tabs)
 	var tab_specs := [
-		["INSPECT", "Inspect selected citizen or room [Hotkey: I].\nRecruit Informants, designate an IT Shadow, or run room Spoofs & Overrides."],
+		["INSPECT", "Inspect selected citizen or room [Hotkey: I].\nWiretap rooms, recruit Informants, designate an IT Shadow, or run Spoofs & Overrides."],
 		["OPS", "Global Shadow-Ops [Hotkey: O].\nFrame rival departments to deflect Unrest and bias Ration, Porter, and Maintenance queues."],
+		["VAULT", "Legacy Vault, Relics & Crises [Hotkey: V].\nCoerce/Leak/Bury Blackmail Dossiers, Plant/Barter Contraband Relics, resolve Topside Feed anomalies, and survive Security Raids."],
 		["SHADOW", "IT Shadow & Succession [Hotkey: U].\nBrowse all 800+ citizens, train your IT Shadow, grant Legacy Vault access, and hand over leadership."],
 		["NET", "Informants & Flashpoints [Hotkey: N].\nCommand recruited Informants and counter Emergent Agitators & Whistleblowers."],
 		["HEADS", "Department Heads & Rival Shadows [Hotkey: H].\nTrack loyalty/suspicion and rig Aptitude Ledgers to flip rival department heirs."],
@@ -163,7 +179,13 @@ func _build_layout() -> void:
 	content_holder.add_child(_ops_box)
 	_build_global_ops_ui()
 
-	# TAB 2: IT SHADOW & SUCCESSION
+	# TAB 2: LEGACY VAULT, BLACKMAIL DOSSIERS, RELICS & TOPSIDE FEED
+	_vault_tab = VaultTabView.new()
+	_vault_tab.command_requested.connect(func(c: String, p: Dictionary) -> void: command_requested.emit(c, p))
+	_vault_tab.focus_room_requested.connect(func(rid: String) -> void: focus_room_requested.emit(rid))
+	content_holder.add_child(_vault_tab)
+
+	# TAB 3: IT SHADOW & SUCCESSION
 	_shadow_tab = ShadowTabView.new()
 	_shadow_tab.command_requested.connect(func(c: String, p: Dictionary) -> void: command_requested.emit(c, p))
 	_shadow_tab.focus_dweller_requested.connect(func(did: int) -> void: focus_dweller_requested.emit(did))
@@ -371,6 +393,15 @@ func _refresh_citizen_dossier(ws: WorldState, cid: int) -> void:
 	btn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_BADGE, {"dweller_id": cid}))
 	_ins_actions_box.add_child(btn)
 
+	var cur_rid := str(dos["current_room"])
+	var b_cur_room := _make_btn(
+		"INSPECT ROOM: %s" % _room_name(ws, cur_rid).to_upper(),
+		Color(0.14, 0.24, 0.28, 1.0),
+		"Switch inspector to %s so you can Wiretap, Spoof, Lock Doors, or Cut Breaker on this room." % _room_name(ws, cur_rid)
+	)
+	b_cur_room.pressed.connect(func() -> void: focus_room_requested.emit(cur_rid))
+	_ins_actions_box.add_child(b_cur_room)
+
 	var b_home := _make_btn("LOCATE HOME DECK", Color(0.16, 0.22, 0.26, 1.0), "Fly camera directly to this citizen's residential bay.")
 	var h_rid := str(dos["home_room"])
 	b_home.pressed.connect(func() -> void: focus_room_requested.emit(h_rid))
@@ -386,6 +417,8 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 	var cut := bool(r.get("breaker_cut", false))
 	var mask_t := float(r.get("spoof_mask_cycles", 0.0))
 	var haz_t := float(r.get("fake_hazard_cycles", 0.0))
+	var tap_t := float(r.get("wiretap_cycles", 0.0))
+	var crisis := str(r.get("crisis_state", VaultAndCrises.CRISIS_NONE))
 
 	_ins_title.text = str(r["name"]).to_upper()
 	_ins_sub.text = "LEVEL %02d · %s · %s" % [int(r["level"]), str(r["tier"]).to_upper(), str(r["department"]).to_upper()]
@@ -404,13 +437,26 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 		lines += "[color=#4bc8d6]● TELEMETRY MASK ACTIVE (%.1f cyc)[/color]\n" % mask_t
 	if haz_t > 0.0:
 		lines += "[color=#f0a442]● FAKE HAZARD ALARM ACTIVE (%.1f cyc)[/color]\n" % haz_t
+	if tap_t > 0.0:
+		lines += "[color=#45e0e6]● COVERT WIRETAP ACTIVE (%.1f cyc)[/color]\n" % tap_t
+	if crisis != VaultAndCrises.CRISIS_NONE:
+		lines += "[color=#f04842]⚠ ACTIVE CRISIS: %s[/color]\n" % crisis.to_upper()
 	_ins_stats.text = lines
 
-	var key := "room_%s_%s_%s" % [rid, str(locked), str(cut)]
+	var key := "room_%s_%s_%s_%s" % [rid, str(locked), str(cut), str(tap_t > 0.0)]
 	if key == _last_inspected_key:
 		return
 	_last_inspected_key = key
 	_clear_actions()
+
+	var b_tap := _make_btn(
+		"WIRETAP ACTIVE" if tap_t > 0.0 else "SURVEILLANCE: WIRETAP ROOM (14 CMP · +2.5 SUSP)",
+		Color(0.11, 0.24, 0.30, 1.0),
+		"Tap room CCTV & comms for 3 Cycles to uncover a Blackmail Dossier on this department's Head inside VAULT [V] (Scapegoat Cascade Step 1)."
+	)
+	b_tap.disabled = (tap_t > 0.0)
+	b_tap.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": rid}))
+	_ins_actions_box.add_child(b_tap)
 
 	var b_mask := _make_btn(
 		"SPOOF: MASK FAULT (18 CMP · +5 SUSP)",

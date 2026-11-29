@@ -358,13 +358,13 @@ func step_simulation(
 
 		var local_stress := 0.0
 		if pwr_state == 1:
-			local_stress = 5.5
+			local_stress = 7.5
 		elif pwr_state == 2:
-			local_stress = 12.0
+			local_stress = 22.0
 		elif pwr_state == 3:
-			local_stress = 9.0
+			local_stress = 12.0
 		if room_locked[cur] == 1:
-			local_stress += 10.0
+			local_stress += 18.0
 
 		var local_ration_pain := ration_shortage
 		if ration_bias == 1:

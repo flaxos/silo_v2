@@ -92,6 +92,26 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   3. Planned a skippable **Guided Watch Missions** track in Sprint 10 (supported by Sprint 7 progressive disclosure) that turns core UAT scenarios directly into playable hands-on tutorial missions — teaching deep mechanics natively without dumbing down the sim or over-complicating the UI.
 - **Consequences:** Crisp right-side-up crowd visuals, self-documenting HUD controls at hover, and a clear onboarding roadmap for release readiness.
 
+## ADR-012: Systemic Action-Triggered Smoke & Mirrors Chains & 85% Security Raid Escalation Window
+- **Date:** Sprint 3
+- **Status:** Accepted
+- **Context:** Sprint 3 requires multi-step Smoke & Mirrors manipulation chains, a dedicated Legacy Vault Blackmail & Contraband Relic system, Topside Feed dilemmas, and a Security Raid escalation when IT Suspicion breaches 85%. Implementing event chains as passive multiple-choice modal popups would disconnect manipulation from the live cutaway.
+- **Decision:**
+  1. Built `VaultAndCrises` (`src/sim/ops/vault_and_crises.gd`) driven by `data/event_chains.json` so multi-step chains emerge directly from real player actions across cutaway rooms and the Legacy Vault (`Wiretap Room → Uncover Dossier → Leak` = *Scapegoat Cascade*; `Strike/High-Grievance Room → Fake Hazard Alarm` = *Phantom Leak*; `Plant Contraband Relic → Coerce/Leak` = *Contraband Frame-Up*), awarding a tangible `Smoke Cover` window (2× Suspicion decay).
+  2. Added an interactive **85% → 100% IT-Core Security Audit Raid** escalation window before `OUTCOME_PURGED`, giving players tactical crisis counterplay (coercing Security Chief Graves with a Vault dossier aborts the raid outright; sealing IT Core doors or faking a gas alarm stalls it by 65%; leaking a dossier slashes progress by 35%).
+  3. Kept all cutaway crisis feedback (Wiretap blinking LEDs, Strike caution barricades, Riot cross-barricades, and agitated center crowd clustering) inside existing `RoomBayView` and `CrowdRenderer` draw paths with zero extra SceneTree nodes and zero AI art quota spent.
+- **Consequences:** Multi-step covert plays feel tactile, readable, and directly linked to real cutaway state while keeping 1,000-dweller ticks under `2 ms`.
+
+## ADR-013: Automated Live-Scene UAT Harness & Per-Sprint Signed Android APK Release Pipeline
+- **Date:** Sprint 3 (Release Automation)
+- **Status:** Accepted
+- **Context:** To enable away-from-PC playtesting on Android devices and catch real UI/UX/state regressions before human UAT (such as the Raid door-seal instant-purge trap and upside-down `QuadMesh` silhouettes), unit tests alone are insufficient and manual Android exports slow down sprint handoffs.
+- **Decision:**
+  1. Added `tools/uat_runner.gd`, an automated end-to-end live-scene UAT harness that instantiates `silo_stage.tscn` and drives every sprint's player workflows through real HUD signals, tabs, modals, and `_process()` ticks, outputting a timestamped verification report (`builds/uat_report_<tag>.txt`).
+  2. Configured Android Vulkan `mobile` rendering (`rendering_method.mobile="mobile"`, ETC2/ASTC VRAM compression, landscape orientation, touch mouse emulation, 1-finger drag pan + 2-finger pinch zoom in `CutawayCamera`) and `export_presets.cfg` excluding dev-only folders (`art/*, tests/*, builds/*, docs/*, tools/*`).
+  3. Added `tools/release_sprint.sh` (and `.github/workflows/sprint-release-apk.yml`) to automate `import → test_runner → uat_runner → Godot Android APK export → apksigner/aapt2 verification → GitHub Release upload` with every sprint release.
+- **Consequences:** Every sprint release automatically ships a verified, installable Android APK (`arm64-v8a` + `armeabi-v7a`) alongside a full automated UAT report on GitHub Releases.
+
 
 
 

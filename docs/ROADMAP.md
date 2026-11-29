@@ -86,7 +86,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
   - **Art Budget:** 1–2 generations (`portraits_crowd_agitators_sheet` `3×3` + optional `props_ops_sheet` `3×2`).
 - **Definition of Done / Human Playtest Gate:** Recruit an IT Shadow, rig Engineering's Shadow selection, recruit 2 Deep-tier informants, and trigger an emergent Agitator from a neglected level.
 
-### Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail & Rebellions
+### Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail & Rebellions *(COMPLETED & CONDITIONALLY UAT-APPROVED — ANDROID APK RELEASED)*
 - **Player-Facing Goal:** Execute multi-step indirect manipulation sequences where IT orchestrates misdirection, blackmail, and faction infighting — or pushes too hard and ignites a multi-tier riot or Security raid.
 - **Deliverables:**
   - **Chainable Incident & Misdirection Engine:** Systemic multi-stage event chains where one action feeds another (e.g., *Wiretap → Uncover Hoarding → Conflate with Water Shortage → Redirect Crowd Anger to Council → Quietly Fix Pump Unnoticed*).

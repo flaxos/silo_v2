@@ -202,6 +202,63 @@
       "coopt_ration_cost": 2.0
     }
   },
+  "sprint3": {
+    "wiretap": {
+      "compute_cost": 14.0,
+      "suspicion_delta": 2.5,
+      "duration_cycles": 3.0,
+      "uncover_delay_cycles": 0.55
+    },
+    "vault": {
+      "coerce_compute": 12.0,
+      "coerce_suspicion": 3.5,
+      "coerce_loyalty_boost": 26.0,
+      "coerce_head_suspicion_drop": 24.0,
+      "leak_compute": 14.0,
+      "leak_suspicion": 2.5,
+      "leak_unrest_relief": 14.0,
+      "leak_smoke_cover_cycles": 2.5,
+      "bury_compute": 4.0,
+      "bury_suspicion_relief": 2.5
+    },
+    "relics": {
+      "first_spawn_cycles": 0.65,
+      "spawn_interval_cycles": 2.4,
+      "max_held": 5,
+      "plant_compute": 16.0,
+      "plant_suspicion": 3.5,
+      "barter_compute_gain": 16.0,
+      "barter_unrest_relief": 8.0,
+      "suppress_compute": 6.0,
+      "suppress_suspicion_relief": 4.5
+    },
+    "topside": {
+      "first_dilemma_cycles": 0.95,
+      "interval_cycles": 3.0,
+      "unresolved_unrest_per_cycle": 2.4,
+      "filter_compute": 14.0,
+      "filter_suspicion": 3.0,
+      "filter_unrest_relief": 6.0,
+      "spin_compute": 18.0,
+      "spin_suspicion": 4.5,
+      "spin_unrest_relief": 11.0,
+      "censor_compute": 8.0,
+      "censor_suspicion": 9.5,
+      "censor_unrest_relief": 4.0
+    },
+    "crises": {
+      "strike_room_grievance": 48.0,
+      "strike_dark_room_grievance": 38.0,
+      "strike_clear_grievance": 34.0,
+      "riot_room_grievance": 68.0,
+      "riot_global_unrest": 66.0,
+      "riot_unrest_per_cycle": 3.0,
+      "riot_wear_per_cycle": 7.5,
+      "audit_suspicion_threshold": 85.0,
+      "audit_progress_per_cycle": 34.0,
+      "audit_locked_door_mult": 0.35
+    }
+  },
   "rumors": {
     "0": "No active rumor",
     "1": "Deep pumps are failing again — ration cuts coming",
@@ -212,6 +269,7 @@
     "6": "IT terminals are doctoring telemetry logs",
     "7": "Gas leak reported — crews scrambling down the Spine",
     "8": "Quiet word on the landings: IT kept the lower tiers fed",
-    "9": "A grassroots organizer is rallying workers against tier neglect"
+    "9": "A grassroots organizer is rallying workers against tier neglect",
+    "10": "Did you see the Crown viewscreen?! Something moved on the horizon..."
   }
 }

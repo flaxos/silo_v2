@@ -10,12 +10,14 @@ const SIM_CONFIG_PATH := "res://data/sim_config.json"
 const LAYOUT_CONFIG_PATH := "res://data/silo_layout.json"
 const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
 const DEPT_CONFIG_PATH := "res://data/departments.json"
+const CHAINS_CONFIG_PATH := "res://data/event_chains.json"
 
 var world_state: WorldState
 var sim_config: Dictionary = {}
 var layout_config: Dictionary = {}
 var balance_config: Dictionary = {}
 var dept_config: Dictionary = {}
+var chains_config: Dictionary = {}
 
 var _backdrop_frame: SiloBackdropFrame
 var _spine_view: SpineShaftView
@@ -49,9 +51,10 @@ func _ready() -> void:
 	layout_config = _load_json(LAYOUT_CONFIG_PATH)
 	balance_config = _load_json(BALANCE_CONFIG_PATH)
 	dept_config = _load_json(DEPT_CONFIG_PATH)
+	chains_config = _load_json(CHAINS_CONFIG_PATH)
 
 	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config)
 
 	_light_tex = _create_radial_light_texture()
 	_unshaded_add_mat = CanvasItemMaterial.new()
@@ -360,7 +363,7 @@ func _restart_watch() -> void:
 	if world_state != null:
 		world_state.dispose()
 	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config)
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
 	_set_selected_room("l06_water_reservoir_tanks")
@@ -395,6 +398,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_O:
 				_hud.open_tab(InspectorPanel.TAB_OPS)
 				get_viewport().set_input_as_handled()
+			KEY_V:
+				_hud.open_tab(InspectorPanel.TAB_VAULT)
+				get_viewport().set_input_as_handled()
 			KEY_U:
 				_hud.open_tab(InspectorPanel.TAB_SHADOW)
 				get_viewport().set_input_as_handled()
@@ -411,7 +417,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			var wpos := get_global_mouse_position()
-			var picked_cit := _crowd_renderer.pick_citizen_at(wpos, 26.0 / maxf(_camera.zoom.x, 0.35))
+			var picked_cit := _crowd_renderer.pick_citizen_at(wpos, 16.0 / maxf(_camera.zoom.x, 0.50))
 			if picked_cit >= 0:
 				_selected_dweller_id = picked_cit
 				_crowd_renderer.set_selected_dweller(picked_cit)
@@ -440,10 +446,13 @@ func _refresh_visuals(_delta: float) -> void:
 
 	for room_id in _room_views.keys():
 		var view: RoomBayView = _room_views[room_id]
+		var rdata := world_state.get_room(room_id)
 		var state := world_state.get_room_power_state(room_id)
-		view.update_lighting(state, _elapsed_time)
+		var cstate := str(rdata.get("crisis_state", VaultAndCrises.CRISIS_NONE))
+		var tapped := float(rdata.get("wiretap_cycles", 0.0)) > 0.0
+		view.update_lighting(state, _elapsed_time, cstate, tapped)
 
-	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time)
+	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms)
 	_hud.update_hud(world_state, _selected_room_id, _selected_dweller_id, int(Engine.get_frames_per_second()))
 
 

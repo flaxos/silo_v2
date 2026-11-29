@@ -159,7 +159,7 @@ func _build_ui() -> void:
 	# --- RIGHT DOCKABLE INSPECTOR & OPS CONSOLE ---
 	inspector = InspectorPanel.new()
 	inspector.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	inspector.offset_left = -400.0
+	inspector.offset_left = -424.0
 	inspector.offset_right = -8.0
 	inspector.offset_top = 66.0
 	inspector.offset_bottom = -12.0
@@ -346,13 +346,15 @@ func update_hud(ws: WorldState, selected_room_id: String, selected_dweller_id: i
 	]
 	var gen_num := int(ws.heads.player_director.get("generation", 1))
 	var sh_name := str(ws.network.it_shadow.get("name", "NONE"))
-	_pop_lbl.text = "GEN %d · POP %d (%d PORTERS) · SHADOW: %s · INF %d · FLASH %d" % [
+	var raid_str := " · ⚠ RAID %d%%!" % int(round(ws.vault.audit_progress)) if ws.vault.audit_active else ""
+	_pop_lbl.text = "GEN %d · POP %d · SHADOW: %s · INF %d · FLASH %d · VAULT %d%s" % [
 		gen_num,
 		ws.dwellers.count,
-		ws.dwellers.porter_count,
 		sh_name.to_upper(),
 		ws.network.informants.size(),
 		ws.network.agitators.size(),
+		ws.vault.get_active_dossier_count() + ws.vault.relics.size(),
+		raid_str,
 	]
 
 	if inspector.visible:
@@ -439,8 +441,8 @@ func _refresh_alerts(ws: WorldState) -> void:
 
 func _reposition_level_rail() -> void:
 	if inspector.visible:
-		_level_panel.offset_left = -454.0
-		_level_panel.offset_right = -408.0
+		_level_panel.offset_left = -478.0
+		_level_panel.offset_right = -432.0
 	else:
 		_level_panel.offset_left = -54.0
 		_level_panel.offset_right = -8.0

@@ -96,7 +96,7 @@ func set_selected_dweller(dweller_id: int) -> void:
 	_reticle_drawer.queue_redraw()
 
 
-func update_crowd(dwellers: DwellerStore, elapsed_time: float) -> void:
+func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary = {}) -> void:
 	var n := dwellers.count
 	if _world_positions.size() < n:
 		_world_positions.resize(n)
@@ -133,13 +133,23 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float) -> void:
 		var facing := 1.0
 
 		if cur == tgt:
-			# Inside room: gentle living idle stroll on exact painted floor Y
+			# Inside room: gentle living idle stroll (or tight agitated crowd gathering during Strike/Riot!)
 			var rr := _room_rects[cur]
-			var drift := sin(elapsed_time * (0.55 + float(i % 7) * 0.08) + float(i) * 1.37) * 26.0
-			var px := clampf(rr.get_center().x + slot_x * rr.size.x + drift, rr.position.x + 76.0, rr.end.x - 76.0)
+			var rid_cur := dwellers.room_ids[cur]
+			var c_state := str(rooms.get(rid_cur, {}).get("crisis_state", VaultAndCrises.CRISIS_NONE))
 			var py := rr.end.y - _floor_inset
-			pos = Vector2(px, py)
-			facing = 1.0 if cos(elapsed_time * 0.55 + float(i) * 1.37) >= 0.0 else -1.0
+			if c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT:
+				var tight_x := slot_x * rr.size.x * 0.34
+				var jitter := sin(elapsed_time * 4.8 + float(i) * 1.9) * 14.0
+				var px := clampf(rr.get_center().x + tight_x + jitter, rr.position.x + 88.0, rr.end.x - 88.0)
+				py -= absf(sin(elapsed_time * 7.5 + float(i))) * (5.5 if c_state == VaultAndCrises.CRISIS_RIOT else 3.2)
+				pos = Vector2(px, py)
+				facing = -1.0 if tight_x > 0.0 else 1.0
+			else:
+				var drift := sin(elapsed_time * (0.55 + float(i % 7) * 0.08) + float(i) * 1.37) * 26.0
+				var px := clampf(rr.get_center().x + slot_x * rr.size.x + drift, rr.position.x + 76.0, rr.end.x - 76.0)
+				pos = Vector2(px, py)
+				facing = 1.0 if cos(elapsed_time * 0.55 + float(i) * 1.37) >= 0.0 else -1.0
 		else:
 			var ra := _room_rects[cur]
 			var rb := _room_rects[tgt]

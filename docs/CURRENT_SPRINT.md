@@ -1,46 +1,33 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 2 — Shadows, Succession & Covert Informant Network
-STATUS:        COMPLETED & HUMAN-PLAYTEST APPROVED (UAT PASSED)
-PREVIOUS:      Sprint 1 — Playable Core Loop (LOCKED, UAT PASSED, PR #3 OPEN)
-ART QUOTA:     Sprint 2 spent 1 / 2 generations (`portraits_crowd_agitators_sheet` 3x3 -> 9 Style-A portraits)
-TESTS:         119 passed, 0 failed across 6 suites (0 errors, 0 warnings, 0 memory leaks)
-PERF:          1,000-dweller full WorldState.step() avg = 2.045 ms
+ACTIVE SPRINT: Sprint 4 — "First Watch" 30-Cycle Campaign & Generational Endless Mode (READY TO START)
+PREVIOUS:      Sprint 3 — Smoke-and-Mirrors Chains, Blackmail & Rebellions (LOCKED, UAT PASSED, APK v0.3.0-sprint3 RELEASED)
+ART QUOTA:     Sprint 3 spent 0 / 2 generations
+TESTS:         147 passed, 0 failed across 7 suites (0 errors, 0 warnings, 0 memory leaks)
+AUTO UAT:      33 passed, 0 failed across S0-S3 live-scene UAT suites (`tools/uat_runner.gd`)
+ANDROID APK:   builds/silo_v2_v0.3.0-sprint3.apk (66M, com.flaxos.silov2, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,000-dweller full WorldState.step() avg = 1.823 ms
 ```
 
 ---
 
-## Active Sprint: Sprint 2 — Shadows, Succession & Covert Informant Network
+## Completed Sprint: Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail & Rebellions *(LOCKED & RELEASED)*
 
-### Player-Facing Goal
-Pick and train your own **IT Shadow** from the real 800-dweller population (and step into their shoes via **Generational Succession Handover**), meddle in **Rival Department Heads' Shadow shortlists** via Aptitude Record Rigging, recruit regular dwellers across strata into a **Covert Informant Network**, and handle **Emergent Agitators & Whistleblowers** promoted organically from neglected floors or high IT Suspicion.
-
-### Deliverables Checklist
-- [x] **Sprint 2 Style-A Art Pack Addition (`1 / 2` quota spent):** Generated, compiled, and visually QAed `portraits_crowd_agitators_sheet` (`3×3` → 9 new `256×256` portraits in `assets/portraits/`), expanding total dossier portrait pool to **18 Style-A portraits**.
-- [x] **Flat Aptitude & Covert-Role Population Columns (`src/sim/people/dweller_store.gd`, `data/balance_config.json`):** Added compact 1-byte `tech_skill`, `discretion`, `ambition`, and `role_flags` (`ROLE_INFORMANT`, `ROLE_IT_SHADOW`, `ROLE_RIVAL_SHADOW`, `ROLE_AGITATOR`) columns plus real-population Shadow/Department candidate filters and annual Silo aging (every 12 Watch Cycles).
-- [x] **IT Shadow & Player Succession Handover (`src/sim/people/shadow_network.gd`, `src/ui/shadow_tab_view.gd`):**
-  - Filter real 800+ citizens by `ALL / TECH / DISC / TRUST`, designate 1 IT Shadow (`14 CMP`), physically reassigning them into `l03_it_core`.
-  - Assign live shadowing tasks (`IDLE`, `TELEMETRY`, `VAULT`, `FIELD`) and grant **Legacy Vault Access** (`16 CMP · +3.5 Susp`) to build Readiness & Trust.
-  - Full **Generational Succession Handover** (voluntary at `>= 50%` Readiness, automatic at Director retirement age `62`, or **Emergency Vault Handover** rescue during an IT Purge at `>= 60%` Readiness + Vault Access): you become your Shadow (`Gen 2+`), inherit their portrait/traits, reset IT Suspicion cleanly, and record the handover in the Legacy Vault Archive!
-- [x] **Rival Department Head Shadows & Aptitude Record Rigging (`src/sim/people/department_heads.gd`, `src/ui/inspector_panel.gd`):**
-  - All 5 Department Heads maintain real 2-candidate Shadow shortlists (**Hardliner** frontrunner vs. **Pliant** runner-up) drawn from real department workers.
-  - `+RIG` / `-SINK` Aptitude Ledger controls flip which Shadow leads (with a **40% Compute & Suspicion discount** when an Informant is tailing that Head!).
-  - Annual aging & retirement promote each Head's active Shadow into actual department leadership with their portrait and IT affinity.
-- [x] **Covert Shadow Faction — Informant Network (`src/sim/people/shadow_network.gd`, `src/ui/network_tab_view.gd`):**
-  - Recruit up to 8 regular dwellers straight from any Citizen Dossier (`INSPECT` tab) via **Ration Perk** (`14 CMP`), **Career Favor** (`18 CMP`), or **Badge Leverage** (`12 CMP`).
-  - Active informant orders: passive **Watch** (`-0.35 Susp/Cycle`), **Covert Counter-Rumor Whisper** (`10 CMP`, calms stratum unrest), **Tail Rival Head** (`12 CMP`, unlocks `-40%` rigging discount), or **Dismiss**.
-- [x] **Emergent Agitators & Whistleblowers (`src/sim/people/shadow_network.gd`, `src/ui/network_tab_view.gd`):**
-  - High-grievance citizens (`>= 68%`) organically promote into named **Emergent Agitators** (`+Unrest/Cycle`); low-trust citizens under elevated IT Suspicion (`>= 42%`) promote into named **Whistleblowers** (`+Suspicion/Cycle`) — each with a portrait, dynamic agenda, camera locate button, and counterplay (**Discredit**, **Co-opt**, or **Revoke Badge**).
-- [x] **Cutaway Crowd Visual Tells & Modular 5-Tab HUD (`src/game/crowd_renderer.gd`, `src/ui/inspector_panel.gd`, `src/ui/tactical_hud.gd`):**
-  - Distinct MultiMesh tints + floating overhead diamond markers for your **IT Shadow** (emerald), **Informants** (phosphor-cyan), and **Emergent Flashpoints** (pulsing crimson-gold) — zero extra citizen scene nodes.
-  - 5-tab console (`INSPECT [I]` | `OPS [O]` | `SHADOW [U]` | `NET [N]` | `HEADS [H]`), jump-to-citizen reticle tracking, top-bar Gen/Shadow/Informant/Flashpoint counter, live `SHADOW*`/`SHADOW✓`/`NET(N!)` tab badges, styled dark-industrial helper tooltips on every button & telemetry chip, upright `QuadMesh` citizen/Porter silhouettes (legs flush on concrete floors), and **Legacy Vault Succession Handover Modal**.
-- [x] **Automated Headless Verification:**
-  - `godot --headless --import --quit`: `0` errors, `0` warnings.
-  - `godot --headless -s tools/test_runner.gd`: **119 passed, 0 failed across 6 suites**, `0` ObjectDB leaks, upright silhouette pixel assertion, tooltip coverage assertions, bit-exact Sprint 2 determinism replay.
-- [x] **Human Desktop Playtest Gate:** Passed user UAT after upright dweller silhouette fix, full styled helper tooltips, tab badges, and Guided Tutorial Missions roadmap update; approved to advance to Sprint 3.
+### Completed Deliverables
+- [x] **Data-Driven Chain, Secret, Relic & Dilemma Configs (`data/event_chains.json`, `data/balance_config.json`)**
+- [x] **Chainable Incident & Misdirection Engine (`src/sim/ops/vault_and_crises.gd`):** Scapegoat Cascade, Phantom Leak, Contraband Frame-Up + Smoke Cover window.
+- [x] **Legacy Vault UI & Blackmail Dossiers (`src/ui/vault_tab_view.gd`, `VAULT [V]`):** Coerce (aborts Security Raid when targeting Graves!), Leak, Bury + Relics Locker + Topside Feed Dilemmas.
+- [x] **Cutaway Strikes, Riots & IT-Core Security Raid (`RoomBayView`, `CrowdRenderer`, `VaultAndCrises`):** Interactive 85%+ Raid escalation window, barricades, Wiretap LEDs, agitated crowd clustering.
+- [x] **Automated UAT & Android APK Release Automation (`tools/uat_runner.gd`, `tools/release_sprint.sh`, `export_presets.cfg`, `.github/workflows/sprint-release-apk.yml`):** Mobile Vulkan renderer (`mobile`), 1-finger touch pan + 2-finger pinch zoom in `CutawayCamera`, live-scene 33-check UAT harness, and verified signed Android APK published to GitHub Releases.
+- [x] **Human UAT & Log Verification:** Latest desktop `godot.log` verified 0 errors/warnings with all Sprint 3 mechanics firing cleanly; conditionally approved by user and locked in.
 
 ---
 
-## Next Logical Step (Upon Sprint 2 Gate Approval)
-Commit/PR Sprint 2 and advance `docs/CURRENT_SPRINT.md` to **Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail Vault, Contraband Relics & Riots/Rebellions**.
+## Next Active Sprint: Sprint 4 — "First Watch" 30-Cycle Campaign & Generational Endless Mode (Feature Complete!)
+- **Deliverables:**
+  1. **30-Cycle "First Watch" Escalation Director:** Data-driven 3-Act pacing curve (Act I Inherited Decay → Act II Faction Fracture & Rival Succession → Act III Compounding Deep Failure + Political Reckoning).
+  2. **5 Distinct Campaign Endings:** *The Unseen Hand*, *The Glass Silo*, *Iron Spine*, *Purged From the Vault*, and *Dark Silo* — with statistical post-mortem & legacy summary.
+  3. **Multi-Generational Endless Mode:** Seamless "Continue Into Next Generation" handoff after Victory + standalone Endless start, generational birth replacement keeping population healthy, escalating habitat entropy, and multi-generation Legacy Vault log.
+  4. **Save / Load Foundation:** Reliable JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, Relics, active chains, and RNG seed.
+  5. **Automated Sprint 4 UAT + Android APK Release (`v0.4.0-sprint4`).**
