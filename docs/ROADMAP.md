@@ -75,7 +75,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 
 ## Phase II — Shadows, Covert Networks & Smoke-and-Mirrors
 
-### Sprint 2 — Shadows, Succession & Covert Informant Network
+### Sprint 2 — Shadows, Succession & Covert Informant Network *(COMPLETED & HUMAN-PLAYTEST APPROVED)*
 - **Player-Facing Goal:** Pick and train your own IT Shadow, meddle in rival Department Heads' succession choices, recruit ordinary citizens as secret operatives, and watch aggrieved dwellers organically rise into named Agitators.
 - **Deliverables:**
   - **IT Shadow System:** Candidate browser filtering the real 1,000-dweller population by Technical Skill, Discretion, Loyalty, and Ambition. Designate 1 IT Shadow; assign shadowing tasks & Legacy Vault access; track Trust & Readiness.
@@ -150,6 +150,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
     6. *IT Suspicion & Informant Network*
   - **Causality Timeline ("How Did This Happen?"):** Clean, visual backward-trace log on every major crisis or riot showing the exact 3–4 causal steps (including your own cover-ups!).
   - **Smart Auto-Pause & Alert Triage:** Player-configurable auto-pause triggers (Pump Critical, Agitator Emerged, Suspicion Threshold, Head Aging/Succession), pinnable alert cards, and snooze/archive filters.
+  - **Progressive Disclosure & Diegetic Tooltips Audit:** Ensure every button, gauge, and modifier has concise hover tooltips explaining exact costs, causal impacts, and cross-system links — preserving deep simulation without over-complicating the UI.
   - **Robust Save System & Accessibility:** Named manual save slots, rolling 3-slot Cycle autosaves, optional **Ironman Mode**, UI scaling (`90%–130%`), and remappable hotkeys.
 - **Definition of Done / Human Playtest Gate:** Navigate the entire Silo comfortably with keyboard + mouse alone, trace a riot back to its root cause via the Causality Timeline, and save/reload mid-crisis with 100% state fidelity.
 
@@ -178,14 +179,20 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
   - **1,200-Dweller Performance Audit:** Profile Godot render + sim frame times on RTX 3060 and software/integrated bounds; verify `DwellerStore` tick `< 2 ms` and render frame `< 10 ms` (100+ FPS headroom).
 - **Definition of Done / Gate:** 100% pass across unit, invariant, save/load, and 50-year soak tests; zero Godot console warnings/errors during 30-minute manual stress play.
 
-### Sprint 10 — Balance Pass, Diegetic Onboarding & Release Polish
-- **Player-Facing Goal:** A cohesive, well-paced, deeply replayable game that a brand-new player immediately understands in 2 minutes and stays hooked on for hours.
+### Sprint 10 — Balance Pass, Guided Tutorial Missions (UAT-as-Tutorial) & Release Polish
+- **Player-Facing Goal:** A cohesive, well-paced, deeply replayable game that a brand-new player immediately understands in 2 minutes through hands-on missions — never a cluttered UI wall — and stays hooked on for hours.
 - **Deliverables:**
-  - **Diegetic "Vault Handover" Onboarding:** Interactive 3-minute guided opening where your dying predecessor walks you through the cutaway, hands over the Legacy Vault key, guides your first Telemetry Spoof, and prompts you to select your IT Shadow (skippable for veterans!).
+  - **Diegetic "Vault Handover" Onboarding & Guided Tutorial Missions (UAT-as-Tutorial):** Interactive, skippable hands-on mission chain that doubles as both **player onboarding** and **release UAT**, guiding players natively inside the live cutaway through core mechanics without dumbing down the sim:
+    1. *Inspect & Triage:* Locate a worn Deep Pump, read telemetry, and trigger your first Telemetry Spoof or Maintenance Bias.
+    2. *Deflect & Spin:* Use a Frame / Algorithmic Bias play to absorb an Unrest spike without tripping Security.
+    3. *Groom Your Heir:* Browse citizens in `SHADOW [U]`, appoint an IT Shadow, grant Legacy Vault access, and complete a generational handover.
+    4. *Eyes in the Deep:* Click a citizen to recruit a Covert Informant, run a Whisper counter-rumor, and Tail a rival Head to rig their Shadow ledger at a discount.
+    5. *Contain a Flashpoint:* Spot an Emergent Agitator/Whistleblower and neutralize them via Discredit, Co-opt, or Badge Revoke.
+    6. *Smoke & Mirrors Chain:* Execute one multi-step Blackmail/Misdirection chain cleanly with low Suspicion.
   - **Full Economy, Unrest & Suspicion Tuning:** Calibrate Cycle pacing, Compute scarcity, Shadow training rates, and Suspicion decay/spikes across all 3 difficulty presets using soak telemetry + live human playtesting.
-  - **UI Clarity & Copy Pass:** Scrub all raw debug strings, sharpen dossier flavor text, confirm every tool/action shows crisp expected consequences & Suspicion risk without bureaucratic text walls.
-  - **Release Packaging:** Clean Godot 4 export presets (Linux & Windows), version stamping, reproducible build script, and final human release sign-off checklist.
-- **Definition of Done / Human Playtest Gate:** Fresh playtest from Main Menu → Onboarding → 30-Cycle First Watch Victory → Generation 2 Endless transition with zero confusion, zero bugs, and genuine "one more Cycle" addiction.
+  - **UI Clarity, Tooltip & Copy Pass:** Scrub all raw debug strings, verify zero cluttered nested menus, sharpen dossier & hover-tooltip copy so every action clearly states expected effects & Suspicion risk.
+  - **Release Packaging:** Clean Godot 4 export presets (Linux & Windows), version stamping, reproducible build script, and final human release sign-off checklist (validated directly by playing through the Guided Tutorial Missions).
+- **Definition of Done / Human Playtest Gate:** Fresh playtest from Main Menu → Guided Tutorial Missions (full UAT pass) → 30-Cycle First Watch Victory → Generation 2 Endless transition with zero confusion, zero bugs, and genuine "one more Cycle" addiction.
 
 ---
 

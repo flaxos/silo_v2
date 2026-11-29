@@ -33,6 +33,18 @@ const CMD_TOGGLE_DOOR_LOCK := "toggle_door_lock"
 const CMD_TOGGLE_BREAKER := "toggle_breaker"
 const CMD_TOGGLE_BADGE := "toggle_badge"
 
+# Sprint 2 Shadows, Succession, Informants & Agitators Commands
+const CMD_DESIGNATE_IT_SHADOW := "designate_it_shadow"
+const CMD_SET_SHADOW_TASK := "set_shadow_task"
+const CMD_GRANT_VAULT_ACCESS := "grant_vault_access"
+const CMD_TRIGGER_SUCCESSION := "trigger_succession"
+const CMD_ACK_HANDOVER := "ack_handover"
+const CMD_RIG_RIVAL_APTITUDE := "rig_rival_aptitude"
+const CMD_RECRUIT_INFORMANT := "recruit_informant"
+const CMD_ORDER_INFORMANT := "order_informant"
+const CMD_DISMISS_INFORMANT := "dismiss_informant"
+const CMD_COUNTER_AGITATOR := "counter_agitator"
+
 var rng: SeededRandom
 var clock: SimClock
 var command_bus: CommandBus
@@ -40,6 +52,7 @@ var dwellers: DwellerStore
 var heads: DepartmentHeads
 var habitat: HabitatSim
 var shadow_ops: ShadowOps
+var network: ShadowNetwork
 
 var silo_name: String = "SILO-09"
 var rooms: Dictionary = {} # room_id -> Dictionary
@@ -61,6 +74,7 @@ func _init(seed_value: int = 1337) -> void:
 	heads = DepartmentHeads.new()
 	habitat = HabitatSim.new()
 	shadow_ops = ShadowOps.new()
+	network = ShadowNetwork.new()
 	_register_default_handlers()
 
 
@@ -77,6 +91,16 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_TOGGLE_DOOR_LOCK, _handle_toggle_door_lock)
 	command_bus.register_handler(CMD_TOGGLE_BREAKER, _handle_toggle_breaker)
 	command_bus.register_handler(CMD_TOGGLE_BADGE, _handle_toggle_badge)
+	command_bus.register_handler(CMD_DESIGNATE_IT_SHADOW, _handle_designate_it_shadow)
+	command_bus.register_handler(CMD_SET_SHADOW_TASK, _handle_set_shadow_task)
+	command_bus.register_handler(CMD_GRANT_VAULT_ACCESS, _handle_grant_vault_access)
+	command_bus.register_handler(CMD_TRIGGER_SUCCESSION, _handle_trigger_succession)
+	command_bus.register_handler(CMD_ACK_HANDOVER, _handle_ack_handover)
+	command_bus.register_handler(CMD_RIG_RIVAL_APTITUDE, _handle_rig_rival_aptitude)
+	command_bus.register_handler(CMD_RECRUIT_INFORMANT, _handle_recruit_informant)
+	command_bus.register_handler(CMD_ORDER_INFORMANT, _handle_order_informant)
+	command_bus.register_handler(CMD_DISMISS_INFORMANT, _handle_dismiss_informant)
+	command_bus.register_handler(CMD_COUNTER_AGITATOR, _handle_counter_agitator)
 
 
 func load_configs(
@@ -124,19 +148,21 @@ func load_configs(
 	_room_hazard_buf.resize(n_rooms)
 	_room_power_buf.resize(n_rooms)
 
-	# Activate full Sprint 1 live simulation when balance & department configs are supplied
+	# Activate full live simulation when balance & department configs are supplied
 	live_sim_enabled = not balance_cfg.is_empty()
 	if live_sim_enabled:
-		heads.load_from_config(dept_cfg)
+		heads.load_from_config(dept_cfg, balance_cfg)
 		habitat.configure(balance_cfg, rooms)
 		shadow_ops.configure(balance_cfg)
+		network.configure(balance_cfg)
 		dwellers.generate(rng, room_order, rooms, balance_cfg)
+		heads.initialize_rival_shadows(dwellers, rng)
 		shadow_ops.push_alert(
 			clock.format_label(),
 			"info",
 			"WATCH HANDOVER COMPLETE",
-			"IT Core online. %d citizens tracked across 10 tiers (%d Porters on The Spine). Deep Water Pumps showing 54%% wear." % [dwellers.count, dwellers.porter_count],
-			"l06_water_reservoir_tanks"
+			"IT Core online. %d citizens tracked (%d Porters). Select an IT Shadow & watch Deep Pumps (54%% wear)." % [dwellers.count, dwellers.porter_count],
+			"l03_it_core"
 		)
 
 
@@ -173,6 +199,8 @@ func step(real_delta_seconds: float) -> Dictionary:
 		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
 			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
 		habitat.step(cycle_dt, rooms, room_order, dwellers, heads, porter_stats, alert_cb)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			network.step(self, cycle_dt)
 
 	tick_count += 1
 	return {
@@ -228,6 +256,12 @@ func compute_state_signature() -> String:
 		for i in range(0, dwellers.count, 17):
 			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
 		acc += "|%.4f" % sample_sum
+	acc += "|g%d|r%.2f|i%d|a%d" % [
+		int(heads.player_director.get("generation", 1)),
+		float(network.it_shadow.get("readiness", 0.0)),
+		network.informants.size(),
+		network.agitators.size(),
+	]
 	return acc
 
 
@@ -313,6 +347,57 @@ func _handle_toggle_breaker(p: Dictionary) -> bool:
 
 func _handle_toggle_badge(p: Dictionary) -> bool:
 	return shadow_ops.execute_toggle_badge(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_designate_it_shadow(p: Dictionary) -> bool:
+	return network.designate_it_shadow(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_set_shadow_task(p: Dictionary) -> bool:
+	return network.set_shadow_task(self, str(p.get("task", ShadowNetwork.TASK_IDLE)))
+
+
+func _handle_grant_vault_access(_p: Dictionary) -> bool:
+	return network.grant_vault_access(self)
+
+
+func _handle_trigger_succession(p: Dictionary) -> bool:
+	return network.execute_player_succession(self, str(p.get("reason", "voluntary")))
+
+
+func _handle_ack_handover(_p: Dictionary) -> bool:
+	network.acknowledge_handover()
+	return true
+
+
+func _handle_rig_rival_aptitude(p: Dictionary) -> bool:
+	return network.execute_rig_rival_aptitude(
+		self,
+		str(p.get("department", "")),
+		int(p.get("candidate_idx", 0)),
+		bool(p.get("boost", true))
+	)
+
+
+func _handle_recruit_informant(p: Dictionary) -> bool:
+	return network.recruit_informant(self, int(p.get("dweller_id", -1)), str(p.get("method", ShadowNetwork.RECRUIT_RATION)))
+
+
+func _handle_order_informant(p: Dictionary) -> bool:
+	return network.order_informant(
+		self,
+		int(p.get("dweller_id", -1)),
+		str(p.get("order", ShadowNetwork.ORDER_WATCH)),
+		str(p.get("target_dept", ""))
+	)
+
+
+func _handle_dismiss_informant(p: Dictionary) -> bool:
+	return network.dismiss_informant(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_counter_agitator(p: Dictionary) -> bool:
+	return network.counter_agitator(self, int(p.get("dweller_id", -1)), str(p.get("action", "discredit")))
 
 
 func dispose() -> void:

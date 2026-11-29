@@ -352,6 +352,7 @@ func _connect_hud() -> void:
 	_hud.full_silo_view_requested.connect(_fly_to_overview)
 	_hud.level_jump_requested.connect(_fly_to_level)
 	_hud.focus_room_requested.connect(_focus_room)
+	_hud.focus_dweller_requested.connect(_focus_dweller)
 	_hud.restart_requested.connect(_restart_watch)
 
 
@@ -385,11 +386,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_TAB:
 				_hud.toggle_inspector()
 				get_viewport().set_input_as_handled()
+			KEY_I:
+				_hud.open_tab(InspectorPanel.TAB_INSPECT)
+				get_viewport().set_input_as_handled()
 			KEY_H:
 				_hud.open_tab(InspectorPanel.TAB_HEADS)
 				get_viewport().set_input_as_handled()
 			KEY_O:
 				_hud.open_tab(InspectorPanel.TAB_OPS)
+				get_viewport().set_input_as_handled()
+			KEY_U:
+				_hud.open_tab(InspectorPanel.TAB_SHADOW)
+				get_viewport().set_input_as_handled()
+			KEY_N:
+				_hud.open_tab(InspectorPanel.TAB_NETWORK)
 				get_viewport().set_input_as_handled()
 			KEY_G:
 				_fly_to_level(9)
@@ -485,6 +495,20 @@ func _focus_room(room_id: String) -> void:
 	var rect: Rect2 = _room_rect_map[room_id]
 	var z := 0.44 if rect.size.x > 1800.0 else 0.68
 	_camera.fly_to(rect.get_center() + Vector2(180.0, 0.0), z)
+
+
+func _focus_dweller(dweller_id: int) -> void:
+	if dweller_id < 0 or dweller_id >= world_state.dwellers.count:
+		return
+	_selected_dweller_id = dweller_id
+	_crowd_renderer.set_selected_dweller(dweller_id)
+	var pos := _crowd_renderer.get_citizen_world_pos(dweller_id)
+	if pos == Vector2.ZERO:
+		var rid := world_state.dwellers.room_ids[world_state.dwellers.current_room_idx[dweller_id]]
+		if _room_rect_map.has(rid):
+			pos = (_room_rect_map[rid] as Rect2).get_center()
+	_hud.open_tab(InspectorPanel.TAB_INSPECT)
+	_camera.fly_to(pos + Vector2(160.0, 0.0), 0.78)
 
 
 func _pick_room_at_world(world_pos: Vector2) -> String:

@@ -72,6 +72,26 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   3. Registered named method Callables (not closures capturing `self`) on `CommandBus` with explicit `WorldState.dispose()` cleanup, eliminating RefCounted exit leaks cleanly.
 - **Consequences:** Smooth 60+ FPS rendering of 800–1,000 animated dwellers & Porters with authentic 3D Spine occlusion, bit-exact deterministic replay, and zero ObjectDB leaks.
 
+## ADR-010: Real-Population Linked Shadows/Informants/Agitators & Conflict-Free Tab Hotkeys
+- **Date:** Sprint 2
+- **Status:** Accepted
+- **Context:** Sprint 2 introduces IT Shadows, Rival Department Head Shadows, Covert Informants, and Emergent Agitators/Whistleblowers. Spawning detached synthetic NPCs for these roles would break the "Thin People, Emergent Heroes" contract and detach politics from the visible 800-dweller cutaway.
+- **Decision:**
+  1. Extended `DwellerStore` with four 1-byte `PackedByteArray` columns (`tech_skill`, `discretion`, `ambition`, `role_flags`), keeping full 1,000-dweller ticks at `~1.56 ms`. Every IT Shadow, Rival Shadow candidate, Informant, and Emergent Agitator/Whistleblower is a real indexed citizen physically commuting on the cutaway and highlighted via `CrowdRenderer` tinting and diamond markers in zero extra citizen SceneTree nodes.
+  2. Split the new `SHADOW` and `NET` console tabs into modular `ShadowTabView` and `NetworkTabView` controls to prevent `InspectorPanel` from becoming a monolithic god script.
+  3. Bound the Shadow tab hotkey to `U` (`I / O / U / N / H`) instead of `S` so `WASD` camera panning in `CutawayCamera` remains completely unobstructed.
+- **Consequences:** Seamless zoom-to-citizen inspection from any candidate, informant, or agitator card; authentic multi-generational succession where you literally step into a groomed citizen's shoes; and clean modular UI architecture.
+
+## ADR-011: Upright `MultiMesh2D` QuadMesh Orientation, Universal Helper Tooltips & Guided Missions (UAT-as-Tutorial)
+- **Date:** Sprint 2 (Human Playtest Revision)
+- **Status:** Accepted
+- **Context:** During Sprint 2 human desktop UAT, two high-impact UX findings surfaced: (1) Godot 4 `QuadMesh` inside `MultiMeshInstance2D` maps UV `v=0` to `+Y` (screen bottom) and `v=1` to `-Y` (screen top), rendering procedurally drawn dweller silhouettes upside down; and (2) while the underlying simulation depth landed well, players need immediate self-explanatory hover tooltips and a clean, non-bloated way to learn multi-step mechanics natively without reading external checklists.
+- **Decision:**
+  1. Vertically flip generated silhouette images (`img.flip_y()`) in `CrowdRenderer._build_silhouette_texture()` and unify Porter/Citizen sprite heights (`46px`) so all 800–1,200 dwellers stand feet-first flush on painted room floors, locked by a regression pixel test in `test_stage_smoke.gd`.
+  2. Apply a styled dark-industrial `TooltipPanel` theme on `TacticalHUD` and mandate concise helper `tooltip_text` on every interactive button, tab, pressure gauge, and resource chip (`MOUSE_FILTER_PASS` on HUD labels), plus subtle tab attention badges (`SHADOW*`, `SHADOW✓`, `NET(N!)`).
+  3. Planned a skippable **Guided Watch Missions** track in Sprint 10 (supported by Sprint 7 progressive disclosure) that turns core UAT scenarios directly into playable hands-on tutorial missions — teaching deep mechanics natively without dumbing down the sim or over-complicating the UI.
+- **Consequences:** Crisp right-side-up crowd visuals, self-documenting HUD controls at hover, and a clear onboarding roadmap for release readiness.
+
 
 
 

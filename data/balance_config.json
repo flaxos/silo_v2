@@ -125,6 +125,83 @@
       "suspicion_delta": 7.5
     }
   },
+  "sprint2": {
+    "player_retirement_age": 62,
+    "min_voluntary_succession_readiness": 50.0,
+    "emergency_succession_readiness": 60.0,
+    "succession_suspicion_relief_base": 28.0,
+    "it_shadow": {
+      "designate_compute_cost": 14.0,
+      "vault_grant_compute_cost": 16.0,
+      "vault_grant_suspicion": 3.5,
+      "task_readiness_per_cycle": {
+        "idle": 3.5,
+        "telemetry": 12.0,
+        "vault": 16.0,
+        "field": 10.5
+      },
+      "task_trust_per_cycle": {
+        "idle": 1.0,
+        "telemetry": 3.5,
+        "vault": 8.5,
+        "field": 4.0
+      },
+      "task_compute_drain_per_cycle": {
+        "idle": 0.0,
+        "telemetry": 5.0,
+        "vault": 4.0,
+        "field": 6.0
+      },
+      "field_suspicion_relief_per_cycle": 1.4
+    },
+    "rival_shadows": {
+      "rig_compute_cost": 16.0,
+      "rig_suspicion_delta": 4.5,
+      "rig_score_delta": 24.0,
+      "informant_watch_discount": 0.60,
+      "head_retirement_age": 65
+    },
+    "informants": {
+      "max_informants": 8,
+      "recruit_ration": {
+        "compute_cost": 14.0,
+        "suspicion_delta": 2.5,
+        "ration_cost": 1.5
+      },
+      "recruit_favor": {
+        "compute_cost": 18.0,
+        "suspicion_delta": 3.0,
+        "ration_cost": 0.0
+      },
+      "recruit_leverage": {
+        "compute_cost": 12.0,
+        "suspicion_delta": 5.5,
+        "ration_cost": 0.0
+      },
+      "passive_suspicion_dampen_per_watcher": 0.35,
+      "counter_rumor_compute": 10.0,
+      "counter_rumor_suspicion": 1.5,
+      "counter_rumor_unrest_relief": 4.8,
+      "counter_rumor_cooldown_cycles": 1.0,
+      "watch_head_compute": 12.0,
+      "watch_head_suspicion": 2.0
+    },
+    "agitators": {
+      "max_active": 5,
+      "grievance_threshold": 68.0,
+      "whistleblower_suspicion_threshold": 42.0,
+      "whistleblower_trust_max": 44.0,
+      "emergence_cooldown_cycles": 0.85,
+      "agitator_unrest_per_cycle": 1.8,
+      "whistleblower_suspicion_per_cycle": 2.2,
+      "discredit_compute": 18.0,
+      "discredit_suspicion": 4.0,
+      "discredit_momentum_hit": 55.0,
+      "coopt_compute": 20.0,
+      "coopt_suspicion": 2.5,
+      "coopt_ration_cost": 2.0
+    }
+  },
   "rumors": {
     "0": "No active rumor",
     "1": "Deep pumps are failing again — ration cuts coming",
@@ -133,6 +210,8 @@
     "4": "Security is running unlogged night sweeps",
     "5": "Deep Labor agitators sabotaged the lower lines",
     "6": "IT terminals are doctoring telemetry logs",
-    "7": "Gas leak reported — crews scrambling down the Spine"
+    "7": "Gas leak reported — crews scrambling down the Spine",
+    "8": "Quiet word on the landings: IT kept the lower tiers fed",
+    "9": "A grassroots organizer is rallying workers against tier neglect"
   }
 }
