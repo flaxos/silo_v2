@@ -112,6 +112,16 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   3. Added `tools/release_sprint.sh` (and `.github/workflows/sprint-release-apk.yml`) to automate `import → test_runner → uat_runner → Godot Android APK export → apksigner/aapt2 verification → GitHub Release upload` with every sprint release.
 - **Consequences:** Every sprint release automatically ships a verified, installable Android APK (`arm64-v8a` + `armeabi-v7a`) alongside a full automated UAT report on GitHub Releases.
 
+## ADR-014: Dual-Duty Core Loop ("IT Day Job" vs. Shadowcraft) & Diegetic Non-Magic-Cursor UI Overhaul
+- **Date:** Sprint 3 (Post-UAT GDD Revision)
+- **Status:** Accepted
+- **Context:** Sprint 3 UAT confirmed the shadowcraft loop (Shadows, Informants, Relics, Vault, Chains, Strikes/Raids) plays well, but surfaced two major gaps in core feel and immersion: (1) there is no demanding "normal IT Operations day job" competing for player Compute/attention, so actions lack the day-job-vs-covert-duty tension where neglecting normal responsibilities opens multiple opposing fronts; and (2) the prototype HUD currently relies on flat generic rectangles and direct map clicking ("magic god cursor") that feels synthetic/AI-built rather than a lore-authentic retro-industrial IT Core terminal mediated through real Silo cameras and cables.
+- **Decision:**
+  1. **GDD Redesign — Dual-Duty IT Operations (Scheduled for Sprint 5):** Introduce a crisp, non-bloated recurring **Routine IT Service Ticket Queue** (sensor calibrations, badge provisioning/renewals, terminal/relay syncs, legitimate department audit filings) sharing the same IT Compute and attention budget as Shadow-Ops. Each ticket supports *Honest Service* (builds cover & loyalty), *Silent Shadow Twist*, or *Neglect/Defer* — with sustained neglect opening simultaneous Engineering, Medical/Labor, and Council/Security opposing fronts.
+  2. **Mediated Surveillance — Zero "Magic God Cursor" (Scheduled for Sprint 5):** Gate room telemetry, citizen tracking, and remote overrides behind real CCTV/sensor trunks and fiber health; blind spots show static/redacted readouts until repaired or staffed with a human Covert Informant.
+  3. **Full Diegetic Lore-Authentic Terminal UI Overhaul (Scheduled for Sprints 7–8):** Replace prototype flat `StyleBoxFlat` panels with bespoke Style-A riveted brushed-steel terminal bezels, recessed phosphor CRT glass, punch-card/tape service tickets, tactile mechanical switches, authentic in-universe Silo IT terminology, and visible cable-signal dispatch feedback from `L03 IT Core` to target rooms.
+- **Consequences:** Preserves tight 3–4 link causality (zero v1 over-sim bloat) while grounding every covert scheme inside the authentic tension and tactile feel of being the Silo's working Head of IT.
+
 
 
 

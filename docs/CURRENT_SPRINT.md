@@ -20,7 +20,7 @@ PERF:          1,000-dweller full WorldState.step() avg = 1.823 ms
 - [x] **Legacy Vault UI & Blackmail Dossiers (`src/ui/vault_tab_view.gd`, `VAULT [V]`):** Coerce (aborts Security Raid when targeting Graves!), Leak, Bury + Relics Locker + Topside Feed Dilemmas.
 - [x] **Cutaway Strikes, Riots & IT-Core Security Raid (`RoomBayView`, `CrowdRenderer`, `VaultAndCrises`):** Interactive 85%+ Raid escalation window, barricades, Wiretap LEDs, agitated crowd clustering.
 - [x] **Automated UAT & Android APK Release Automation (`tools/uat_runner.gd`, `tools/release_sprint.sh`, `export_presets.cfg`, `.github/workflows/sprint-release-apk.yml`):** Mobile Vulkan renderer (`mobile`), 1-finger touch pan + 2-finger pinch zoom in `CutawayCamera`, live-scene 33-check UAT harness, and verified signed Android APK published to GitHub Releases.
-- [x] **Human UAT & Log Verification:** Latest desktop `godot.log` verified 0 errors/warnings with all Sprint 3 mechanics firing cleanly; conditionally approved by user and locked in.
+- [x] **Human UAT & Log Verification:** Latest desktop `godot.log` verified 0 errors/warnings with all Sprint 3 mechanics firing cleanly; conditionally approved by user and locked in. Post-UAT design findings (adding the **Normal IT Operations Day Job** ticket queue + multi-front neglect backlash in Sprint 5, enforcing **Mediated Surveillance / No Magic Cursor** in Sprint 5, and scheduling a **Full Diegetic Lore-Authentic IT Terminal UI Overhaul** in Sprints 7–8) captured in `docs/GDD.md`, `docs/ROADMAP.md`, and `docs/DECISIONS.md` (ADR-014).
 
 ---
 
