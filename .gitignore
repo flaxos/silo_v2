@@ -1,0 +1,12 @@
+# Godot 4 cache & local editor files
+.godot/
+*.tmp
+
+# Python caches
+__pycache__/
+*.pyc
+.venv/
+
+# OS / Editor clutter
+.DS_Store
+Thumbs.db
