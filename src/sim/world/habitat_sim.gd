@@ -1,0 +1,310 @@
+class_name HabitatSim
+extends RefCounted
+## Thick-Rooms infrastructure, 5-resource economy, and 3-pressure causality engine (<= 4 links).
+## Wear -> Output drop -> Localized brownouts/shortages -> Dweller grievance -> Unrest.
+
+const BIAS_BALANCED := 0
+const BIAS_A := 1 # Ration: Favor Crown | Porter: Prioritize Parts | Maint: Protect Generator/IT
+const BIAS_B := 2 # Ration: Favor Deep  | Porter: Prioritize Rations | Maint: Protect Water/Air
+
+const OUTCOME_ACTIVE := "active"
+const OUTCOME_COLLAPSE := "habitat_collapse"
+const OUTCOME_REBELLION := "open_rebellion"
+const OUTCOME_PURGED := "it_purged"
+
+# 5 Core Resources
+var power_output_mw: float = 108.0
+var power_demand_mw: float = 96.0
+var water_air_pct: float = 92.0
+var rations_pct: float = 88.0
+var spare_parts: float = 18.0
+var max_parts: float = 60.0
+var it_compute: float = 82.0
+var max_compute: float = 100.0
+
+# 3 Global Pressures
+var habitat_integrity: float = 94.0
+var civil_unrest: float = 16.0
+var it_suspicion: float = 10.0
+var outcome: String = OUTCOME_ACTIVE
+
+# Algorithmic Biases (persistent player policy weights)
+var ration_bias: int = BIAS_BALANCED
+var porter_bias: int = BIAS_BALANCED
+var maintenance_bias: int = BIAS_BALANCED
+
+# Machine state per thick room: room_id -> Dictionary
+var machines: Dictionary = {}
+var _cfg_res: Dictionary = {}
+var _cfg_press: Dictionary = {}
+var _repair_accumulator: float = 0.0
+var _warned_machines: Dictionary = {} # room_id -> bool to prevent alert spam
+
+# Priority order for automatic load-shedding brownouts (Deep non-essential drops before Crown/IT)
+const LOAD_SHED_PRIORITY: Array[String] = [
+	"l07_deep_dorms_a", "l08_deep_dorms_b", "l07_deep_mess_hall",
+	"l05_mid_hab_c", "l04_mid_hab_b", "l03_mid_hab_a",
+	"l04_school_apprentices", "l03_mid_canteen", "l04_supply_warehouse",
+	"l02_upper_hab_b", "l01_upper_hab_a", "l01_crown_cafeteria",
+	"l08_foundry_reclamation", "l08_engineering_shop", "l05_agro_farm_atrium",
+	"l08_air_scrubbers", "l06_water_reservoir_tanks", "l03_it_core"
+]
+
+
+func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
+	_cfg_res = balance_cfg.get("resources", {})
+	_cfg_press = balance_cfg.get("pressures", {})
+
+	spare_parts = float(_cfg_res.get("starting_parts", 18.0))
+	max_parts = float(_cfg_res.get("max_parts", 60.0))
+	water_air_pct = float(_cfg_res.get("starting_water_air", 92.0))
+	rations_pct = float(_cfg_res.get("starting_rations", 88.0))
+	it_compute = float(_cfg_res.get("starting_compute", 82.0))
+	max_compute = float(_cfg_res.get("max_compute", 100.0))
+
+	habitat_integrity = float(_cfg_press.get("starting_habitat", 94.0))
+	civil_unrest = float(_cfg_press.get("starting_unrest", 16.0))
+	it_suspicion = float(_cfg_press.get("starting_suspicion", 10.0))
+	outcome = OUTCOME_ACTIVE
+	ration_bias = BIAS_BALANCED
+	porter_bias = BIAS_BALANCED
+	maintenance_bias = BIAS_BALANCED
+	_repair_accumulator = 0.0
+	_warned_machines.clear()
+
+	machines.clear()
+	var m_defs: Dictionary = balance_cfg.get("machines", {})
+	for rid in m_defs.keys():
+		if not rooms.has(rid):
+			continue
+		var d: Dictionary = m_defs[rid]
+		machines[rid] = {
+			"room_id": rid,
+			"role": str(d.get("role", "utility")),
+			"max_output": float(d.get("max_output", 100.0)),
+			"wear": float(d.get("initial_wear", 25.0)),
+			"wear_per_cycle": float(d.get("wear_per_cycle", 3.0)),
+			"staff_needed": int(d.get("staff_needed", 12)),
+			"efficiency": 1.0,
+		}
+
+
+func step(
+	cycle_dt: float,
+	rooms: Dictionary,
+	room_order: Array[String],
+	dwellers: DwellerStore,
+	heads: DepartmentHeads,
+	porter_stats: Dictionary,
+	alert_cb: Callable
+) -> void:
+	if outcome != OUTCOME_ACTIVE or cycle_dt <= 0.0:
+		return
+
+	# 1. Tick temporary room spoof/hazard timers & compute active room power demand
+	var active_rooms := 0
+	for rid in room_order:
+		var r: Dictionary = rooms[rid]
+		if float(r.get("spoof_mask_cycles", 0.0)) > 0.0:
+			r["spoof_mask_cycles"] = maxf(0.0, float(r["spoof_mask_cycles"]) - cycle_dt)
+		if float(r.get("fake_hazard_cycles", 0.0)) > 0.0:
+			r["fake_hazard_cycles"] = maxf(0.0, float(r["fake_hazard_cycles"]) - cycle_dt)
+		if not bool(r.get("breaker_cut", false)):
+			active_rooms += 1
+
+	var base_dem := float(_cfg_res.get("base_power_demand_mw", 84.0))
+	var per_room_dem := float(_cfg_res.get("power_demand_per_room_mw", 1.15))
+	power_demand_mw = base_dem + float(active_rooms) * per_room_dem
+
+	# 2. Machine Wear & Staffing -> Real Output Calculation
+	var water_out := 0.0
+	var air_out := 0.0
+	var rations_out := 0.0
+	var parts_rate := 0.0
+	var it_eff := 1.0
+	var gen_out := 0.0
+	var unmasked_critical_faults := 0
+
+	for rid in machines.keys():
+		var m: Dictionary = machines[rid]
+		var r: Dictionary = rooms[rid]
+		var is_cut := bool(r.get("breaker_cut", false))
+		var is_hazard := float(r.get("fake_hazard_cycles", 0.0)) > 0.0
+		var is_masked := float(r.get("spoof_mask_cycles", 0.0)) > 0.0
+
+		var staff := dwellers.get_room_staff_count(rid)
+		var needed := maxi(int(m["staff_needed"]), 1)
+		var staff_factor := clampf(0.45 + 0.55 * (float(staff) / float(needed)), 0.35, 1.15)
+		if is_hazard:
+			staff_factor *= 0.35 # Evacuated room operates at minimal skeleton automation
+
+		# Wear ticks steadily when running
+		var wear_rate := float(m["wear_per_cycle"]) * (0.35 if is_cut else 1.0)
+		m["wear"] = clampf(float(m["wear"]) + wear_rate * cycle_dt, 0.0, 100.0)
+
+		# Wear degrades efficiency smoothly above 35% wear
+		var wear_val := float(m["wear"])
+		var wear_factor := 1.0 if wear_val < 35.0 else clampf(1.0 - ((wear_val - 35.0) / 72.0), 0.12, 1.0)
+		var eff := 0.0 if is_cut else (wear_factor * staff_factor)
+		m["efficiency"] = eff
+
+		var out_val := float(m["max_output"]) * eff
+		match str(m["role"]):
+			"power":
+				gen_out += out_val
+			"water":
+				water_out += out_val
+			"air":
+				air_out += out_val
+			"rations":
+				rations_out += out_val
+			"parts":
+				parts_rate += out_val
+			"compute":
+				it_eff = eff
+
+		# Emit crisp alert when a major machine crosses 70% critical wear
+		if wear_val >= 70.0 and not is_masked:
+			unmasked_critical_faults += 1
+			if not _warned_machines.get(rid, false):
+				_warned_machines[rid] = true
+				alert_cb.call("critical", "CRITICAL WEAR: %s" % str(r["name"]), "Wear reached %d%% — output dropping across tiers." % int(round(wear_val)), rid)
+		elif wear_val < 58.0:
+			_warned_machines[rid] = false
+
+	power_output_mw = gen_out
+
+	# 3. Apply Power Grid Balance -> Real Visual Room Brownouts & Blackouts!
+	var power_deficit := maxf(0.0, power_demand_mw - power_output_mw)
+	var rooms_to_brownout := int(ceil(power_deficit / 4.2))
+	var rooms_to_blackout := int(maxf(0.0, floor((power_deficit - 16.0) / 6.5)))
+
+	# Reset non-override rooms to powered, then shed load down priority list
+	var shed_brown_set: Dictionary = {}
+	var shed_black_set: Dictionary = {}
+	for i in range(LOAD_SHED_PRIORITY.size()):
+		var rid := LOAD_SHED_PRIORITY[i]
+		if i < rooms_to_blackout:
+			shed_black_set[rid] = true
+		elif i < rooms_to_brownout:
+			shed_brown_set[rid] = true
+
+	for rid in room_order:
+		var r: Dictionary = rooms[rid]
+		if bool(r.get("breaker_cut", false)):
+			r["power_state"] = WorldState.POWER_BLACKOUT
+		elif float(r.get("fake_hazard_cycles", 0.0)) > 0.0:
+			r["power_state"] = WorldState.POWER_EMERGENCY
+		elif shed_black_set.has(rid):
+			r["power_state"] = WorldState.POWER_BLACKOUT
+		elif shed_brown_set.has(rid):
+			r["power_state"] = WorldState.POWER_BROWNOUT
+		elif machines.has(rid) and float(machines[rid]["wear"]) >= 78.0 and float(r.get("spoof_mask_cycles", 0.0)) <= 0.0:
+			r["power_state"] = WorldState.POWER_EMERGENCY
+		else:
+			r["power_state"] = WorldState.POWER_POWERED
+
+	# 4. Update Water/Air, Rations, Spare Parts & IT Compute
+	var grid_factor := clampf(power_output_mw / maxf(power_demand_mw, 1.0), 0.25, 1.0)
+	var target_water_air := clampf(((water_out * 0.55) + (air_out * 0.45)) * grid_factor, 5.0, 100.0)
+	water_air_pct = lerpf(water_air_pct, target_water_air, clampf(cycle_dt * 1.4, 0.0, 1.0))
+
+	var porter_ration_bonus := float(porter_stats.get("porter_rations_deliveries", 0)) * 0.28
+	var target_rations := clampf(rations_out * (0.75 + 0.25 * grid_factor) + porter_ration_bonus, 5.0, 100.0)
+	rations_pct = lerpf(rations_pct, target_rations, clampf(cycle_dt * 1.2, 0.0, 1.0))
+
+	var porter_parts_bonus := float(porter_stats.get("porter_parts_deliveries", 0)) * 0.045
+	if porter_bias == BIAS_A: # Prioritize Parts
+		porter_parts_bonus *= 1.45
+	spare_parts = clampf(spare_parts + (parts_rate * cycle_dt) + porter_parts_bonus, 0.0, max_parts)
+
+	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor
+	it_compute = clampf(it_compute + compute_regen * cycle_dt, 0.0, max_compute)
+
+	# 5. Autonomous Engineering Maintenance Crews (Respects Wear, Parts, Spoofs & Bias!)
+	_step_engineering_repairs(cycle_dt, rooms, heads, alert_cb)
+
+	# 6. Compute the 3 Global Pressures (Habitat Integrity, Civil Unrest, IT Suspicion)
+	var power_score := clampf((power_output_mw / maxf(power_demand_mw, 1.0)) * 100.0, 0.0, 100.0)
+	var hab_target := power_score * 0.30 + water_air_pct * 0.30 + rations_pct * 0.20 + dwellers.avg_health * 0.20
+	habitat_integrity = lerpf(habitat_integrity, hab_target, clampf(cycle_dt * 1.5, 0.0, 1.0))
+
+	var unrest_target := clampf(dwellers.avg_grievance * 1.05 + float(unmasked_critical_faults) * 8.5, 0.0, 100.0)
+	var unrest_rate := 1.15 if unrest_target > civil_unrest else 0.75
+	civil_unrest = clampf(lerpf(civil_unrest, unrest_target, clampf(cycle_dt * unrest_rate, 0.0, 1.0)), 0.0, 100.0)
+
+	# Suspicion decays slowly if quiet, ticks up gently if Algorithmic Biases are skewed
+	var susp_decay := float(_cfg_press.get("suspicion_passive_decay_per_cycle", 2.4))
+	var active_skews := (1 if ration_bias != BIAS_BALANCED else 0) + (1 if porter_bias != BIAS_BALANCED else 0) + (1 if maintenance_bias != BIAS_BALANCED else 0)
+	var skew_heat := float(active_skews) * 1.1
+	# Locked doors & cut breakers keep generating active Suspicion heat while held!
+	var locked_count := 0
+	var cut_count := 0
+	for rid in room_order:
+		if bool(rooms[rid].get("door_locked", false)) and rid not in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]:
+			locked_count += 1
+		if bool(rooms[rid].get("breaker_cut", false)):
+			cut_count += 1
+	var ongoing_override_heat := float(locked_count) * 2.2 + float(cut_count) * 1.6
+	it_suspicion = clampf(it_suspicion + (skew_heat + ongoing_override_heat - susp_decay) * cycle_dt, 0.0, 100.0)
+
+	# 7. Update Department Head attitudes
+	heads.step_attitudes(cycle_dt, it_suspicion, civil_unrest, water_air_pct, rations_pct, ration_bias, power_deficit)
+
+	# 8. Check Crisp Failure Gates
+	if habitat_integrity <= 12.0:
+		outcome = OUTCOME_COLLAPSE
+		alert_cb.call("critical", "SILO LIFE SUPPORT COLLAPSE", "Habitat integrity failed catastrophically across all strata.", "l09_main_generator_cavern")
+	elif civil_unrest >= 100.0:
+		outcome = OUTCOME_REBELLION
+		alert_cb.call("critical", "OPEN REBELLION ON THE SPINE", "Unrest reached 100% — rioters stormed the upper landings.", "l07_deep_mess_hall")
+	elif it_suspicion >= 100.0:
+		outcome = OUTCOME_PURGED
+		alert_cb.call("critical", "SECURITY RAID ON IT CORE", "IT Suspicion hit 100% — Security breached Server Core and deposed you.", "l03_it_core")
+
+
+func _step_engineering_repairs(cycle_dt: float, rooms: Dictionary, heads: DepartmentHeads, alert_cb: Callable) -> void:
+	var repair_cadence := 0.36
+	if porter_bias == BIAS_A: # Prioritize Parts speeds up turnaround
+		repair_cadence = 0.27
+	_repair_accumulator += cycle_dt
+	if _repair_accumulator < repair_cadence:
+		return
+	_repair_accumulator -= repair_cadence
+
+	var parts_cost := float(_cfg_res.get("parts_per_repair", 2.5))
+	if spare_parts < parts_cost:
+		heads.set_directive("engineering", "Stalled: waiting on Porters & Foundry for Spare Parts!")
+		return
+
+	# Pick highest priority visible (non-masked!) worn machine >= 42% wear
+	var best_rid := ""
+	var best_score := 0.0
+	for rid in machines.keys():
+		var m: Dictionary = machines[rid]
+		var r: Dictionary = rooms[rid]
+		if float(r.get("spoof_mask_cycles", 0.0)) > 0.0:
+			continue # Masked by IT Telemetry Spoof -> Engineering doesn't see fault!
+		var wear := float(m["wear"])
+		if wear < 42.0:
+			continue
+		var score := wear
+		var role := str(m["role"])
+		if maintenance_bias == BIAS_A and (role == "power" or role == "compute"):
+			score += 24.0
+		elif maintenance_bias == BIAS_B and (role == "water" or role == "air"):
+			score += 24.0
+		if score > best_score:
+			best_score = score
+			best_rid = rid
+
+	if best_rid.is_empty():
+		heads.set_directive("engineering", "All visible machinery within nominal wear limits.")
+		return
+
+	var repair_amt := float(_cfg_res.get("repair_wear_amount", 28.0))
+	spare_parts = maxf(0.0, spare_parts - parts_cost)
+	machines[best_rid]["wear"] = maxf(8.0, float(machines[best_rid]["wear"]) - repair_amt)
+	var r_name := str(rooms[best_rid].get("name", best_rid))
+	heads.set_directive("engineering", "Crews serviced %s (-%d%% wear)." % [r_name, int(repair_amt)])
+	alert_cb.call("info", "MAINTENANCE COMPLETED", "Engineering serviced %s using %.1f Spare Parts." % [r_name, parts_cost], best_rid)

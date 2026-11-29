@@ -1,7 +1,9 @@
 class_name WorldState
 extends RefCounted
 ## Authoritative root state container for SILO v2 (SceneTree-independent).
-## Sprint 0 scope: deterministic RNG, Watch Cycles clock, CommandBus, and room lighting/power state.
+## Sprint 1 scope: deterministic RNG, Watch Cycles clock, CommandBus, 10-level rooms,
+## flat-array DwellerStore (500-1,200 citizens), 5 Department Heads, 5-resource HabitatSim,
+## and the first 4 Shadow-Ops levers.
 
 const POWER_POWERED := "powered"
 const POWER_BROWNOUT := "brownout"
@@ -15,26 +17,50 @@ const POWER_ORDER: Array[String] = [
 	POWER_EMERGENCY,
 ]
 
+# Core Commands
 const CMD_SET_ROOM_POWER := "set_room_power"
 const CMD_CYCLE_ROOM_POWER := "cycle_room_power"
 const CMD_SET_ALL_ROOMS_POWER := "set_all_rooms_power"
 const CMD_SET_CLOCK_SPEED := "set_clock_speed"
 const CMD_TOGGLE_PAUSE := "toggle_pause"
 
+# Sprint 1 Shadow-Ops Commands
+const CMD_SPOOF_MASK_FAULT := "spoof_mask_fault"
+const CMD_SPOOF_FAKE_HAZARD := "spoof_fake_hazard"
+const CMD_FRAME_DEPARTMENT := "frame_department"
+const CMD_SET_ALGO_BIAS := "set_algo_bias"
+const CMD_TOGGLE_DOOR_LOCK := "toggle_door_lock"
+const CMD_TOGGLE_BREAKER := "toggle_breaker"
+const CMD_TOGGLE_BADGE := "toggle_badge"
+
 var rng: SeededRandom
 var clock: SimClock
 var command_bus: CommandBus
+var dwellers: DwellerStore
+var heads: DepartmentHeads
+var habitat: HabitatSim
+var shadow_ops: ShadowOps
 
 var silo_name: String = "SILO-09"
-var rooms: Dictionary = {} # room_id -> Dictionary{id, name, level, wing, tier, department, power_state}
+var rooms: Dictionary = {} # room_id -> Dictionary
 var room_order: Array[String] = []
 var tick_count: int = 0
+var live_sim_enabled: bool = false
+
+# Reusable scratch packed arrays for zero-allocation hot-loop calls into DwellerStore
+var _room_locked_buf: PackedByteArray = PackedByteArray()
+var _room_hazard_buf: PackedByteArray = PackedByteArray()
+var _room_power_buf: PackedByteArray = PackedByteArray()
 
 
 func _init(seed_value: int = 1337) -> void:
 	rng = SeededRandom.new(seed_value)
 	clock = SimClock.new()
 	command_bus = CommandBus.new()
+	dwellers = DwellerStore.new()
+	heads = DepartmentHeads.new()
+	habitat = HabitatSim.new()
+	shadow_ops = ShadowOps.new()
 	_register_default_handlers()
 
 
@@ -44,9 +70,21 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_SET_ALL_ROOMS_POWER, _handle_set_all_rooms_power)
 	command_bus.register_handler(CMD_SET_CLOCK_SPEED, _handle_set_clock_speed)
 	command_bus.register_handler(CMD_TOGGLE_PAUSE, _handle_toggle_pause)
+	command_bus.register_handler(CMD_SPOOF_MASK_FAULT, _handle_spoof_mask_fault)
+	command_bus.register_handler(CMD_SPOOF_FAKE_HAZARD, _handle_spoof_fake_hazard)
+	command_bus.register_handler(CMD_FRAME_DEPARTMENT, _handle_frame_department)
+	command_bus.register_handler(CMD_SET_ALGO_BIAS, _handle_set_algo_bias)
+	command_bus.register_handler(CMD_TOGGLE_DOOR_LOCK, _handle_toggle_door_lock)
+	command_bus.register_handler(CMD_TOGGLE_BREAKER, _handle_toggle_breaker)
+	command_bus.register_handler(CMD_TOGGLE_BADGE, _handle_toggle_badge)
 
 
-func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
+func load_configs(
+	sim_cfg: Dictionary,
+	layout_cfg: Dictionary,
+	balance_cfg: Dictionary = {},
+	dept_cfg: Dictionary = {}
+) -> void:
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
 
@@ -54,7 +92,6 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 	rooms.clear()
 	room_order.clear()
 
-	# Supports v0.2 multi-bay / multi-story rooms array cleanly
 	if layout_cfg.has("rooms"):
 		for r in layout_cfg.get("rooms", []):
 			var room_id := str(r.get("id", ""))
@@ -63,6 +100,7 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 			var initial_power := str(r.get("initial_power", POWER_POWERED))
 			if initial_power not in POWER_ORDER:
 				initial_power = POWER_POWERED
+			var locked_init := room_id in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]
 			rooms[room_id] = {
 				"id": room_id,
 				"name": str(r.get("name", room_id)),
@@ -74,37 +112,32 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 				"tier": str(r.get("tier", "mid_deck")),
 				"department": str(r.get("department", "neutral")),
 				"power_state": initial_power,
+				"door_locked": locked_init,
+				"breaker_cut": (initial_power == POWER_BLACKOUT),
+				"spoof_mask_cycles": 0.0,
+				"fake_hazard_cycles": 0.0,
 			}
 			room_order.append(room_id)
-		return
 
-	# Backwards fallback for legacy left_room/right_room level list
-	for lvl_data in layout_cfg.get("levels", []):
-		var level_num := int(lvl_data.get("level", 1))
-		var tier := str(lvl_data.get("tier", "mid_deck"))
-		for wing_key in ["left_room", "right_room"]:
-			if not lvl_data.has(wing_key):
-				continue
-			var r: Dictionary = lvl_data[wing_key]
-			var room_id := str(r.get("id", ""))
-			if room_id.is_empty():
-				continue
-			var initial_power := str(r.get("initial_power", POWER_POWERED))
-			if initial_power not in POWER_ORDER:
-				initial_power = POWER_POWERED
-			rooms[room_id] = {
-				"id": room_id,
-				"name": str(r.get("name", room_id)),
-				"level": level_num,
-				"wing": "left" if wing_key == "left_room" else "right",
-				"slot": 0,
-				"col_span": 1,
-				"row_span": 1,
-				"tier": tier,
-				"department": str(r.get("department", "neutral")),
-				"power_state": initial_power,
-			}
-			room_order.append(room_id)
+	var n_rooms := room_order.size()
+	_room_locked_buf.resize(n_rooms)
+	_room_hazard_buf.resize(n_rooms)
+	_room_power_buf.resize(n_rooms)
+
+	# Activate full Sprint 1 live simulation when balance & department configs are supplied
+	live_sim_enabled = not balance_cfg.is_empty()
+	if live_sim_enabled:
+		heads.load_from_config(dept_cfg)
+		habitat.configure(balance_cfg, rooms)
+		shadow_ops.configure(balance_cfg)
+		dwellers.generate(rng, room_order, rooms, balance_cfg)
+		shadow_ops.push_alert(
+			clock.format_label(),
+			"info",
+			"WATCH HANDOVER COMPLETE",
+			"IT Core online. %d citizens tracked across 10 tiers (%d Porters on The Spine). Deep Water Pumps showing 54%% wear." % [dwellers.count, dwellers.porter_count],
+			"l06_water_reservoir_tanks"
+		)
 
 
 func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
@@ -112,9 +145,35 @@ func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
 
 
 func step(real_delta_seconds: float) -> Dictionary:
-	## Executes queued commands and advances Watch Cycle clock deterministically.
+	## Executes queued commands and advances Watch Cycle clock + live simulation deterministically.
 	var cmd_results := command_bus.process_all()
+	var prev_elapsed := clock.sim_elapsed_seconds
 	var cycles_completed := clock.advance(real_delta_seconds)
+	var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+
+	if live_sim_enabled and sim_dt > 0.0 and habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+		var cycle_dt := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
+		shadow_ops.step_timers(cycle_dt)
+		_fill_room_buffers()
+		var porter_stats := dwellers.step_simulation(
+			cycle_dt,
+			clock.phase,
+			clock.total_cycles,
+			rng,
+			_room_locked_buf,
+			_room_hazard_buf,
+			_room_power_buf,
+			habitat.water_air_pct,
+			habitat.rations_pct,
+			habitat.ration_bias,
+			habitat.porter_bias,
+			habitat.it_suspicion,
+			shadow_ops.active_frame_rumor
+		)
+		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+		habitat.step(cycle_dt, rooms, room_order, dwellers, heads, porter_stats, alert_cb)
+
 	tick_count += 1
 	return {
 		"commands": cmd_results,
@@ -123,15 +182,19 @@ func step(real_delta_seconds: float) -> Dictionary:
 
 
 func get_room(room_id: String) -> Dictionary:
-	if not rooms.has(room_id):
-		return {}
-	return rooms[room_id]
+	return rooms.get(room_id, {})
 
 
 func get_room_power_state(room_id: String) -> String:
 	if not rooms.has(room_id):
 		return POWER_POWERED
 	return str(rooms[room_id].get("power_state", POWER_POWERED))
+
+
+func is_room_door_locked(room_id: String) -> bool:
+	if not rooms.has(room_id):
+		return false
+	return bool(rooms[room_id].get("door_locked", false))
 
 
 func count_rooms_by_power() -> Dictionary:
@@ -145,6 +208,43 @@ func count_rooms_by_power() -> Dictionary:
 		var state := get_room_power_state(room_id)
 		counts[state] = int(counts.get(state, 0)) + 1
 	return counts
+
+
+func compute_state_signature() -> String:
+	## Compact deterministic checksum string for replay verification tests.
+	var acc := "%d|%.4f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d" % [
+		clock.total_cycles,
+		clock.phase,
+		habitat.power_output_mw,
+		habitat.water_air_pct,
+		habitat.rations_pct,
+		habitat.spare_parts,
+		habitat.civil_unrest,
+		habitat.it_suspicion,
+		dwellers.count,
+	]
+	if dwellers.count > 0:
+		var sample_sum := 0.0
+		for i in range(0, dwellers.count, 17):
+			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
+		acc += "|%.4f" % sample_sum
+	return acc
+
+
+func _fill_room_buffers() -> void:
+	for i in range(room_order.size()):
+		var r: Dictionary = rooms[room_order[i]]
+		_room_locked_buf[i] = 1 if bool(r.get("door_locked", false)) else 0
+		_room_hazard_buf[i] = 1 if float(r.get("fake_hazard_cycles", 0.0)) > 0.0 else 0
+		var st := str(r.get("power_state", POWER_POWERED))
+		var code := 0
+		if st == POWER_BROWNOUT:
+			code = 1
+		elif st == POWER_BLACKOUT:
+			code = 2
+		elif st == POWER_EMERGENCY:
+			code = 3
+		_room_power_buf[i] = code
 
 
 func _handle_set_room_power(payload: Dictionary) -> bool:
@@ -185,3 +285,35 @@ func _handle_set_clock_speed(payload: Dictionary) -> bool:
 func _handle_toggle_pause(_payload: Dictionary) -> bool:
 	clock.toggle_pause()
 	return true
+
+
+func _handle_spoof_mask_fault(p: Dictionary) -> bool:
+	return shadow_ops.execute_spoof_mask_fault(self, str(p.get("room_id", "")))
+
+
+func _handle_spoof_fake_hazard(p: Dictionary) -> bool:
+	return shadow_ops.execute_spoof_fake_hazard(self, str(p.get("room_id", "")))
+
+
+func _handle_frame_department(p: Dictionary) -> bool:
+	return shadow_ops.execute_frame_department(self, str(p.get("department", "")))
+
+
+func _handle_set_algo_bias(p: Dictionary) -> bool:
+	return shadow_ops.execute_set_bias(self, str(p.get("axis", "")), int(p.get("mode", 0)))
+
+
+func _handle_toggle_door_lock(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_door_lock(self, str(p.get("room_id", "")))
+
+
+func _handle_toggle_breaker(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_breaker(self, str(p.get("room_id", "")))
+
+
+func _handle_toggle_badge(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_badge(self, int(p.get("dweller_id", -1)))
+
+
+func dispose() -> void:
+	command_bus.clear_handlers()

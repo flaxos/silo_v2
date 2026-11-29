@@ -94,11 +94,23 @@ func run_tests(ctx: Variant) -> void:
 			loaded_portraits += 1
 	ctx.assert_eq(loaded_portraits, 9, "All 9 Art Pack 1 dossier portraits load cleanly")
 
-	# Verify CommandBus room cycle works through stage loop
-	var before: String = stage.world_state.get_room_power_state("l03_it_core")
-	stage.world_state.enqueue_command(WorldState.CMD_CYCLE_ROOM_POWER, {"room_id": "l03_it_core"})
+	# Verify Sprint 1 MultiMesh2D CrowdRenderer, 800 live dwellers, and live door lock sync
+	ctx.assert_true(stage._crowd_renderer != null, "MultiMesh2D CrowdRenderer mounted on stage")
+	ctx.assert_eq(stage.world_state.dwellers.count, 800, "Stage boots with 800 live thin persistent dwellers")
 	stage._process(0.1)
-	var after: String = stage.world_state.get_room_power_state("l03_it_core")
-	ctx.assert_true(before != after, "Room power state cycles cleanly via CommandBus + _process")
+	var visible_total := (
+		stage._crowd_renderer._front_citizens.multimesh.visible_instance_count
+		+ stage._crowd_renderer._back_citizens.multimesh.visible_instance_count
+		+ stage._crowd_renderer._front_porters.multimesh.visible_instance_count
+		+ stage._crowd_renderer._back_porters.multimesh.visible_instance_count
+	)
+	ctx.assert_eq(visible_total, 800, "All 800 dwellers & Porters rendered across Front/Back MultiMesh2D batches")
 
-	stage.queue_free()
+	# Verify Hard Override Door Lock updates both WorldState and CutawayDoorsOverlay live
+	stage.world_state.habitat.it_compute = 100.0
+	stage.world_state.enqueue_command(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l02_security_hq"})
+	stage._process(0.05)
+	ctx.assert_true(stage.world_state.is_room_door_locked("l02_security_hq"), "Hard Override locks room via CommandBus + _process")
+
+	tree.root.remove_child(stage)
+	stage.free()

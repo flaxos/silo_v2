@@ -4,6 +4,7 @@ extends SceneTree
 
 const TEST_DIRS: Array[String] = [
 	"res://tests/unit",
+	"res://tests/simulation",
 ]
 
 var _total_passed: int = 0

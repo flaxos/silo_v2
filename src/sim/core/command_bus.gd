@@ -26,6 +26,11 @@ func clear() -> void:
 	_queue.clear()
 
 
+func clear_handlers() -> void:
+	_queue.clear()
+	_handlers.clear()
+
+
 func process_all() -> Array[Dictionary]:
 	## Executes all queued commands in FIFO order and returns execution results.
 	var results: Array[Dictionary] = []

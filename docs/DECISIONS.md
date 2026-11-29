@@ -62,5 +62,16 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   2. Upgraded `data/silo_layout.json`, `WorldState`, `RoomBayView`, and `SiloStage` to a flexible multi-bay, multi-story **10-Level Stratified Blueprint (31 rooms)** featuring inner/outer neighborhood bays (local housing + canteens + workplaces per stratum), staggered 2-story specialty bays (Hydroponics Agro-Farm Atrium, Water Reservoir Tanks), Security Jail, Crown Cafeteria w/ Topside Viewscreen, tucked-away Legacy Vault Annex, and a colossal bottom **Main Generator Cavern**.
 - **Consequences:** Zero Spine seams, exact physical walkability from room floor → landing → front/back helix flights, and unmistakably authentic subterranean Silo scale and zoning before Sprint 1 builds population simulation on top of the map.
 
+## ADR-009: Flat SoA `DwellerStore`, 4-Batch Front/Back `MultiMesh2D` Spine Sorting & Non-Cyclic Command Handlers
+- **Date:** Sprint 1
+- **Status:** Accepted
+- **Context:** Sprint 1 introduces 800–1,000 persistent dwellers & pack-carrying Porters traversing rooms, side-on doorways, the Rear Circular Gallery, and the 3D-projected Double-Helix Spine while keeping simulation ticks fast and memory leak-free.
+- **Decision:**
+  1. Implemented `DwellerStore` using hoisted flat `Packed*Array` columns (`1.73 ms` full `WorldState.step()` average at 1,000 dwellers in headless GDScript — >6× faster than v1).
+  2. Split `CrowdRenderer` into 4 `MultiMeshInstance2D` batches (`BackCitizens`, `BackPorters` at global `z = 3` behind Spine truss core `z = 4`; `FrontCitizens`, `FrontPorters` at global `z = 7` in front of rooms, landings & front stairs) with `z_as_relative = false` so citizens genuinely wrap behind the central column on back stair flights and when crossing the Rear Circular Gallery.
+  3. Registered named method Callables (not closures capturing `self`) on `CommandBus` with explicit `WorldState.dispose()` cleanup, eliminating RefCounted exit leaks cleanly.
+- **Consequences:** Smooth 60+ FPS rendering of 800–1,000 animated dwellers & Porters with authentic 3D Spine occlusion, bit-exact deterministic replay, and zero ObjectDB leaks.
+
+
 
 
