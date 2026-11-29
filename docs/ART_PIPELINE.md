@@ -10,7 +10,8 @@ This pipeline produces cohesive, dynamically-lit **Style-A** cutaway assets for 
 - **Framing Rule:** Strictly orthographic side-on elevation — horizontal floor slab at bottom, horizontal ceiling bulkhead at top, vertical left/right walls. Zero isometric tilt. Zero baked characters, UI, or text.
 - **Grid Sizes (64px tile unit):**
   - Standard Room Bay: `1024 × 576` (`16 × 9` tiles — native 16:9 ratio, zero vertical crop!)
-  - Narrow Room / Spine Segment: `512 × 576` (`8 × 9` tiles)
+  - Monumental Spine Segment: `768 × 576` (`12 × 9` tiles — double-helix stairs & wide landing platforms, zero lifts)
+  - Narrow Utility Bay: `512 × 576` (`8 × 9` tiles)
   - Dossier Portraits: `256 × 256`
 
 ---

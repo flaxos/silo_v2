@@ -37,7 +37,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 
 ## Phase I — Foundation & Playable Vertical Slice
 
-### Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1
+### Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1 *(COMPLETED & HUMAN-PLAYTEST APPROVED)*
 - **Player-Facing Goal:** Launch `silo_v2` in Godot 4 and smoothly pan/zoom a gorgeous, dynamically-lit 8-level subterranean cutaway with a central Spine shaft, glowing CRT consoles, and flickering warm sodium lamps.
 - **Deliverables:**
   - Clean Godot 4.4+ project setup (`project.godot`, `src/sim/`, `src/game/`, `src/ui/`, `data/`, `tests/`).
@@ -47,8 +47,8 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
     2. `room_mid_residential` (Mid-deck quarters/apartments)
     3. `room_mid_hydroponics` (Hydroponics/canteen bay)
     4. `room_it_vault` (IT Core + hidden Legacy Vault aesthetic)
-    5. `spine_shaft_segment` (Central spiral stairwell + freight lift shaft)
-    6. `props_machines_sheet` (`3×2` sheet → 6 props: generator, air scrubber, blast door, lift car, server rack, warning beacon)
+    5. `spine_shaft_segment` (`768×576` — Monumental double-helix spiral staircase shaft with wide landing platforms & deep cylindrical cavern depth; zero lifts)
+    6. `props_machines_sheet` (`3×2` sheet → 6 props: generator, air scrubber, blast door, freight cage prop [unused on Spine], server rack, warning beacon)
     7. `portraits_heads_sheet` (`3×3` sheet → 9 dossier portraits for Department Heads & initial Shadows)
   - All raw assets compiled via `tools/art_pipeline/compile_assets.py` (diffuse, normal map, emission mask, `.tres`).
   - Interactive 2D cutaway camera (`WASD`/drag pan, cursor-centered smooth zoom, level snap) + Godot `CanvasModulate` + `PointLight2D` lighting rig with live brownout flicker toggle.
@@ -59,13 +59,13 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 - **Player-Facing Goal:** Play a genuinely tense, fun 15-minute session keeping an 8–10 level Silo alive while pulling off your first sneaky IT deflections without getting caught!
 - **Deliverables:**
   - **Thin Dweller Engine (`DwellerStore`):** 500–1,000 persistent citizens (`id, name, age, home_level, work_room, role, shift, current_room, health, morale, grievance, trust_in_it, rumor_id, badge_flags`). Updates in `< 1ms`.
-  - **Visible Living Crowd:** `MultiMeshInstance2D` rendering commuting dwellers along rooms and **The Spine** (spiral stair flow + animated freight lift car) colored by department jumpsuit. Click any dweller or room to open a crisp IT Dossier.
+  - **Visible Living Crowd:** `MultiMeshInstance2D` rendering commuting dwellers and **Porter Brigades** hauling cargo packs up and down **The Spine**'s massive double stairs and wide landing platforms, colored by department jumpsuit. Click any dweller or room to open a crisp IT Dossier.
   - **Core 5-Resource & 3-Pressure Loop:** Power, Water/Air, Rations, Spare Parts, IT Compute feeding **Habitat Integrity**, **Civil Unrest**, and **IT Suspicion**. Short 3–4 link causality (machine wear → output drop → tier shortage → grievance).
   - **5 Department Heads** (Engineering, Security, Medical, Council, Deep Labor) with basic Loyalty/Suspicion states and automated crew behavior.
   - **First 4 Shadow-Ops Levers:**
     1. *Telemetry Spoof* (mask a real fault or fake a hazard alert on a floor to clear/move crews)
     2. *Frame / Spin Report* (redirect blame for an active shortage onto a rival Department)
-    3. *Algorithmic Bias* (skew ration/lift/maintenance priority across tiers)
+    3. *Algorithmic Bias* (skew ration, Porter dispatch, or maintenance priority across tiers)
     4. *Hard Override* (lock blast doors / cut floor power / revoke badge — instant effect, high Suspicion)
   - **Diegetic Industrial HUD:** Top telemetry bar (Cycle clock, speed controls `Pause/0.5×/1×/2×/4×`, 3 Pressure gauges, 5 Resource chips), compact right-side Inspector/Operations Console, crisp 2-line alert feed.
 - **Definition of Done / Human Playtest Gate:** Play 10 Watch Cycles from scratch. Experience a real pump/generator brownout, spoof or frame your way out of an unrest spike, see Suspicion rise when using Hard Overrides, and verify real cause-and-effect in the cutaway.
@@ -117,11 +117,11 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 ### Sprint 5 — Deep Spine Logistics, Power Topology & Counter-Espionage
 - **Player-Facing Goal:** Make the physical verticality of **The Spine** and the cat-and-mouse war against suspicious Department Heads deeply strategic.
 - **Deliverables:**
-  - **Spine Bottlenecks & Freight Dispatch:** Real travel-time congestion on the spiral stairs; limited freight lift capacity forcing tough choices between moving spare parts, food crates, medical patients, or Security response teams.
+  - **Spine Bottlenecks & Porter Brigade Dispatch:** Real travel-time exhaustion and congestion on the monumental double stairs; limited **Porter** stamina and carrying capacity across wide tier landings forcing tough choices between hauling spare parts, food crates, medical stretchers, or urgent dispatches — with zero lifts to shortcut vertical travel.
   - **Sub-Sector Power Breakers & Load Shedding:** Interactive breaker schematic per tier — brown out residential corridors to keep Deep Pumps or IT Servers running at overclocked Compute.
   - **IT Infrastructure Vulnerability:** Server heat, fiber trunk wear along The Spine, and physical **CCTV Blind Spots** (forcing reliance on human Informants where cameras fail or get sabotaged!).
   - **Rival Counter-Espionage:** When IT Suspicion > 50%, Security and rival Heads actively hunt your informants, run canary leaks to test if you're wiretapping them, and audit spoofed sensors!
-- **Definition of Done / Human Playtest Gate:** Experience a Security canary-trap investigation, lose a camera bank in a Deep riot, rely on a human Informant to spot the ringleader, and reroute Spine freight lifts to beat a blackout.
+- **Definition of Done / Human Playtest Gate:** Experience a Security canary-trap investigation, lose a camera bank in a Deep riot, rely on a human Informant to spot the ringleader, and reroute Porter Brigades across Spine checkpoints to beat a blackout.
 
 ### Sprint 6 — Generational Memory, Faction Coalitions & Advanced Shadowcraft
 - **Player-Facing Goal:** Long Endless runs feel alive across 3–5+ generations with deep emergent politics, betrayals, and replayability.
@@ -186,3 +186,20 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
   - **UI Clarity & Copy Pass:** Scrub all raw debug strings, sharpen dossier flavor text, confirm every tool/action shows crisp expected consequences & Suspicion risk without bureaucratic text walls.
   - **Release Packaging:** Clean Godot 4 export presets (Linux & Windows), version stamping, reproducible build script, and final human release sign-off checklist.
 - **Definition of Done / Human Playtest Gate:** Fresh playtest from Main Menu → Onboarding → 30-Cycle First Watch Victory → Generation 2 Endless transition with zero confusion, zero bugs, and genuine "one more Cycle" addiction.
+
+---
+
+## Future Horizons — Post-1.0 Expansion Ideas (Parked Cleanly Out of Sprints 0–10)
+
+Great long-term systems captured early so our data-driven architecture (`data/silo_layout.json`, `Legacy Vault`, generational history) naturally supports them without causing scope creep during Sprints 1–10:
+
+1. **In-Godot Silo Map Editor & Post-Crisis Room Reconstruction:**
+   - Dedicated in-engine visual Silo Layout Editor for crafting bespoke multi-tier cutaway maps (`silo_layout.json` export/import), custom room placements, and community scenarios.
+   - **Dynamic In-Campaign Reconstruction ("New Chapter"):** When a catastrophic fire, revolt, or structural failure destroys a wing, players can clear wreckage, **retag/repurpose ruined rooms into new functions**, and kick off a new chapter of Silo history in the rebuilt habitat.
+2. **Mutable Silo Law Code ("The Protocols / Articles") Across Revolutions:**
+   - Original, modular set of binding Silo laws governing systemic rules (e.g., *Zero-Lift Vertical Transit Mandate*, *Ration & Birth Quotas*, *Network Censorship*, *Detention Powers*, *Contraband Tech Restrictions*).
+   - Unlike a fixed static doctrine, **revolts, compromise treaties, or New Chapter transitions allow the laws themselves to be rewritten** — trading ideological control for survival, or dramatically changing how the Silo operates in subsequent generations.
+3. **Institutional Amnesia, Purges & Lost Know-How Research:**
+   - Violent revolutions, fires, or deliberate IT memory wipes can destroy historical archives and technical know-how — causing future generations to **forget past engineering, medical, or IT capabilities** (unless preserved inside the **Legacy Vault**!).
+   - Survivors in a New Chapter must **relearn and research lost technologies/processes**, turning the Legacy Vault into a true multi-generational ark of hidden knowledge.
+

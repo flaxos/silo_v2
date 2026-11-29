@@ -1,0 +1,66 @@
+# DECISIONS.md — Architecture Decision Records (ADRs)
+
+Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captures context, decision, and trade-offs so future sessions preserve design intent without rediscovering v1 traps.
+
+---
+
+## ADR-001: Watch Cycles Time Model (1 Cycle = 1 Compressed Silo Month)
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** `silo_v2` blends *Frostpunk*-style crisis tension with multi-generational **Shadow succession** (grooming an IT Shadow and playing as them when you die or retire). At v1's 10-minute-tick real-day pacing (~45 real minutes per year), players rarely lived long enough to experience generational succession.
+- **Decision:** Base simulation time on **Watch Cycles**, where `1 Cycle = 1 compressed Silo Month` (`12 Cycles = 1 Silo Year`, default `100.0` sim seconds per Cycle at `1×` speed, with `Pause`, `0.5×`, `1×`, `2×`, and `4×` speed multipliers). Each Cycle sweeps `phase` from `0.0` to `1.0` to drive an atmospheric Work Shift → Evening Rush → Night Maintenance lighting rhythm.
+- **Consequences:** A 30-Cycle First Watch campaign spans 2.5 Silo Years (~50 real minutes at `1×`, faster at `2×`/`4×`), while Endless Mode flows organically across decades and multiple Shadow generations.
+
+## ADR-002: Thin People, Thick Rooms, Emergent Heroes (`DwellerStore`)
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** v1 simulated 1,200 full OOP `Person` objects with Mendelian ABO/Rh genetics, bilateral romance graphs, and SEIR contact tracing, costing ~12–32 ms per tick and 22 sprints of invisible backend work.
+- **Decision:** Store all 500–1,200 persistent citizens in flat, cache-friendly Structure-of-Arrays (`DwellerStore`, ~12–16 lightweight fields per dweller, target `< 1 ms` per tick). Keep infrastructure causality at `<= 4` links. Promote aggrieved/notable dwellers organically into ~15–25 named Hero/Agitator/Shadow figures.
+- **Consequences:** Full population persistence (searchable in IT terminals, real badge logs, rumor spread, informant recruitment) with minimal CPU overhead and zero biological/sociological bloat.
+
+## ADR-003: Single-Draw-Call Crowd Rendering via `MultiMeshInstance2D`
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** Instantiating 500–1,200 individual Godot `Node2D`/`Sprite2D` citizen nodes degrades frame time and clutters the scene tree.
+- **Decision:** Render all commuting and room-dwelling citizens via batched `MultiMeshInstance2D` instances updated from `WorldState` snapshots, with per-instance custom color/data encoding department jumpsuit color and state tells.
+- **Consequences:** Smooth 60–120+ FPS at full 1,200-dweller scale while reserving scene tree nodes strictly for rooms, lights, props, and interactive UI.
+
+## ADR-004: Style-A `1024×576` Orthographic Grid & Automated Normal/Emission Pipeline
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** Raw AI images from Antigravity's `image-generator` render natively at `1376×768` (16:9). Cropping to `1024×512` (2:1) clipped top/bottom bulkheads slightly. Flat PNG rooms also lack depth under dynamic lights.
+- **Decision:** Lock standard room bays to `1024×576` (`16×9` 64px tiles) and central Spine segments to `512×576` (`8×9` tiles) for zero vertical crop and exact modular stacking. Compile every raw asset via `tools/art_pipeline/compile_assets.py` into Style-Bible-harmonized diffuse PNGs, multi-scale Sobel Normal Maps (`_n.png`), self-lit Emission Masks (`_e.png`), and Godot 4 `CanvasTexture` (`.tres`) resources. Wire rooms with `CanvasModulate` + `PointLight2D` + unshaded additive emission overlays.
+- **Consequences:** Every room and prop responds volumetrically to live `PointLight2D` lamps, flickers dramatically during brownouts, and retains glowing CRT/emergency LEDs during blackouts while keeping total AI image quota under strict sprint caps.
+
+## ADR-005: Pragmatic CommandBus + WorldState Separation
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** UI mutating simulation state directly breaks determinism and save/load; conversely, v1 created 15+ boilerplate read-model adapter scripts that slowed iteration.
+- **Decision:** `src/sim/` remains 100% SceneTree-independent and owns `WorldState`, `SimClock`, `SeededRandom`, and `CommandBus`. Scenes in `src/game/` and `src/ui/` read `WorldState` directly via clean read methods and submit every mutation as a typed command via `WorldState.enqueue_command(type, payload)`.
+- **Consequences:** Deterministic, headlessly testable simulation with minimal boilerplate.
+
+## ADR-006: Chroma-Excess Despill, Auto-Gutter Slicing & `art/.gdignore`
+- **Date:** Sprint 0
+- **Status:** Accepted
+- **Context:** Image generation outputs `.jpg` sheets, introducing subtle JPEG magenta fringe around `#FF00FF` chroma-keyed prop silhouettes and slight vertical offset variance across `3×2` prop rows (causing rigid `H/2` slicing to clip tall props). Importing `art/raw/` and `art/qa/` into Godot also cluttered the project with unneeded `.import` sidecars.
+- **Decision:** Upgraded `tools/art_pipeline/compile_assets.py` to key `#FF00FF` via magenta chroma-excess (`min(R, B) - G`) with global magenta spill suppression (preserving pure crimson lights, copper, amber, and steel), auto-detect empty gutter splits (`find_grid_splits`) for `prop_sheet`, support `cell_inset_px` for `portrait_sheet`, and placed `art/.gdignore` so Godot imports only compiled production textures in `assets/`.
+- **Consequences:** Crisp transparent prop cutouts (including open wire-mesh elevator grilles) with zero pink halos, zero clipped sprites, and fast warning-free Godot imports.
+
+## ADR-007: Monumental Double-Helix Spine (`768×576`) & Zero Lifts (Porter Logistics)
+- **Date:** Sprint 0 (Human Playtest Revision)
+- **Status:** Accepted
+- **Context:** During Sprint 0 playtest review, the initial `512×576` Spine with a single stair flight and a mechanical freight lift broke core subterranean lore and felt too narrow for convincing architectural depth.
+- **Decision:** Expanded the central Spine segment to `768×576` (`12×9` tiles) featuring massive intertwined double-helix spiral staircases, generous cantilevered left/right tier landing platforms, and deep curved cylindrical cavern walls receding into shadow. Permanently banned elevators and goods lifts from the Silo; all vertical goods, parts, rations, and physical messages are carried on foot by **Porters** (implemented in Sprint 1+).
+- **Consequences:** Dramatic architectural depth at the center of the cutaway, authentic vertical friction that makes IT's instant digital network uniquely dominant, and richer Porter-dispatch / landing-checkpoint Shadow-Ops gameplay.
+
+## ADR-008: Hybrid Seamless Chasm + Continuous Parametric Double-Helix Spine & 10-Level Multi-Bay Blueprint
+- **Date:** Sprint 0 (Human Playtest Revision 2)
+- **Status:** Accepted
+- **Context:** Tiling an AI-painted spiral staircase PNG vertically created visual seam breaks where stair flights didn't connect across floors and placed landings mid-wall instead of flush with room floors. Additionally, a uniform 2-room-per-floor layout felt too much like a flat grid and lacked local tier neighborhoods (living + eating + working near home) and iconic multi-story specialty rooms.
+- **Decision:**
+  1. Split The Spine into a **seamless vertically-tileable painted cylindrical chasm backdrop** (`spine_chasm_backdrop`, brightness-equalized & edge-crossfaded) behind a **mathematically continuous 3D-projected Double-Helix staircase & broad floor-aligned cantilevered landings** (`SpineShaftView`), exposing exact `sample_helix_point()` / `get_landing_span()` walkable coordinates for Sprint 1 `MultiMesh2D` dwellers & Porters.
+  2. Upgraded `data/silo_layout.json`, `WorldState`, `RoomBayView`, and `SiloStage` to a flexible multi-bay, multi-story **10-Level Stratified Blueprint (31 rooms)** featuring inner/outer neighborhood bays (local housing + canteens + workplaces per stratum), staggered 2-story specialty bays (Hydroponics Agro-Farm Atrium, Water Reservoir Tanks), Security Jail, Crown Cafeteria w/ Topside Viewscreen, tucked-away Legacy Vault Annex, and a colossal bottom **Main Generator Cavern**.
+- **Consequences:** Zero Spine seams, exact physical walkability from room floor → landing → front/back helix flights, and unmistakably authentic subterranean Silo scale and zoning before Sprint 1 builds population simulation on top of the map.
+
+
+

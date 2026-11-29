@@ -1,65 +1,59 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1
-STATUS:        READY TO START (Pre-sprint art pipeline proof completed)
-ART QUOTA:     1 / 9 generations used (room_deep_pump_station proven & compiled)
+ACTIVE SPRINT: Sprint 1 — Playable Core Loop (The Vertical Slice!)
+STATUS:        READY TO START (Sprint 0 Completed & Human Playtest Approved!)
+PREVIOUS:      Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1 (LOCKED & PASSED)
+ART QUOTA:     Sprint 0 spent 13/13 (25 compiled assets); Sprint 1 budget: <= 2 gens (modular dweller/porter silhouette sheet if needed)
+TESTS:         60 passed, 0 failed across 4 suites (0 errors, 0 import warnings)
 ```
 
 ---
 
-## Sprint 0 Objective
+## Active Sprint: Sprint 1 — Playable Core Loop (The Vertical Slice!)
 
-Build a clean, launchable Godot 4.4+ project foundation for `silo_v2` featuring a **gorgeous, dynamically-lit 8-level subterranean cutaway stage with a central Spine shaft**, smooth pan/zoom camera, live room power/brownout lighting toggles, Art Pack 1 compiled through our pipeline, and a minimal deterministic simulation kernel with a passing headless test runner.
+### Player-Facing Goal
+Play a genuinely tense, fun 15-minute session keeping the 10-level Silo alive with **500–1,000 thin persistent dwellers** visibly living, eating, working near their stratum, and climbing the monumental double-helix Spine (with **Porter Brigades** hauling cargo — zero lifts!), while pulling off your first sneaky **Shadow-Ops deflections** against **Habitat Integrity**, **Civil Unrest**, and **IT Suspicion**.
 
-**Human Playtest Goal:** Launch `silo_v2` in Godot, smoothly navigate across all 8 vertical tiers + The Spine from full-silo overview down into individual rooms, and toggle room power/brownout states to verify normal-mapped `PointLight2D` dynamic lighting + unshaded CRT emission glow at 60+ FPS.
+### Deliverables Checklist
+- [ ] **Thin Dweller Engine (`src/sim/people/dweller_store.gd`):**
+  - Flat Structure-of-Arrays storing **500–1,000 persistent citizens** (`id, name, age, stratum, home_room, canteen_room, work_room, department, shift, current_room, travel_state, health, morale, grievance, trust_in_it, rumor_id, badge_flags, is_porter`).
+  - Deterministic population generator assigning residents to **neighborhood-local homes, canteens, and workplaces** across Crown, Mids, and Deep Mechanical (so citizens live, eat, and work near their tier; Porters traverse the full Spine hauling supplies!).
+  - `< 1 ms` tick budget; zero genetics/romance bloat.
+- [ ] **Visible Living Crowd (`src/game/crowd_renderer.gd`):**
+  - Single-draw-call `MultiMeshInstance2D` rendering all commuting citizens & pack-carrying **Porters** moving smoothly across room floors, through side-on cutaway doorways, across the Rear Circular Gallery, up/down `SpineShaftView`'s curved double-helix math (sorting cleanly behind/in front of the central truss core!), and down into the `L09/L10` Engineering Generator Cavern.
+  - Department jumpsuit color-coding + clickable citizen/room picking pulling up a crisp **IT Citizen Dossier** (name, home, job, shift, morale/grievance, badge logs, active rumor).
+- [ ] **Core 5-Resource & 3-Pressure Simulation (`src/sim/world/`):**
+  - **5 Resources:** Power (MW), Water & Air (%), Rations, Spare Parts, and IT Compute/Bandwidth.
+  - **3 Global Pressures:** Habitat Integrity, Civil Unrest, and IT Suspicion (0–100%).
+  - **<= 4-Link Causality:** Machine wear in Generator/Pumps/Scrubbers → output drop → localized tier brownouts/shortages (visibly triggering `RoomBayView` flicker/blackout!) → dweller grievance → unrest spikes.
+- [ ] **5 Department Heads (`src/sim/people/department_heads.gd`):**
+  - Engineering, Security, Medical, Council, and Deep Labor — wired with their compiled Art Pack 1 portraits, Loyalty & Suspicion meters, and autonomous crew dispatch behavior (engineers repairing worn machines using Parts hauled by Porters; security responding to unrest).
+- [ ] **First 4 Shadow-Ops Levers (`src/sim/ops/shadow_ops.gd`):**
+  1. **Telemetry Spoof** (mask a failing pump/generator or fake a sector hazard alarm to clear/redirect crews via The Spine)
+  2. **Frame / Spin Report** (redirect blame for an active shortage onto a rival Department, shifting Unrest away from IT)
+  3. **Algorithmic Bias** (quietly tilt ration, Porter dispatch, or maintenance priorities across Crown/Mids/Deep)
+  4. **Hard Override** (slam cutaway blast doors shut in crimson lockdown, cut floor power, or revoke a citizen's badge — instant effect, high IT Suspicion!)
+- [ ] **Diegetic Tactical HUD (`src/ui/`):**
+  - Replace Sprint 0's lighting demo bar with the real tactical HUD: Watch Cycle clock & speed controls, 3 Pressure gauges (Habitat / Unrest / Suspicion), 5 Resource chips, crisp 2-line live Alert Feed with click-to-locate camera fly-to, and compact right-side **Room / Citizen Inspector & Shadow-Ops Console**.
+- [ ] **Headless Tests & Performance Gate:**
+  - Determinism replay (`Run A == Run B` across 50 Watch Cycles), `< 1 ms` `DwellerStore` tick benchmark at 1,000 dwellers, resource causality invariants, Shadow-Ops command tests, and main scene smoke test.
 
----
-
-## Deliverables Checklist
-
-### 1. Project & Core Kernel Foundation
-- [ ] Create `project.godot` (Godot 4.4+, `1920×1080` / `1440×900` stretch mode `canvas_items`, dark subterranean clear color, crisp 2D filter settings).
-- [ ] Create clean directory scaffold (`src/sim/core/`, `src/sim/world/`, `src/sim/people/`, `src/sim/ops/`, `src/game/`, `src/ui/`, `data/`, `tests/`, `tools/`).
-- [ ] Create `docs/DECISIONS.md` with initial ADRs (Watch Cycles time model, Thin-Dweller `DwellerStore`, `MultiMesh2D` crowd plan, Style-A `1024×576` cutaway grid).
-- [ ] Implement lean deterministic core in `src/sim/core/`:
-  - `seeded_random.gd` (reproducible PRNG stream)
-  - `sim_clock.gd` (Watch Cycles: 1 Cycle = 1 compressed month, 12 Cycles = 1 year, phase progress `0.0..1.0` for lighting rhythm)
-  - `world_state.gd` & `command_bus.gd` (minimal authoritative state container & command queue)
-- [ ] Implement `tools/test_runner.gd` and unit tests verifying `SeededRandom` determinism and `SimClock` Watch Cycle math.
-
-### 2. Art Pack 1 (Quota Budget: ≤ 8 New Generations — Total ≤ 9 Including Proof)
-All generations must style-anchor to `assets/rooms/deep_mechanical/room_deep_pump_station.png`, register in `art/manifest.json`, compile via `tools/art_pipeline/compile_assets.py`, and pass visual QA in `art/qa/`:
-- [x] `room_deep_pump_station` (Style Anchor #1 — proven; recompile at `1024×576`!)
-- [ ] `room_crown_civic` (`1024×576` — Upper-tier austere civic/council hall with large reinforced gallery/monitors)
-- [ ] `room_mid_residential` (`1024×576` — Mid-deck lived-in stacked concrete quarters & corridor railing)
-- [ ] `room_mid_hydroponics` (`1024×576` — Tiered hydroponic grow-racks under muted grow lamps & irrigation pipes)
-- [ ] `room_it_vault` (`1024×576` — IT Core server racks, thick cable trays, green/cyan CRT terminals & heavy Vault door)
-- [ ] `spine_shaft_segment` (`512×576` — Tileable central vertical Spine shaft with steel spiral stair flights & freight lift guide rails)
-- [ ] `props_machines_sheet` (`3×2` chroma-key sheet → 6 isolated props: deep generator, air scrubber, blast door, freight lift car, server rack unit, crimson alert beacon)
-- [ ] `portraits_heads_sheet` (`3×3` portrait sheet → 9 moody dossier portraits for the 5 Department Heads + IT Director + initial Shadows)
-
-### 3. Launchable Cutaway Stage & Dynamic Lighting Rig
-- [ ] Define initial 8-level Silo cutaway layout in `data/silo_layout.json` (Crown levels 1–2, Mid-Decks 3–5 including IT Core, Deep levels 6–8, bisected vertically by **The Spine**).
-- [ ] Build `src/game/silo_stage.tscn` + `silo_stage.gd` rendering all 8 tiers, surrounding bedrock/bulkhead framing, central Spine shaft with animated demo freight lift car, and layered props.
-- [ ] Wire `CanvasModulate` + per-room `PointLight2D` sodium/CRT lights + unshaded additive `_e.png` emission overlays.
-- [ ] Build smooth cutaway camera (`src/game/cutaway_camera.gd`): `WASD`/middle-or-right-drag pan, smooth cursor-centered zoom (full-silo overview ↔ close-up room view), clamped world bounds, number-key quick jump to tiers.
-- [ ] Add a minimal Sprint 0 **Stage Control Bar** (Pause/Play Cycle lighting sweep, click any room to toggle `Powered / Brownout Flicker / Blackout / Emergency Red` to visually prove lighting reactivity, FPS counter).
+### Explicit Sprint 1 Exclusions
+- No Shadow recruitment / succession handover yet (Sprint 2).
+- No covert informant recruitment or emergent named Agitator promotion yet (Sprint 2).
+- No multi-stage blackmail chains or Legacy Vault UI yet (Sprint 3).
+- No Save/Load (Sprint 4) or Audio (deferred past Sprint 10).
 
 ---
 
-## Acceptance Gate (Required Before Sprint 1)
+## Completed Previous Sprint: Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1 (LOCKED & APPROVED)
 
-1. `godot --headless -s tools/test_runner.gd` passes with `0` failures and `0` script errors.
-2. `python3 tools/art_pipeline/compile_assets.py` compiles all Art Pack 1 assets cleanly; every `art/qa/*_qa.png` visually passes alignment/normal/emission checks.
-3. Main scene (`src/game/silo_stage.tscn`) loads cleanly in Godot 4.4.1 with zero runtime errors.
-4. **Human Playtest Sign-Off:** User launches the Godot build, verifies smooth pan/zoom, inspects Art Pack 1 quality across all 8 levels, and confirms brownout/blackout dynamic lighting looks mint at 60+ FPS.
-
----
-
-## Explicit Exclusions (Do NOT Build in Sprint 0)
-- No dweller population (`DwellerStore` / `MultiMesh2D`) — Sprint 1.
-- No resource simulation, unrest, suspicion, or Shadow-Ops gameplay — Sprint 1.
-- No Department Head AI or Shadow succession — Sprint 1–2.
-- No Save/Load — Sprint 4.
-- No audio or music — deferred past Sprint 10.
+- [x] Godot 4.4.1 project foundation (`project.godot`, `src/sim/core/` with `SeededRandom`, `SimClock` Watch Cycles, `CommandBus`, `WorldState`, headless `tools/test_runner.gd`).
+- [x] Quota-smart Style-A AI Art Pipeline (`art/style_bible.json`, `art/manifest.json`, `tools/art_pipeline/compile_assets.py` with chroma-excess `#FF00FF` despill, auto-gutter sheet slicing, palette harmonization, multi-scale Sobel normal maps, emission masks, Godot `.tres` bundler, 2×2 dynamic-light QA previews, and `art/.gdignore`).
+- [x] Compiled **25 production assets** from **13 generations** (5 core rooms + 4 specialty rooms: seamless Spine chasm, Crown Cafeteria w/ Topside Screen, Security HQ & Jail, Colossal Generator Cavern + 6 isolated props + 9 character portraits).
+- [x] 10-Level Multi-Bay Stratified Silo Cutaway (`data/silo_layout.json` — **31 rooms** including staggered 2-story Agro-Farm Atrium & Water Reservoir Tanks, unique Legacy Vault Annex, local tier neighborhoods, and Colossal Bottom Main Generator Cavern).
+- [x] Continuous walkable **Curved Double-Helix Spine** (`src/game/spine_shaft_view.gd`) at realistic ~28°–30° slope with Rear Circular Cross-Gallery, floor-flush cantilevered landings (`48px` measured inset), L09 full-width Generator Gantry + twin L09→L10 descent stairs, 2-story mezzanine stairs, and zero lifts.
+- [x] Full-bulkhead-width floor-flush **Side-On Cutaway Bulkhead Doorways** (`src/game/cutaway_doors_overlay.gd`).
+- [x] **Automated Verification:** `godot --headless --import --quit` (`0` errors/warnings); `godot --headless -s tools/test_runner.gd` (**60 passed, 0 failed** across 4 suites).
+- [x] **Human Desktop Playtest Gate:** Approved by user on desktop RTX 3060 build (Rev 4 final polish).

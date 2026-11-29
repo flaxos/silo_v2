@@ -57,7 +57,7 @@ silo_v2/
 2. **Always Anchor Style:** When invoking `image-generator`, ALWAYS reference an approved Style-A anchor image (starting with `assets/rooms/deep_mechanical/room_deep_pump_station.png`) and pull prompt rules from `art/style_bible.json`.
 3. **Sheet-First Multiplication:** Generate props in `3×2` chroma-key sheets (`#FF00FF`) and character portraits in `3×3` contact sheets — never 1 generation per tiny icon or portrait.
 4. **Always Compile & Visually QA:** Drop raw files into `art/raw/`, register in `art/manifest.json`, run `python3 tools/art_pipeline/compile_assets.py`, and **visually inspect `art/qa/<id>_qa.png`** before wiring the `.tres` into Godot.
-5. **Grid Alignment:** Standard room bays compile to `1024×576` (`16×9` 64px tiles) to preserve 16:9 composition with zero cropping; half-width utility/Spine bays compile to `512×576` (`8×9` tiles); dossier portraits compile to `256×256`.
+5. **Grid Alignment:** Standard room bays compile to `1024×576` (`16×9` 64px tiles) to preserve 16:9 composition with zero cropping; monumental central Spine bays compile to `768×576` (`12×9` tiles — massive double-helix stairs & wide landing platforms, zero lifts); half-width utility bays compile to `512×576` (`8×9` tiles); dossier portraits compile to `256×256`.
 
 ---
 

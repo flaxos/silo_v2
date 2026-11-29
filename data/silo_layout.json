@@ -1,0 +1,661 @@
+{
+  "version": "0.2.0",
+  "silo_name": "SILO-09",
+  "grid": {
+    "bay_width": 1024,
+    "bay_gap": 12,
+    "spine_width": 768,
+    "wing_slots": 2,
+    "level_height": 576,
+    "slab_gap": 18,
+    "wall_margin": 460,
+    "crown_cap_height": 360,
+    "bedrock_floor_height": 360
+  },
+  "spine": {
+    "spine_levels": 8,
+    "chasm_tres": "res://assets/rooms/spine/spine_chasm_backdrop.tres",
+    "chasm_emission": "res://assets/rooms/spine/spine_chasm_backdrop_e.png"
+  },
+  "level_labels": [
+    {"level": 1, "tier": "crown", "label": "L01 · CROWN · CAFETERIA, COUNCIL & AIRLOCK"},
+    {"level": 2, "tier": "crown", "label": "L02 · CROWN · MEDICAL, SECURITY HQ & JAIL"},
+    {"level": 3, "tier": "it_core", "label": "L03 · UPPER-MIDS · CANTEEN, IT CORE & VAULT"},
+    {"level": 4, "tier": "mid_deck", "label": "L04 · MIDS · SCHOOL, PORTERS & SUPPLY"},
+    {"level": 5, "tier": "mid_deck", "label": "L05 · MIDS · AGRO-FARMS & FILTRATION"},
+    {"level": 6, "tier": "mid_deck", "label": "L06 · LOWER-MIDS · FARMS & WATER TANKS"},
+    {"level": 7, "tier": "deep_mechanical", "label": "L07 · DOWN-DEEP · DORMS, MESS & RESERVOIR"},
+    {"level": 8, "tier": "deep_mechanical", "label": "L08 · MECHANICAL · SCRUBBERS, SHOPS & FOUNDRY"},
+    {"level": 9, "tier": "deep_mechanical", "label": "L09 · GENERATOR DECK · TURBINE GANTRY"},
+    {"level": 10, "tier": "deep_mechanical", "label": "L10 · SUB-DEEP · MAIN GENERATOR & BEDROCK"}
+  ],
+  "rooms": [
+    {
+      "id": "l01_upper_hab_a",
+      "name": "Upper Residences A",
+      "level": 1,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#F3BD74", "energy": 1.30, "scale": 2.3},
+        {"pos": [0.26, -0.22], "color": "#F3BD74", "energy": 1.30, "scale": 2.3}
+      ],
+      "props": []
+    },
+    {
+      "id": "l01_crown_cafeteria",
+      "name": "Crown Cafeteria & Topside Screen",
+      "level": 1,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_cafeteria.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_cafeteria_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.30, -0.24], "color": "#F0B66A", "energy": 1.35, "scale": 2.3},
+        {"pos": [0.16, -0.06], "color": "#A4D2DA", "energy": 1.15, "scale": 2.4}
+      ],
+      "props": []
+    },
+    {
+      "id": "l01_council_gallery",
+      "name": "Council & Mayor's Gallery",
+      "level": 1,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.28, -0.22], "color": "#F0B76A", "energy": 1.35, "scale": 2.4},
+        {"pos": [0.28, -0.22], "color": "#F0B76A", "energy": 1.35, "scale": 2.4}
+      ],
+      "props": []
+    },
+    {
+      "id": "l01_topside_airlock",
+      "name": "Topside Airlock & Surface Sensors",
+      "level": 1,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "it",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.24, -0.18], "color": "#4BC8D6", "energy": 1.15, "scale": 2.2},
+        {"pos": [0.28, -0.20], "color": "#E8A24A", "energy": 1.25, "scale": 2.2}
+      ],
+      "props": [
+        {"id": "prop_server_rack", "pos": [0.34, 0.22], "scale": 0.94},
+        {"id": "prop_alert_beacon", "pos": [-0.41, -0.32], "scale": 0.42}
+      ]
+    },
+    {
+      "id": "l02_upper_hab_b",
+      "name": "Upper Residences B",
+      "level": 2,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#F0B46A", "energy": 1.25, "scale": 2.2},
+        {"pos": [0.25, -0.22], "color": "#F0B46A", "energy": 1.25, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l02_medical_hospital",
+      "name": "Central Hospital & Medical Wing",
+      "level": 2,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "medical",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#D4EEF2", "energy": 1.30, "scale": 2.4},
+        {"pos": [0.26, -0.22], "color": "#B8E6EA", "energy": 1.25, "scale": 2.3}
+      ],
+      "props": [
+        {"id": "prop_air_scrubber", "pos": [-0.34, 0.24], "scale": 0.85}
+      ]
+    },
+    {
+      "id": "l02_security_hq",
+      "name": "Security HQ & Enforcement",
+      "level": 2,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "security",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.28, -0.22], "color": "#E2A65C", "energy": 1.20, "scale": 2.2},
+        {"pos": [0.24, -0.18], "color": "#5BD2B8", "energy": 1.00, "scale": 2.0}
+      ],
+      "props": [
+        {"id": "prop_server_rack", "pos": [-0.36, 0.22], "scale": 0.90},
+        {"id": "prop_alert_beacon", "pos": [-0.41, -0.32], "scale": 0.42}
+      ]
+    },
+    {
+      "id": "l02_holding_jail",
+      "name": "Holding Cells (Jail)",
+      "level": 2,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "crown",
+      "department": "security",
+      "backdrop_tres": "res://assets/rooms/crown/room_security_jail.tres",
+      "emission_png": "res://assets/rooms/crown/room_security_jail_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.30, -0.14], "color": "#45D68A", "energy": 0.95, "scale": 1.9},
+        {"pos": [0.18, -0.22], "color": "#E8A04A", "energy": 1.30, "scale": 2.3}
+      ],
+      "props": []
+    },
+    {
+      "id": "l03_mid_hab_a",
+      "name": "Mid-Deck Habitation A",
+      "level": 3,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#E8A24A", "energy": 1.18, "scale": 2.2},
+        {"pos": [0.25, -0.22], "color": "#E8A24A", "energy": 1.18, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l03_mid_canteen",
+      "name": "Mid-Deck Canteen & Market",
+      "level": 3,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_cafeteria.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_cafeteria_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#ECAE5A", "energy": 1.30, "scale": 2.3},
+        {"pos": [0.22, -0.18], "color": "#E2A254", "energy": 1.15, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l03_it_core",
+      "name": "IT Server Core",
+      "level": 3,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "it_core",
+      "department": "it",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.28, -0.14], "color": "#45D68A", "energy": 1.30, "scale": 2.3},
+        {"pos": [0.16, -0.10], "color": "#4BC8D6", "energy": 1.25, "scale": 2.3}
+      ],
+      "props": [
+        {"id": "prop_server_rack", "pos": [-0.34, 0.22], "scale": 0.98},
+        {"id": "prop_server_rack", "pos": [-0.14, 0.22], "scale": 0.98},
+        {"id": "prop_server_rack", "pos": [0.34, 0.22], "scale": 0.98},
+        {"id": "prop_alert_beacon", "pos": [-0.42, -0.32], "scale": 0.40}
+      ]
+    },
+    {
+      "id": "l03_legacy_vault",
+      "name": "Hidden Legacy Vault Annex",
+      "level": 3,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "it_core",
+      "department": "it",
+      "backdrop_tres": "res://assets/rooms/it_core/room_it_vault.tres",
+      "emission_png": "res://assets/rooms/it_core/room_it_vault_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.16, -0.12], "color": "#3CE092", "energy": 1.15, "scale": 2.2},
+        {"pos": [0.30, -0.18], "color": "#E2A248", "energy": 1.05, "scale": 2.0}
+      ],
+      "props": []
+    },
+    {
+      "id": "l04_mid_hab_b",
+      "name": "Mid-Deck Habitation B",
+      "level": 4,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#E29C48", "energy": 1.15, "scale": 2.2},
+        {"pos": [0.25, -0.22], "color": "#E29C48", "energy": 1.15, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l04_school_apprentices",
+      "name": "School & Apprentice Hall",
+      "level": 4,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#F0C884", "energy": 1.25, "scale": 2.3},
+        {"pos": [0.26, -0.22], "color": "#F0C884", "energy": 1.25, "scale": 2.3}
+      ],
+      "props": []
+    },
+    {
+      "id": "l04_porter_hub",
+      "name": "Porter Staging Hub",
+      "level": 4,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#ECA44E", "energy": 1.25, "scale": 2.3},
+        {"pos": [0.26, -0.22], "color": "#ECA44E", "energy": 1.20, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l04_supply_warehouse",
+      "name": "Central Supply Warehouse",
+      "level": 4,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.22], "color": "#E6A04C", "energy": 1.20, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#45D68A", "energy": 0.95, "scale": 1.8}
+      ],
+      "props": [
+        {"id": "prop_server_rack", "pos": [0.35, 0.22], "scale": 0.90}
+      ]
+    },
+    {
+      "id": "l05_agro_farm_atrium",
+      "name": "2-Story Hydroponics & Agro-Farm Atrium",
+      "level": 5,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 2,
+      "row_span": 2,
+      "tier": "mid_deck",
+      "department": "council",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_hydroponics.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_hydroponics_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.32, -0.25], "color": "#F5D28C", "energy": 1.45, "scale": 3.4},
+        {"pos": [0.00, -0.25], "color": "#F5D28C", "energy": 1.45, "scale": 3.6},
+        {"pos": [0.30, -0.25], "color": "#F5D28C", "energy": 1.40, "scale": 3.4},
+        {"pos": [0.42, 0.08], "color": "#4BC8D6", "energy": 1.05, "scale": 2.4}
+      ],
+      "props": []
+    },
+    {
+      "id": "l05_water_filtration",
+      "name": "Water Filtration & Greywater Plant",
+      "level": 5,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.24], "color": "#E8A44E", "energy": 1.25, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#4BC8D6", "energy": 1.05, "scale": 1.9}
+      ],
+      "props": [
+        {"id": "prop_air_scrubber", "pos": [-0.30, 0.24], "scale": 0.92}
+      ]
+    },
+    {
+      "id": "l05_mid_hab_c",
+      "name": "Mid-Deck Habitation C",
+      "level": 5,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#E09A48", "energy": 1.15, "scale": 2.2},
+        {"pos": [0.25, -0.22], "color": "#E09A48", "energy": 1.15, "scale": 2.2}
+      ],
+      "props": []
+    },
+    {
+      "id": "l06_water_reservoir_tanks",
+      "name": "2-Story Water Reservoir Tanks & Deep Pumps",
+      "level": 6,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 2,
+      "row_span": 2,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.30, -0.26], "color": "#E8A24A", "energy": 1.45, "scale": 3.5},
+        {"pos": [0.02, -0.26], "color": "#E8A24A", "energy": 1.35, "scale": 3.4},
+        {"pos": [0.34, 0.08], "color": "#45D68A", "energy": 1.25, "scale": 2.8}
+      ],
+      "props": [
+        {"id": "prop_alert_beacon", "pos": [-0.43, -0.36], "scale": 0.62}
+      ]
+    },
+    {
+      "id": "l07_deep_dorms_a",
+      "name": "Deep Worker Dorms A",
+      "level": 7,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "brownout",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#D98A3A", "energy": 1.05, "scale": 2.1},
+        {"pos": [0.25, -0.22], "color": "#D98A3A", "energy": 1.05, "scale": 2.1}
+      ],
+      "props": []
+    },
+    {
+      "id": "l07_deep_mess_hall",
+      "name": "Down-Deep Mess Hall",
+      "level": 7,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_cafeteria.tres",
+      "emission_png": "res://assets/rooms/crown/room_crown_cafeteria_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.28, -0.22], "color": "#E09640", "energy": 1.20, "scale": 2.2},
+        {"pos": [0.22, -0.14], "color": "#D49042", "energy": 1.05, "scale": 2.1}
+      ],
+      "props": []
+    },
+    {
+      "id": "l08_deep_dorms_b",
+      "name": "Deep Worker Dorms B",
+      "level": 8,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.22], "color": "#D98A3A", "energy": 1.05, "scale": 2.1},
+        {"pos": [0.25, -0.22], "color": "#D98A3A", "energy": 1.05, "scale": 2.1}
+      ],
+      "props": []
+    },
+    {
+      "id": "l08_air_scrubbers",
+      "name": "Atmospheric Scrubbers & Recycling",
+      "level": 8,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.24], "color": "#E8A24A", "energy": 1.25, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#45D68A", "energy": 1.00, "scale": 1.8}
+      ],
+      "props": [
+        {"id": "prop_air_scrubber", "pos": [-0.28, 0.24], "scale": 1.02}
+      ]
+    },
+    {
+      "id": "l08_engineering_shop",
+      "name": "Engineering Machine Shop",
+      "level": 8,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.26, -0.24], "color": "#F0A442", "energy": 1.35, "scale": 2.3},
+        {"pos": [0.28, 0.04], "color": "#4BC8D6", "energy": 1.00, "scale": 1.8}
+      ],
+      "props": [
+        {"id": "prop_deep_generator", "pos": [-0.26, 0.24], "scale": 1.02}
+      ]
+    },
+    {
+      "id": "l08_foundry_reclamation",
+      "name": "Foundry & Scrap Reclamation",
+      "level": 8,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "deep_labor",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "emergency",
+      "lights": [
+        {"pos": [-0.24, -0.24], "color": "#E88636", "energy": 1.25, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#45D68A", "energy": 0.90, "scale": 1.8}
+      ],
+      "props": [
+        {"id": "prop_alert_beacon", "pos": [-0.41, -0.32], "scale": 0.44}
+      ]
+    },
+    {
+      "id": "l09_turbine_control",
+      "name": "Turbine Control & Steam Valving",
+      "level": 9,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.20, -0.14], "color": "#45D68A", "energy": 1.15, "scale": 2.1},
+        {"pos": [0.24, -0.18], "color": "#E89A40", "energy": 1.15, "scale": 2.1}
+      ],
+      "props": [
+        {"id": "prop_server_rack", "pos": [-0.34, 0.22], "scale": 0.92}
+      ]
+    },
+    {
+      "id": "l10_deep_sump_cooling",
+      "name": "Sub-Deep Sump & Cooling Conduit",
+      "level": 10,
+      "wing": "left",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.25, -0.24], "color": "#E0963E", "energy": 1.20, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#4BC8D6", "energy": 1.00, "scale": 1.8}
+      ],
+      "props": []
+    },
+    {
+      "id": "l09_main_generator_cavern",
+      "name": "Colossal Main Generator Cavern",
+      "level": 9,
+      "wing": "center_mega",
+      "slot": 0,
+      "col_span": 3,
+      "row_span": 2,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_generator_cavern.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_generator_cavern_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.34, -0.28], "color": "#F4AE48", "energy": 1.55, "scale": 3.8},
+        {"pos": [0.00, -0.26], "color": "#F8BE5C", "energy": 1.65, "scale": 4.2},
+        {"pos": [0.34, -0.28], "color": "#F4AE48", "energy": 1.55, "scale": 3.8},
+        {"pos": [-0.38, 0.24], "color": "#45D68A", "energy": 1.10, "scale": 2.4},
+        {"pos": [0.38, 0.24], "color": "#4BC8D6", "energy": 1.10, "scale": 2.4}
+      ],
+      "props": [
+        {"id": "prop_alert_beacon", "pos": [-0.45, -0.38], "scale": 0.65},
+        {"id": "prop_alert_beacon", "pos": [0.45, -0.38], "scale": 0.65}
+      ]
+    },
+    {
+      "id": "l09_hv_substation",
+      "name": "High-Voltage Breaker Substation",
+      "level": 9,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "powered",
+      "lights": [
+        {"pos": [-0.24, -0.24], "color": "#F0A846", "energy": 1.25, "scale": 2.2},
+        {"pos": [0.28, 0.04], "color": "#4BC8D6", "energy": 1.05, "scale": 1.9}
+      ],
+      "props": [
+        {"id": "prop_deep_generator", "pos": [-0.26, 0.24], "scale": 0.96}
+      ]
+    },
+    {
+      "id": "l10_sealed_bedrock_vault",
+      "name": "Sealed Bedrock Excavation Access",
+      "level": 10,
+      "wing": "right",
+      "slot": 1,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "it",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "initial_power": "blackout",
+      "lights": [
+        {"pos": [-0.18, -0.18], "color": "#45D68A", "energy": 0.95, "scale": 2.0},
+        {"pos": [0.28, -0.18], "color": "#E09640", "energy": 0.95, "scale": 2.0}
+      ],
+      "props": []
+    }
+  ]
+}

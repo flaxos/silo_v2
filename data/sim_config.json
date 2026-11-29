@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0",
+  "clock": {
+    "cycles_per_year": 12,
+    "seconds_per_cycle": 96.0,
+    "starting_year": 142,
+    "starting_cycle_in_year": 1,
+    "speed_presets": [0.0, 0.5, 1.0, 2.0, 4.0],
+    "shift_thresholds": {
+      "work_shift_end": 0.45,
+      "evening_rush_end": 0.75,
+      "night_maintenance_end": 1.0
+    }
+  },
+  "lighting": {
+    "work_shift_ambient": [0.24, 0.27, 0.31, 1.0],
+    "evening_rush_ambient": [0.22, 0.21, 0.24, 1.0],
+    "night_maintenance_ambient": [0.11, 0.14, 0.18, 1.0]
+  }
+}
