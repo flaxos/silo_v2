@@ -51,6 +51,15 @@ const CMD_VAULT_DOSSIER_ACTION := "vault_dossier_action"
 const CMD_RELIC_ACTION := "relic_action"
 const CMD_RESOLVE_TOPSIDE := "resolve_topside"
 
+# Sprint 4 Campaign, Protocol Decryption, Endless Handoff & Save/Load Commands
+const CMD_DECRYPT_PROTOCOL := "decrypt_protocol"
+const CMD_CONTINUE_ENDLESS := "continue_endless"
+const CMD_SAVE_SNAPSHOT := "save_snapshot"
+const CMD_LOAD_SNAPSHOT := "load_snapshot"
+
+const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
+const MAX_FIXED_STEPS_PER_CALL := 256
+
 var rng: SeededRandom
 var clock: SimClock
 var command_bus: CommandBus
@@ -60,12 +69,14 @@ var habitat: HabitatSim
 var shadow_ops: ShadowOps
 var network: ShadowNetwork
 var vault: VaultAndCrises
+var campaign: CampaignDirector
 
 var silo_name: String = "SILO-09"
 var rooms: Dictionary = {} # room_id -> Dictionary
 var room_order: Array[String] = []
 var tick_count: int = 0
 var live_sim_enabled: bool = false
+var sim_accumulator: float = 0.0
 
 # Reusable scratch packed arrays for zero-allocation hot-loop calls into DwellerStore
 var _room_locked_buf: PackedByteArray = PackedByteArray()
@@ -83,6 +94,7 @@ func _init(seed_value: int = 1337) -> void:
 	shadow_ops = ShadowOps.new()
 	network = ShadowNetwork.new()
 	vault = VaultAndCrises.new()
+	campaign = CampaignDirector.new()
 	_register_default_handlers()
 
 
@@ -113,6 +125,10 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_VAULT_DOSSIER_ACTION, _handle_vault_dossier_action)
 	command_bus.register_handler(CMD_RELIC_ACTION, _handle_relic_action)
 	command_bus.register_handler(CMD_RESOLVE_TOPSIDE, _handle_resolve_topside)
+	command_bus.register_handler(CMD_DECRYPT_PROTOCOL, _handle_decrypt_protocol)
+	command_bus.register_handler(CMD_CONTINUE_ENDLESS, _handle_continue_endless)
+	command_bus.register_handler(CMD_SAVE_SNAPSHOT, _handle_save_snapshot)
+	command_bus.register_handler(CMD_LOAD_SNAPSHOT, _handle_load_snapshot)
 
 
 func load_configs(
@@ -120,8 +136,13 @@ func load_configs(
 	layout_cfg: Dictionary,
 	balance_cfg: Dictionary = {},
 	dept_cfg: Dictionary = {},
-	chains_cfg: Dictionary = {}
+	chains_cfg: Dictionary = {},
+	campaign_cfg: Dictionary = {},
+	mode: String = CampaignDirector.MODE_CAMPAIGN,
+	unlock_all: bool = true
 ) -> void:
+	tick_count = 0
+	sim_accumulator = 0.0
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
 
@@ -171,13 +192,15 @@ func load_configs(
 		shadow_ops.configure(balance_cfg)
 		network.configure(balance_cfg)
 		vault.configure(balance_cfg, chains_cfg)
+		campaign.configure(campaign_cfg, mode, unlock_all)
 		dwellers.generate(rng, room_order, rooms, balance_cfg)
 		heads.initialize_rival_shadows(dwellers, rng)
+		var mode_note := "First Watch 30-Cycle Campaign: decrypt Vault protocols in VAULT [V] & groom an IT Shadow." if (mode == CampaignDirector.MODE_CAMPAIGN and not campaign.unlock_all_protocols) else "Multi-Generational Endless / Sandbox Mode: all Legacy Vault protocols unlocked."
 		shadow_ops.push_alert(
 			clock.format_label(),
 			"info",
-			"WATCH HANDOVER COMPLETE",
-			"IT Core online. %d citizens tracked (%d Porters). Select an IT Shadow & watch Deep Pumps (54%% wear)." % [dwellers.count, dwellers.porter_count],
+			"WATCH HANDOVER COMPLETE (%s)" % ("CAMPAIGN" if mode == CampaignDirector.MODE_CAMPAIGN else "ENDLESS"),
+			"%d citizens tracked (%d Porters). %s" % [dwellers.count, dwellers.porter_count, mode_note],
 			"l03_it_core"
 		)
 
@@ -187,7 +210,45 @@ func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
 
 
 func step(real_delta_seconds: float) -> Dictionary:
-	## Executes queued commands and advances Watch Cycle clock + live simulation deterministically.
+	## Executes queued commands and advances Watch Cycle clock + live simulation by real_delta_seconds.
+	var cmd_results := _drain_commands()
+	var prev_elapsed := clock.sim_elapsed_seconds
+	var cycles_completed := clock.advance(real_delta_seconds)
+	var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+	_advance_live_sim(sim_dt)
+	return {
+		"commands": cmd_results,
+		"cycles_completed": cycles_completed,
+	}
+
+
+func step_fixed(real_delta_seconds: float) -> Dictionary:
+	## Fixed-timestep simulation driver: executes exact FIXED_STEP_SECONDS simulated increments
+	## so identical seeds produce identical RNG & state across 30/60/120 FPS and 1x/2x/4x speeds.
+	var cmd_results := _drain_commands()
+	var cycles_completed := 0
+	var steps_run := 0
+
+	if not clock.paused and real_delta_seconds > 0.0 and clock.speed_multiplier > 0.0:
+		sim_accumulator += real_delta_seconds * clock.speed_multiplier
+		while not clock.paused and sim_accumulator >= FIXED_STEP_SECONDS - 0.000001 and steps_run < MAX_FIXED_STEPS_PER_CALL:
+			sim_accumulator = maxf(0.0, sim_accumulator - FIXED_STEP_SECONDS)
+			var prev_elapsed := clock.sim_elapsed_seconds
+			cycles_completed += clock.advance_sim_seconds(FIXED_STEP_SECONDS)
+			var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+			_advance_live_sim(sim_dt)
+			steps_run += 1
+	elif live_sim_enabled and not cmd_results.is_empty():
+		campaign.step(self)
+
+	return {
+		"commands": cmd_results,
+		"cycles_completed": cycles_completed,
+		"fixed_steps": steps_run,
+	}
+
+
+func _drain_commands() -> Array[Dictionary]:
 	var cmd_results := command_bus.process_all()
 	if live_sim_enabled:
 		for res in cmd_results:
@@ -197,13 +258,13 @@ func step(real_delta_seconds: float) -> Dictionary:
 					clock.format_label(),
 					"warn",
 					"ACTION BLOCKED: %s" % ctype,
-					"Insufficient IT Compute (%d CMP available), active cooldown, or target unavailable." % int(round(habitat.it_compute)),
+					"Insufficient IT Compute (%d CMP available), locked protocol, active cooldown, or target unavailable." % int(round(habitat.it_compute)),
 					"l03_it_core"
 				)
-	var prev_elapsed := clock.sim_elapsed_seconds
-	var cycles_completed := clock.advance(real_delta_seconds)
-	var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+	return cmd_results
 
+
+func _advance_live_sim(sim_dt: float) -> void:
 	if live_sim_enabled and sim_dt > 0.0 and habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 		var cycle_dt := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
 		shadow_ops.step_timers(cycle_dt)
@@ -225,17 +286,26 @@ func step(real_delta_seconds: float) -> Dictionary:
 		)
 		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
 			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
-		habitat.step(cycle_dt, rooms, room_order, dwellers, heads, porter_stats, alert_cb)
+		habitat.step(
+			cycle_dt,
+			rooms,
+			room_order,
+			dwellers,
+			heads,
+			porter_stats,
+			alert_cb,
+			campaign.get_wear_multiplier(self),
+			campaign.get_unrest_multiplier()
+		)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			network.step(self, cycle_dt)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			vault.step(self, cycle_dt)
 
+	if live_sim_enabled:
+		campaign.step(self)
+
 	tick_count += 1
-	return {
-		"commands": cmd_results,
-		"cycles_completed": cycles_completed,
-	}
 
 
 func get_room(room_id: String) -> Dictionary:
@@ -269,7 +339,9 @@ func count_rooms_by_power() -> Dictionary:
 
 func compute_state_signature() -> String:
 	## Compact deterministic checksum string for replay verification tests.
-	var acc := "%d|%.4f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d" % [
+	var acc := "y%d.c%02d|%d|%.4f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d" % [
+		clock.year,
+		clock.cycle_in_year,
 		clock.total_cycles,
 		clock.phase,
 		habitat.power_output_mw,
@@ -285,7 +357,7 @@ func compute_state_signature() -> String:
 		for i in range(0, dwellers.count, 17):
 			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
 		acc += "|%.4f" % sample_sum
-	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f" % [
+	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f|act%d|pr%d" % [
 		int(heads.player_director.get("generation", 1)),
 		float(network.it_shadow.get("readiness", 0.0)),
 		network.informants.size(),
@@ -293,6 +365,8 @@ func compute_state_signature() -> String:
 		vault.dossiers.size(),
 		vault.relics.size(),
 		vault.audit_progress,
+		campaign.current_act,
+		campaign.unlocked_protocols.size(),
 	]
 	return acc
 
@@ -446,6 +520,32 @@ func _handle_relic_action(p: Dictionary) -> bool:
 
 func _handle_resolve_topside(p: Dictionary) -> bool:
 	return vault.execute_topside_choice(self, str(p.get("choice", "")))
+
+
+func _handle_decrypt_protocol(p: Dictionary) -> bool:
+	return campaign.decrypt_protocol(self, str(p.get("protocol_id", "")))
+
+
+func _handle_continue_endless(_p: Dictionary) -> bool:
+	return campaign.continue_into_endless(self)
+
+
+func _handle_save_snapshot(p: Dictionary) -> bool:
+	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var ok := SaveManager.save_to_file(self, path)
+	if ok:
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT SAVED", "Saved full Silo state to %s." % path.get_file(), "l03_legacy_vault")
+	return ok
+
+
+func _handle_load_snapshot(p: Dictionary) -> bool:
+	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var ok := SaveManager.load_from_file(self, path)
+	if ok:
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT LOADED", "Restored full Silo state from %s (%s)." % [path.get_file(), clock.format_label()], "l03_legacy_vault")
+	else:
+		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, "l03_legacy_vault")
+	return ok
 
 
 func dispose() -> void:

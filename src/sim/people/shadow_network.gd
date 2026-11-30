@@ -70,11 +70,14 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 	if cycle_dt <= 0.0:
 		return
 
-	# 1. Annual aging every 12 Watch Cycles (1 Silo Year)
+	# 1. Annual aging & generational replacement every 12 Watch Cycles (1 Silo Year)
 	var current_year := ws.clock.total_cycles / 12
 	if current_year > _last_aged_year:
 		_last_aged_year = current_year
-		ws.dwellers.age_one_year()
+		var elder_age := int(ws.campaign._cfg.get("elder_replacement_age", 72))
+		var replaced := ws.dwellers.age_one_year(ws.rng, elder_age)
+		ws.campaign.births_total += replaced
+		ws.campaign.deaths_total += replaced
 		if not it_shadow.is_empty():
 			var sid := int(it_shadow["dweller_id"])
 			it_shadow["age"] = ws.dwellers.ages[sid]
@@ -216,8 +219,9 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		return false
 	if reason == "voluntary" and not can_voluntary_succession():
 		return false
-	if reason == "purge_escape" and not can_emergency_purge_succession():
-		return false
+	if reason == "purge_escape":
+		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_CONTRABAND) or not can_emergency_purge_succession():
+			return false
 
 	var old_dir := ws.heads.player_director.duplicate(true)
 	var old_gen := int(old_dir.get("generation", 1))
@@ -232,6 +236,8 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		relief = maxf(relief, 42.0)
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion - relief, 4.0, 100.0)
 	ws.habitat.outcome = HabitatSim.OUTCOME_ACTIVE
+	ws.campaign.clear_ending_on_recovery()
+	ws.clock.set_paused(false)
 	ws.vault.audit_active = false
 	ws.vault.audit_progress = 0.0
 	if ws.rooms.has("l03_it_core"):
@@ -290,6 +296,8 @@ func execute_rig_rival_aptitude(
 	candidate_idx: int,
 	boost: bool
 ) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING):
+		return false
 	var rcfg: Dictionary = _cfg.get("rival_shadows", {})
 	var mult := float(rcfg.get("informant_watch_discount", 0.60)) if has_informant_watching_dept(dept_id) else 1.0
 	var cost := float(rcfg.get("rig_compute_cost", 16.0)) * mult
@@ -319,6 +327,8 @@ func execute_rig_rival_aptitude(
 
 
 func recruit_informant(ws: WorldState, dweller_idx: int, method: String = RECRUIT_RATION) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_INFORMANTS):
+		return false
 	if dweller_idx < 0 or dweller_idx >= ws.dwellers.count:
 		return false
 	var icfg: Dictionary = _cfg.get("informants", {})
@@ -377,6 +387,8 @@ func recruit_informant(ws: WorldState, dweller_idx: int, method: String = RECRUI
 
 
 func order_informant(ws: WorldState, dweller_idx: int, order_type: String, target_dept: String = "") -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_INFORMANTS):
+		return false
 	if not informants.has(dweller_idx):
 		return false
 	var inf: Dictionary = informants[dweller_idx]

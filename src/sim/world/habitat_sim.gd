@@ -8,6 +8,7 @@ const BIAS_A := 1 # Ration: Favor Crown | Porter: Prioritize Parts | Maint: Prot
 const BIAS_B := 2 # Ration: Favor Deep  | Porter: Prioritize Rations | Maint: Protect Water/Air
 
 const OUTCOME_ACTIVE := "active"
+const OUTCOME_VICTORY := "campaign_victory"
 const OUTCOME_COLLAPSE := "habitat_collapse"
 const OUTCOME_REBELLION := "open_rebellion"
 const OUTCOME_PURGED := "it_purged"
@@ -96,7 +97,9 @@ func step(
 	dwellers: DwellerStore,
 	heads: DepartmentHeads,
 	porter_stats: Dictionary,
-	alert_cb: Callable
+	alert_cb: Callable,
+	wear_mult: float = 1.0,
+	unrest_mult: float = 1.0
 ) -> void:
 	if outcome != OUTCOME_ACTIVE or cycle_dt <= 0.0:
 		return
@@ -143,8 +146,8 @@ func step(
 		elif crisis_st == VaultAndCrises.CRISIS_RIOT:
 			staff_factor *= 0.20 # Rioting room suffers severe work stoppage
 
-		# Wear ticks steadily when running
-		var wear_rate := float(m["wear_per_cycle"]) * (0.35 if is_cut else 1.0)
+		# Wear ticks steadily when running (scaled gently by Act / Endless generational entropy)
+		var wear_rate := float(m["wear_per_cycle"]) * wear_mult * (0.35 if is_cut else 1.0)
 		m["wear"] = clampf(float(m["wear"]) + wear_rate * cycle_dt, 0.0, 100.0)
 
 		# Wear degrades efficiency smoothly above 35% wear
@@ -234,7 +237,7 @@ func step(
 	var hab_target := power_score * 0.30 + water_air_pct * 0.30 + rations_pct * 0.20 + dwellers.avg_health * 0.20
 	habitat_integrity = lerpf(habitat_integrity, hab_target, clampf(cycle_dt * 1.5, 0.0, 1.0))
 
-	var unrest_target := clampf(dwellers.avg_grievance * 1.05 + float(unmasked_critical_faults) * 8.5, 0.0, 100.0)
+	var unrest_target := clampf((dwellers.avg_grievance * 1.05 + float(unmasked_critical_faults) * 8.5) * unrest_mult, 0.0, 100.0)
 	var unrest_rate := 1.15 if unrest_target > civil_unrest else 0.75
 	civil_unrest = clampf(lerpf(civil_unrest, unrest_target, clampf(cycle_dt * unrest_rate, 0.0, 1.0)), 0.0, 100.0)
 
@@ -266,9 +269,9 @@ func step(
 
 
 func _step_engineering_repairs(cycle_dt: float, rooms: Dictionary, heads: DepartmentHeads, alert_cb: Callable) -> void:
-	var repair_cadence := 0.36
+	var repair_cadence := float(_cfg_res.get("repair_cadence_cycles", 0.58))
 	if porter_bias == BIAS_A: # Prioritize Parts speeds up turnaround
-		repair_cadence = 0.27
+		repair_cadence = float(_cfg_res.get("repair_cadence_parts_bias_cycles", 0.38))
 	_repair_accumulator += cycle_dt
 	if _repair_accumulator < repair_cadence:
 		return

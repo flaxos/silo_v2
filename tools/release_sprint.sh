@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SILO v2 — Automated Sprint Gate: Regression Tests + End-to-End UAT + Signed Android APK Build & Release
+# Single authoritative publishing path (requires a clean Git commit & persistent signing keystore).
 # Usage:
-#   ./tools/release_sprint.sh v0.3.0-sprint3
-#   ./tools/release_sprint.sh v0.3.0-sprint3 --publish
+#   ./tools/release_sprint.sh v0.4.0-sprint4           # Local verification + preview APK build
+#   ./tools/release_sprint.sh v0.4.0-sprint4 --publish # Clean-commit check + tag + GitHub Release publish
 set -euo pipefail
 
-TAG="${1:-v0.3.0-sprint3}"
+TAG="${1:-v0.4.0-sprint4}"
 PUBLISH="${2:-}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/builds"
@@ -17,8 +18,35 @@ AAPT2="${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/34.0.0/aapt2"
 mkdir -p "${BUILD_DIR}"
 cd "${ROOT_DIR}"
 
+GIT_SHA="$(git rev-parse --short HEAD)"
+GIT_FULL_SHA="$(git rev-parse HEAD)"
+GIT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+GIT_DIRTY_LINES="$(git status --porcelain)"
+if [[ -z "${GIT_DIRTY_LINES}" ]]; then
+    TREE_STATE="CLEAN"
+else
+    TREE_STATE="DIRTY (local preview only — uncommitted/untracked files present)"
+fi
+
+if [[ "${PUBLISH}" == "--publish" ]]; then
+    if [[ -n "${GIT_DIRTY_LINES}" ]]; then
+        echo "ERROR: Refusing to --publish ${TAG} from a dirty working tree!" >&2
+        echo "Commit or stash all changes first so the tested APK matches the tagged commit 1:1." >&2
+        echo "${GIT_DIRTY_LINES}" >&2
+        exit 1
+    fi
+    if git rev-parse "${TAG}" >/dev/null 2>&1; then
+        TAG_SHA="$(git rev-parse "${TAG}^{commit}")"
+        if [[ "${TAG_SHA}" != "${GIT_FULL_SHA}" ]]; then
+            echo "ERROR: Tag ${TAG} already points to ${TAG_SHA}, not HEAD (${GIT_FULL_SHA})." >&2
+            exit 1
+        fi
+    fi
+fi
+
 echo "============================================================"
 echo "SILO v2 Automated Sprint Release Pipeline :: ${TAG}"
+echo "Commit: ${GIT_SHA} (${GIT_BRANCH}) | Tree: ${TREE_STATE}"
 echo "============================================================"
 
 echo "[1/5] Godot headless asset import check..."
@@ -39,13 +67,17 @@ if [[ ! -s "${APK_PATH}" ]]; then
     exit 1
 fi
 
-echo "[5/5] Verifying Android APK signature, manifest & size..."
+echo "[5/5] Verifying Android APK signature, manifest & provenance..."
 APK_SIZE="$(du -h "${APK_PATH}" | awk '{print $1}')"
+APK_SHA256="$(sha256sum "${APK_PATH}" | awk '{print $1}')"
 {
     echo ""
-    echo "ANDROID APK VERIFICATION (${TAG})"
+    echo "BUILD PROVENANCE & ANDROID APK VERIFICATION (${TAG})"
     echo "------------------------------------------------------------"
+    echo "Git Commit: ${GIT_FULL_SHA} (${GIT_BRANCH})"
+    echo "Git Tree:   ${TREE_STATE}"
     echo "APK File:   $(basename "${APK_PATH}") (${APK_SIZE})"
+    echo "APK SHA256: ${APK_SHA256}"
 } >> "${REPORT_PATH}"
 
 if [[ -x "${APKSIGNER}" ]]; then
@@ -54,6 +86,11 @@ fi
 if [[ -x "${AAPT2}" ]]; then
     "${AAPT2}" dump badging "${APK_PATH}" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|application-label:|native-code:)" | tee -a "${REPORT_PATH}"
 fi
+{
+    echo "------------------------------------------------------------"
+    echo "SIGN-OFF STATUS: Automated tests & live-scene UAT PASSED."
+    echo "                 Human desktop/Android device playtest sign-off tracked separately."
+} >> "${REPORT_PATH}"
 
 echo "============================================================"
 echo "SUCCESS! Verified APK:    ${APK_PATH} (${APK_SIZE})"
@@ -61,9 +98,9 @@ echo "         Verified Report: ${REPORT_PATH}"
 echo "============================================================"
 
 if [[ "${PUBLISH}" == "--publish" ]]; then
-    echo "[PUBLISH] Creating/updating GitHub Release ${TAG}..."
+    echo "[PUBLISH] Tagging clean commit ${GIT_SHA} and publishing GitHub Release ${TAG}..."
     if ! git rev-parse "${TAG}" >/dev/null 2>&1; then
-        git tag -a "${TAG}" -m "SILO v2 Release ${TAG}"
+        git tag -a "${TAG}" -m "SILO v2 Release ${TAG} (${GIT_SHA})"
     fi
     git push origin "${TAG}"
     if gh release view "${TAG}" >/dev/null 2>&1; then

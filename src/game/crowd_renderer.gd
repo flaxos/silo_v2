@@ -96,7 +96,7 @@ func set_selected_dweller(dweller_id: int) -> void:
 	_reticle_drawer.queue_redraw()
 
 
-func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary = {}) -> void:
+func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary = {}, sim_interp_dt: float = 0.0) -> void:
 	var n := dwellers.count
 	if _world_positions.size() < n:
 		_world_positions.resize(n)
@@ -119,14 +119,16 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	var spine_hw := _spine_view.spine_width * 0.5
 	var helix_r := spine_hw * 0.656
 	var pulse := 0.5 + 0.5 * sin(elapsed_time * 6.5)
+	var interp_base := sim_interp_dt / 15.36
+	var interp_porter := sim_interp_dt / 23.04
 	var markers: Array[Dictionary] = []
 
 	for i in range(n):
 		var cur := dwellers.current_room_idx[i]
 		var tgt := dwellers.target_room_idx[i]
-		var prog := dwellers.travel_progress[i]
-		var slot_x := dwellers.room_slot_x[i]
 		var porter := dwellers.is_porter[i] == 1
+		var prog := clampf(dwellers.travel_progress[i] + (interp_porter if porter else interp_base), 0.0, 1.0) if cur != tgt else dwellers.travel_progress[i]
+		var slot_x := dwellers.room_slot_x[i]
 
 		var pos := Vector2.ZERO
 		var is_front := true

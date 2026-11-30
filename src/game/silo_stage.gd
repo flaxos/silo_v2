@@ -11,6 +11,7 @@ const LAYOUT_CONFIG_PATH := "res://data/silo_layout.json"
 const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
 const DEPT_CONFIG_PATH := "res://data/departments.json"
 const CHAINS_CONFIG_PATH := "res://data/event_chains.json"
+const CAMPAIGN_CONFIG_PATH := "res://data/campaign_config.json"
 
 var world_state: WorldState
 var sim_config: Dictionary = {}
@@ -18,6 +19,7 @@ var layout_config: Dictionary = {}
 var balance_config: Dictionary = {}
 var dept_config: Dictionary = {}
 var chains_config: Dictionary = {}
+var campaign_config: Dictionary = {}
 
 var _backdrop_frame: SiloBackdropFrame
 var _spine_view: SpineShaftView
@@ -52,9 +54,10 @@ func _ready() -> void:
 	balance_config = _load_json(BALANCE_CONFIG_PATH)
 	dept_config = _load_json(DEPT_CONFIG_PATH)
 	chains_config = _load_json(CHAINS_CONFIG_PATH)
+	campaign_config = _load_json(CAMPAIGN_CONFIG_PATH)
 
 	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false)
 
 	_light_tex = _create_radial_light_texture()
 	_unshaded_add_mat = CanvasItemMaterial.new()
@@ -356,19 +359,26 @@ func _connect_hud() -> void:
 	_hud.level_jump_requested.connect(_fly_to_level)
 	_hud.focus_room_requested.connect(_focus_room)
 	_hud.focus_dweller_requested.connect(_focus_dweller)
+	_hud.mode_requested.connect(start_new_watch)
 	_hud.restart_requested.connect(_restart_watch)
 
 
-func _restart_watch() -> void:
+func start_new_watch(mode: String = CampaignDirector.MODE_CAMPAIGN, unlock_all: bool = false, seed_val: int = 1337) -> void:
 	if world_state != null:
 		world_state.dispose()
-	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config)
+	world_state = WorldState.new(seed_val)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all)
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
 	_set_selected_room("l06_water_reservoir_tanks")
 	_sync_door_locks()
 	_refresh_visuals(0.0)
+
+
+func _restart_watch() -> void:
+	var prev_mode := world_state.campaign.mode if world_state != null else CampaignDirector.MODE_CAMPAIGN
+	var prev_unlock := world_state.campaign.unlock_all_protocols if world_state != null else false
+	start_new_watch(prev_mode, prev_unlock, 1337)
 
 
 func _exit_tree() -> void:
@@ -434,11 +444,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	_elapsed_time += delta
-	world_state.step(delta)
+	var step_delta := minf(delta, 0.25) if DisplayServer.get_name() != "headless" else delta
+	_elapsed_time += step_delta
+	world_state.step_fixed(step_delta)
 	_update_hover()
 	_sync_door_locks()
-	_refresh_visuals(delta)
+	_refresh_visuals(step_delta)
 
 
 func _refresh_visuals(_delta: float) -> void:
@@ -452,7 +463,8 @@ func _refresh_visuals(_delta: float) -> void:
 		var tapped := float(rdata.get("wiretap_cycles", 0.0)) > 0.0
 		view.update_lighting(state, _elapsed_time, cstate, tapped)
 
-	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms)
+	var interp_dt := 0.0 if world_state.clock.paused else world_state.sim_accumulator
+	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms, interp_dt)
 	_hud.update_hud(world_state, _selected_room_id, _selected_dweller_id, int(Engine.get_frames_per_second()))
 
 

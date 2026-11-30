@@ -14,6 +14,8 @@ var _raid_card: PanelContainer
 var _raid_body: VBoxContainer
 var _topside_card: PanelContainer
 var _topside_body: VBoxContainer
+var _decrypt_card: PanelContainer
+var _decrypt_body: VBoxContainer
 var _plays_lbl: Label
 var _dossiers_hdr: Label
 var _dossiers_box: VBoxContainer
@@ -51,7 +53,18 @@ func _build_ui() -> void:
 	_topside_body.add_theme_constant_override("separation", 5)
 	tm.add_child(_topside_body)
 
-	# 3. Smoke & Mirrors Playbook Strip
+	# 3. Legacy Vault Protocol Decryption Tree (visible in Campaign Mode until all unlocked)
+	_decrypt_card = PanelContainer.new()
+	_decrypt_card.visible = false
+	_decrypt_card.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.095, 0.125, 0.96), Color(0.32, 0.78, 0.88, 0.90)))
+	add_child(_decrypt_card)
+	var dm := _margin(8, 6)
+	_decrypt_card.add_child(dm)
+	_decrypt_body = VBoxContainer.new()
+	_decrypt_body.add_theme_constant_override("separation", 4)
+	dm.add_child(_decrypt_body)
+
+	# 4. Smoke & Mirrors Playbook Strip
 	var play_card := PanelContainer.new()
 	play_card.add_theme_stylebox_override("panel", _panel_style(Color(0.065, 0.10, 0.11, 0.96), Color(0.28, 0.82, 0.62, 0.85)))
 	add_child(play_card)
@@ -92,7 +105,9 @@ func _build_ui() -> void:
 
 func refresh(ws: WorldState) -> void:
 	var v := ws.vault
-	var sig := "%s_%d_%s_%s_%d_%d_%d_%d_%d_%d_%d" % [
+	var c := ws.campaign
+	var sh_vault := (not ws.network.it_shadow.is_empty() and str(ws.network.it_shadow.get("task", "")) == ShadowNetwork.TASK_VAULT)
+	var sig := "%s_%d_%s_%s_%d_%d_%d_%d_%d_%d_%d_%s_%d_%d_%s" % [
 		str(v.audit_active),
 		int(round(v.audit_progress)),
 		str(ws.is_room_door_locked("l03_it_core")),
@@ -104,6 +119,10 @@ func refresh(ws: WorldState) -> void:
 		v.relics.size(),
 		v.wiretaps.size(),
 		int(floor(ws.habitat.it_compute / 2.0)),
+		str(c.unlock_all_protocols),
+		c.current_act,
+		c.unlocked_protocols.size(),
+		str(sh_vault),
 	]
 	if sig == _last_sig:
 		return
@@ -111,9 +130,59 @@ func refresh(ws: WorldState) -> void:
 
 	_rebuild_raid_card(ws)
 	_rebuild_topside_card(ws)
+	_rebuild_decrypt_card(ws)
 	_refresh_playbook_strip(ws)
 	_rebuild_dossiers(ws)
 	_rebuild_relics(ws)
+
+
+func _rebuild_decrypt_card(ws: WorldState) -> void:
+	for ch in _decrypt_body.get_children():
+		ch.queue_free()
+	var c := ws.campaign
+	var protos := c.get_protocols()
+	if c.unlock_all_protocols or protos.is_empty() or c.unlocked_protocols.size() >= protos.size():
+		_decrypt_card.visible = false
+		return
+
+	_decrypt_card.visible = true
+	var hdr := Label.new()
+	hdr.text = "LEGACY VAULT PROTOCOL DECRYPTION (%d / %d)" % [c.unlocked_protocols.size(), protos.size()]
+	hdr.add_theme_font_size_override("font_size", 11)
+	hdr.add_theme_color_override("font_color", Color(0.38, 0.92, 0.96, 1.0))
+	_decrypt_body.add_child(hdr)
+
+	for p in protos:
+		var pid := str(p["id"])
+		var unlocked := c.is_protocol_unlocked(pid)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		_decrypt_body.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = "L%d · %s" % [int(p["layer"]), str(p["name"])]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_color_override("font_color", Color(0.38, 0.90, 0.62, 1.0) if unlocked else Color(0.84, 0.90, 0.94, 1.0))
+		row.add_child(lbl)
+
+		if unlocked:
+			var done_l := Label.new()
+			done_l.text = "ACTIVE"
+			done_l.add_theme_font_size_override("font_size", 9)
+			done_l.add_theme_color_override("font_color", Color(0.35, 0.90, 0.58, 1.0))
+			row.add_child(done_l)
+		else:
+			var chk := c.can_decrypt_protocol(ws, pid)
+			var cost := int(ceil(float(chk["cost"])))
+			var disc_tag := " -35%" if bool(chk["discounted"]) else ""
+			var tip := "%s\nStatus: %s\nTip: Assign your IT Shadow to VAULT study for -35%% Compute cost!" % [str(p["summary"]), str(chk["reason"])]
+			var btn := _make_btn("DECRYPT (%dC%s)" % [cost, disc_tag], Color(0.14, 0.28, 0.34, 1.0), tip)
+			btn.disabled = not bool(chk["ok"])
+			btn.pressed.connect(func() -> void:
+				command_requested.emit(WorldState.CMD_DECRYPT_PROTOCOL, {"protocol_id": pid})
+			)
+			row.add_child(btn)
 
 
 func _rebuild_raid_card(ws: WorldState) -> void:
@@ -200,8 +269,14 @@ func _rebuild_topside_card(ws: WorldState) -> void:
 	bf.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RESOLVE_TOPSIDE, {"choice": "filter"}))
 	row.add_child(bf)
 
-	var bs := _make_btn("SPIN STORM (18C)", Color(0.28, 0.22, 0.12, 1.0), "Doctored toxic-storm warning turns fear into obedience (-11 Unrest · +10 Council Loyalty · +1.5 Cyc Smoke Cover · +4.5 Susp).")
+	var spin_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING)
+	var bs := _make_btn(
+		"SPIN STORM (18C)" if spin_ok else "SPIN [LOCKED]",
+		Color(0.28, 0.22, 0.12, 1.0),
+		"Doctored toxic-storm warning turns fear into obedience (-11 Unrest · +10 Council Loyalty · +1.5 Cyc Smoke Cover · +4.5 Susp)." if spin_ok else "LOCKED: Decrypt Layer 2 'Aptitude Ledger Rigging' above inside VAULT [V]."
+	)
 	bs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bs.disabled = not spin_ok
 	bs.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RESOLVE_TOPSIDE, {"choice": "spin"}))
 	row.add_child(bs)
 
@@ -275,20 +350,25 @@ func _rebuild_dossiers(ws: WorldState) -> void:
 		acts.add_theme_constant_override("separation", 4)
 		vb.add_child(acts)
 
+		var bm_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL)
 		var c_tip := "Blackmail %s Head (+26 Loyalty, -24 Head Suspicion · 12 CMP · +3.5 Susp)." % tdept.to_upper()
 		if tdept == "security":
 			c_tip += "\nCRISIS COUNTER: Aborts an active Security Raid on IT Core and drops IT Suspicion by -22%!"
-		var bc := _make_btn("COERCE (12C)", Color(0.28, 0.18, 0.14, 1.0), c_tip)
+		if not bm_ok:
+			c_tip = "LOCKED: Decrypt Layer 3 'Vault Blackmail Protocols' above inside VAULT [V]."
+		var bc := _make_btn("COERCE (12C)" if bm_ok else "COERCE [LOCK]", Color(0.28, 0.18, 0.14, 1.0), c_tip)
 		bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bc.disabled = not bm_ok
 		bc.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "coerce"}))
 		acts.add_child(bc)
 
 		var bl := _make_btn(
-			"LEAK (14C)",
+			"LEAK (14C)" if bm_ok else "LEAK [LOCK]",
 			Color(0.14, 0.27, 0.28, 1.0),
-			"Drop secret publicly onto %s (-14 Unrest · +2.5 Cyc Smoke Cover · 14 CMP · +2.5 Susp).\nCompletes Scapegoat Cascade / Contraband Frame-Up & slashes Security Raid progress by -35%%!" % tdept.to_upper()
+			("Drop secret publicly onto %s (-14 Unrest · +2.5 Cyc Smoke Cover · 14 CMP · +2.5 Susp).\nCompletes Scapegoat Cascade / Contraband Frame-Up & slashes Security Raid progress by -35%%!" % tdept.to_upper()) if bm_ok else "LOCKED: Decrypt Layer 3 'Vault Blackmail Protocols' above inside VAULT [V]."
 		)
 		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bl.disabled = not bm_ok
 		bl.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "leak"}))
 		acts.add_child(bl)
 
@@ -344,13 +424,24 @@ func _rebuild_relics(ws: WorldState) -> void:
 		acts.add_theme_constant_override("separation", 4)
 		vb.add_child(acts)
 
-		var b_psec := _make_btn("PLANT SEC (16C)", Color(0.32, 0.18, 0.16, 1.0), "Plant contraband in Security Chief Graves's locker -> creates a Vault Blackmail Dossier on Security (16 CMP · +3.5 Susp)!")
+		var plant_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_CONTRABAND)
+		var b_psec := _make_btn(
+			"PLANT SEC (16C)" if plant_ok else "PLANT [LOCK]",
+			Color(0.32, 0.18, 0.16, 1.0),
+			"Plant contraband in Security Chief Graves's locker -> creates a Vault Blackmail Dossier on Security (16 CMP · +3.5 Susp)!" if plant_ok else "LOCKED: Decrypt Layer 3 'Contraband & Emergency Handover' above inside VAULT [V]."
+		)
 		b_psec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_psec.disabled = not plant_ok
 		b_psec.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "plant", "target_dept": "security"}))
 		acts.add_child(b_psec)
 
-		var b_pcn := _make_btn("PLANT CNL (16C)", Color(0.28, 0.20, 0.14, 1.0), "Plant contraband in Mayor Thorne's office -> creates a Vault Blackmail Dossier on Council (16 CMP · +3.5 Susp)!")
+		var b_pcn := _make_btn(
+			"PLANT CNL (16C)" if plant_ok else "CNL [LOCK]",
+			Color(0.28, 0.20, 0.14, 1.0),
+			"Plant contraband in Mayor Thorne's office -> creates a Vault Blackmail Dossier on Council (16 CMP · +3.5 Susp)!" if plant_ok else "LOCKED: Decrypt Layer 3 'Contraband & Emergency Handover' above inside VAULT [V]."
+		)
 		b_pcn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_pcn.disabled = not plant_ok
 		b_pcn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "plant", "target_dept": "council"}))
 		acts.add_child(b_pcn)
 

@@ -54,6 +54,8 @@ func get_op_spec(op_key: String) -> Dictionary:
 
 
 func execute_spoof_mask_fault(ws: WorldState, room_id: String) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
+		return false
 	if not ws.rooms.has(room_id):
 		return false
 	var spec := get_op_spec("spoof_mask_fault")
@@ -71,6 +73,8 @@ func execute_spoof_mask_fault(ws: WorldState, room_id: String) -> bool:
 
 
 func execute_spoof_fake_hazard(ws: WorldState, room_id: String) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
+		return false
 	if not ws.rooms.has(room_id):
 		return false
 	var spec := get_op_spec("spoof_fake_hazard")
@@ -92,6 +96,8 @@ func execute_spoof_fake_hazard(ws: WorldState, room_id: String) -> bool:
 
 
 func execute_frame_department(ws: WorldState, target_dept: String) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP):
+		return false
 	if frame_cooldown_cycles > 0.0 or not ws.heads.heads.has(target_dept):
 		return false
 	var spec := get_op_spec("frame_department")
@@ -175,6 +181,7 @@ func execute_toggle_door_lock(ws: WorldState, room_id: String) -> bool:
 	ws.habitat.it_compute -= cost
 	r["door_locked"] = not currently_locked
 	if not currently_locked:
+		ws.campaign.record_hard_override()
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 11.5)), 0.0, 100.0)
 		push_alert(ws.clock.format_label(), "warn", "HARD OVERRIDE: BLAST DOORS SEALED", "Locked bulkheads on %s (+11.5 IT Suspicion)." % str(r["name"]), room_id)
 	else:
@@ -195,6 +202,7 @@ func execute_toggle_breaker(ws: WorldState, room_id: String) -> bool:
 	ws.habitat.it_compute -= cost
 	r["breaker_cut"] = not currently_cut
 	if not currently_cut:
+		ws.campaign.record_hard_override()
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 8.5)), 0.0, 100.0)
 		push_alert(ws.clock.format_label(), "warn", "HARD OVERRIDE: BREAKER KILLED", "Cut power to %s to shed grid load (+8.5 IT Suspicion)." % str(r["name"]), room_id)
 	else:
@@ -215,6 +223,7 @@ func execute_toggle_badge(ws: WorldState, dweller_idx: int) -> bool:
 	var cname := ws.dwellers.names[dweller_idx]
 	var croom := ws.dwellers.room_ids[ws.dwellers.current_room_idx[dweller_idx]]
 	if now_revoked:
+		ws.campaign.record_hard_override()
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 7.5)), 0.0, 100.0)
 		push_alert(ws.clock.format_label(), "warn", "BADGE REVOKED: %s" % cname, "Locked citizen out of work terminals (+7.5 IT Suspicion).", croom)
 	else:

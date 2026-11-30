@@ -15,6 +15,8 @@ In `silo_v2`, you do not build a utopia from empty dirt, and you are not an omni
 
 Engineering holds the wrenches. Security holds the batons. Medical holds the clinics. The Council holds the gavel. **You hold the cables, sensors, door locks, dispatch algorithms, surveillance feeds, and the truth.**
 
+> **Master Feature Litmus Test:** You run a habitat you can influence, **whose departments answer to other people**. Engineering decides what to repair. Deep Labor decides whether to keep working. The Council decides what to tell the public. **Your leverage comes from deciding what each of them learns, when they learn it, and what evidence they can act on.** Every major feature in `silo_v2` must pass this test — changing *who acts differently and why*, never collapsing into pushing three summary meters.
+
 ### Design Pillars
 1. **Shadow Power Over Brute Force:** You rarely solve a problem cleanly by brute authority. Your sharpest tools are deflection, conflation, telemetry spoofing, algorithmic bias, blackmail, and covert operatives — orchestrating chain reactions where rivals take the blame while IT keeps its hands clean.
 2. **The Spine Rules Space; IT Rules Speed:** A colossal central double-helix spiral staircase with broad tier landing platforms (**The Spine**) physically separates the Silo's tiers. There are **no elevators or goods lifts** — every citizen, crate, spare part, and dispatch moves up and down on foot via **Porter Brigades**. Climbing between Deep Mechanical and the Crown takes hours; IT signals cross the entire habitat in milliseconds.
@@ -95,6 +97,33 @@ Without a demanding, legitimate daily job, Shadow-Ops exist in a vacuum. In `sil
   - *Legitimate Council & Audit Filings:* Routine status reports demanded by Mayor Thorne, Dr. Lin, or Security Chief Graves — **File Honestly** (spotless cover, `-IT Suspicion`, `+Head Loyalty`, even if honest numbers expose an uncomfortable shortage!), **Quietly Doctored Filing** (bridges directly into Shadow-Ops with risk!), or **Miss Deadline** (triggers immediate political backlash!).
 - **Three-Way Choice on Everyday Tickets:** Nearly every routine ticket can be resolved **Cleanly** (spends Compute, strengthens cover & Head Loyalty), **With a Silent Shadow Twist** (completes the job on paper while slipping a tracker/bias/redaction underneath), or **Deferred/Neglected** (saves Compute for covert schemes at a real institutional cost).
 - **Multi-Front Neglect Backlash:** If you stay buried in blackmail, wiretaps, and succession rigging while neglecting routine IT duties, **multiple opposing fronts open simultaneously** — Engineering battles blind breakdowns, Medical & Deep Labor boil into Strikes, and Council + Security launch a formal **Negligence / Oversight Audit** even if your covert Suspicion stayed low!
+
+### Mediated Surveillance, Anti-Failure Guardrails & Vertical-Slice Spec
+
+#### Five Core Gameplay Guardrails (Where the Design Must Not Drift)
+1. **Honest Service Must Carry a Real Trade-Off Beyond Compute (No "Chore Tax"):** If filing honestly always buys clean cover and neglect always hurts, players will clear tickets by rote habit. **Both honest and altered filings must have a defensible case before clicking:** an honest pump report gets Engineering moving immediately while also exposing a shortage and triggering rationing/political pressure; an altered report buys one shift to arrange a quieter fix while leaving the real pump vulnerable under your signature.
+2. **Departmental Behavior Change Over Three-Meter Nudges:** *Habitat Integrity*, *Civil Unrest*, and *IT Suspicion* are summary readouts, never the sole payoff. The memorable payoff is seeing **who acted differently because of what you told them** — e.g., framing the Council redirects Deep Labor's demands onto Council chambers, lets Engineering respond to the real fault, and gives the Council a concrete reason to remember and trace what happened.
+3. **Specific Multi-Channel Uncertainty in Blind Spots (Keep Cutaway Readable):** Never make the cutaway frustrating to orient. Keep architecture, shift ambiance, and gross physical states (blackouts, strobes, barricades, locked doors) always readable, while making uncertainty **specific across distinct intel channels**:
+   - **Sensor telemetry** shows pressure falling (*what* — potentially drifting or noisy).
+   - **CCTV & Badge logs** show who entered the bay and when (*who / when* — redacted to `[NO SIGNAL — CAMERA OFFLINE]` in a blind spot until relay repair).
+   - **Human Informants** explain *why* the crew walked out or what rumor is driving them (*why*).
+   Give the player enough evidence to act immediately OR a clear way to investigate further at a cost in time or Compute.
+4. **First-5-Minute Agency & Problem-First Vault Decryption:** Thirty Watch Cycles run ~48 minutes at `1×` speed — the campaign must teach **agency before patience**. A fresh player must confront a sharp three-faction decision within the first five minutes and see its consequences soon enough to connect cause and effect. **Legacy Vault decryption should unlock an answer to a problem the player already understands**, not abstract capabilities unlocked in a vacuum.
+5. **Succession Inherits Real Baggage (Never a Free Reset Button):** Stepping into your IT Shadow plausibly lowers *personal* IT Suspicion — **but the next generation inherits the institutional mess anyway**: the same short-staffed Engineering team, an informant still owed a promised favor, a strained faction truce, or a **falsified report carrying your predecessor's IT signature** that can still be audited.
+
+#### Sprint 5 First-Playtest Vertical Slice (*"The Contested Spare-Parts Shipment"*)
+Before expanding into a wide ticket queue or extra logistics layers, Sprint 5 proves the entire core loop with **one concrete 5-minute incident** triggered right after Cycle 1 boot via one short diegetic IT Core opening prompt:
+
+- **The Setup:** One failing **Deep Water Pump (`L06 Water Reservoir`)**, one **Engineering Service Ticket**, and **one contested shipment of Spare Parts** with three competing departments watching IT's report:
+  - **Engineering** wants an accurate pump reading before redirecting the contested spare-parts shipment down to `L06`.
+  - **Deep Labor** is watching closely to learn whether water rationing is coming.
+  - **The Council** wants breathing room before any public shortage announcement.
+- **Three Defensible Choices (Each With a Case Before Clicking):**
+  1. **File Honestly:** Engineering redirects the spare-parts shipment to `L06` and repairs the pump — **but** the accurate filing exposes the water shortfall immediately, triggering Deep Labor ration anxiety and Council irritation over the unbuffered disclosure.
+  2. **Alter the Report:** Smooths the public telemetry to buy Council calm and prevent immediate ration panic — **but** delays/diverts the spare-parts shipment (leaving `L06` water service vulnerable) and leaves a **falsified report bearing IT's signature** that Engineering or Security can later audit.
+  3. **Hold & Check the Evidence:** Delays filing while cross-checking specific channels (**sensor trend**, **camera / badge log** of who last serviced `L06`, or **Deep informant** word on why the shift slowed down) — revealing sharper leverage at the cost of shipment delay while water pressure keeps ticking down.
+- **Visible Payoff Within 5 Minutes:** Show concretely on the cutaway and department logs **(a) who got the spare parts**, **(b) what happened to water service**, and **(c) who now trusts IT less (and why)**.
+- **Playtest Success Criterion:** Ask a fresh player: *"What did you think would happen? What actually happened? What would you try next time?"* If players can clearly explain the consequences AND genuinely disagree about the best choice, SILO's core loop is proven and ready to expand.
 
 ---
 

@@ -35,10 +35,15 @@ func _run_uat() -> void:
 	root.add_child(stage)
 	_step_stage(stage, 6, 0.05)
 
+	# S0-S3 UAT suites run with all Vault protocols unlocked (Sandbox/UAT mode)
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 1337)
+	_step_stage(stage, 3, 0.05)
 	_run_uat_sprint0(stage)
 	_run_uat_sprint1(stage)
 	_run_uat_sprint2(stage)
 	_run_uat_sprint3(stage)
+	# S4 UAT suite tests locked First Watch Campaign -> Vault Decryption -> Save/Load -> Victory -> Endless!
+	_run_uat_sprint4(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -247,6 +252,79 @@ func _run_uat_sprint3(stage: SiloStage) -> void:
 		if not stage._hud.inspector._tab_buttons[t_i].tooltip_text.is_empty():
 			tip_ok += 1
 	_check(tip_ok == 6, "S3-UI", "All 6 tactical HUD tabs render & carry helper tooltips cleanly")
+
+
+func _run_uat_sprint4(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S4: First Watch Campaign, Vault Decryption, Save/Load, Endings & Endless Handoff ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	_step_stage(stage, 3, 0.05)
+	var ws := stage.world_state
+	_check(ws.campaign.mode == CampaignDirector.MODE_CAMPAIGN and not ws.campaign.unlock_all_protocols, "S4-Campaign", "First Watch Campaign starts with Vault Decryption Tree locked")
+
+	# Decrypt Layer 1 protocol via VAULT [V] command
+	stage._hud.open_tab(InspectorPanel.TAB_VAULT)
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DECRYPT_PROTOCOL, {"protocol_id": CampaignDirector.PROTO_SPOOF})
+	_step_stage(stage, 2, 0.05)
+	_check(ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF), "S4-Decrypt", "Legacy Vault Layer 1 protocol decrypted cleanly via HUD")
+
+	# Live Atomic Save & Load Snapshot across Silo Year boundary + Damaged Save Rejection!
+	var uat_save := "user://saves/uat_s4_slot.json"
+	var uat_bad := "user://saves/uat_s4_bad.json"
+	ws.clock.advance_sim_seconds(13.0 * ws.clock.seconds_per_cycle) # Cross into Year 143, Cycle 02
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {"path": uat_save})
+	_step_stage(stage, 1, 0.02)
+	ws.habitat.civil_unrest = 77.0 # Mutate state before reload
+	ws.clock.year = 142
+	ws.clock.cycle_in_year = 1
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": uat_save})
+	_step_stage(stage, 1, 0.0)
+	_check(ws.habitat.civil_unrest < 60.0 and ws.clock.year == 143 and ws.clock.cycle_in_year == 2 and ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF), "S4-SaveLoad", "Atomic JSON Snapshot saves & restores mid-campaign state + Year 143 Cycle 02 calendar cleanly")
+
+	# Reject damaged version-1 save without corrupting live world
+	var bad_f := FileAccess.open(uat_bad, FileAccess.WRITE)
+	bad_f.store_string("{\"save_version\": 1, \"dwellers\": {\"count\": 800}}")
+	bad_f.close()
+	var sig_intact := ws.compute_state_signature()
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": uat_bad})
+	_step_stage(stage, 1, 0.0)
+	_check(ws.compute_state_signature() == sig_intact and ws.dwellers.names.size() == 800, "S4-BadSaveReject", "Damaged incomplete save is rejected cleanly with live Silo & 800 dwellers untouched")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_save))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_save + ".bak"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_bad))
+
+	# Groom IT Shadow, verify Emergency Purge Recovery clears ending_id -> Cycle 30 Victory -> Endless Gen 3!
+	var sh_id := int(ws.dwellers.find_shadow_candidates("tech", 1)[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_id})
+	stage._hud.command_requested.emit(WorldState.CMD_GRANT_VAULT_ACCESS, {})
+	_step_stage(stage, 1, 0.20)
+	ws.network.it_shadow["readiness"] = 64.0
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_CONTRABAND] = true
+	ws.habitat.outcome = HabitatSim.OUTCOME_PURGED
+	_step_stage(stage, 1, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_TRIGGER_SUCCESSION, {"reason": "purge_escape"})
+	_step_stage(stage, 1, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
+	_step_stage(stage, 1, 0.05)
+	_check(ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.campaign.ending_id.is_empty() and int(ws.heads.player_director.get("generation", 0)) == 2, "S4-PurgeRecover", "Emergency Purge Handover resumes Gen 2 & clears stale defeat ending cleanly")
+
+	# Groom Gen-2 Shadow, reach Cycle 30 Victory -> verify Post-Mortem Modal -> Continue Into Endless Gen 3!
+	var sh2_id := int(ws.dwellers.find_shadow_candidates("discretion", 1)[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh2_id})
+	_step_stage(stage, 1, 0.20)
+	ws.network.it_shadow["readiness"] = 62.0
+	ws.vault.completed_plays.append({"id": "scapegoat_cascade", "name": "The Scapegoat Cascade", "detail": "uat", "cycle": "C12"})
+	ws.habitat.it_suspicion = 26.0
+	ws.clock.total_cycles = 30
+	_step_stage(stage, 2, 0.20)
+	_check(ws.habitat.outcome == HabitatSim.OUTCOME_VICTORY and stage._hud._outcome_overlay.visible and stage._hud._continue_endless_btn.visible, "S4-VictoryModal", "Cycle 30 after purge recovery triggers Victory Ending Post-Mortem Modal with Endless Handoff button")
+	_check(ws.campaign.ending_id == CampaignDirector.ENDING_UNSEEN_HAND, "S4-Ending", "Shadow run cleanly awards THE UNSEEN HAND ending")
+
+	stage._hud.command_requested.emit(WorldState.CMD_CONTINUE_ENDLESS, {})
+	_step_stage(stage, 2, 0.20)
+	_check(ws.campaign.mode == CampaignDirector.MODE_ENDLESS and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and int(ws.heads.player_director.get("generation", 0)) == 3, "S4-EndlessGen3", "Seamless Endless Handoff transitions to Generation 3 with all protocols unlocked")
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
