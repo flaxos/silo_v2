@@ -101,13 +101,14 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 ## Phase III — Campaign & Multi-Generational Endless Mode (Feature Complete)
 
 ### Sprint 4 — "First Watch" 30-Cycle Campaign & Generational Endless Mode
-- **Player-Facing Goal:** Play a complete, gripping 30-Cycle narrative-systemic survival arc with a dramatic climax and distinct endings — then keep playing seamlessly into Endless Multi-Generational Mode.
+- **Player-Facing Goal:** Play a complete, gripping 30-Cycle narrative-systemic survival arc with progressive **Legacy Vault Shadowcraft Discovery/Unlocking**, a dramatic climax, and distinct endings — then keep playing seamlessly into Endless Multi-Generational Mode.
 - **Deliverables:**
   - **30-Cycle "First Watch" Escalation Director:** Data-driven 3-Act pacing curve (Act I Inherited Decay → Act II Faction Fracture & Rival Succession → Act III Compounding Deep Failure + Political Reckoning) that amplifies real simulation pressure without cheating simulation truth.
+  - **Campaign Shadowcraft Discovery & Vault Decryption Tree:** In Campaign Mode, not all Shadowcraft is available on Cycle 1 — players progressively **decrypt/discover** covert protocols inside the **Legacy Vault** (spending Compute, advancing Acts, or assigning their IT Shadow to Vault study: *Layer 1 Spoofing/Wiretaps/Framing → Layer 2 Informants/Aptitude Rigging → Layer 3 Blackmail Coercion/Contraband Planting/Emergency Handover*). Keeps early UI clean and intuitive while preserving an **`unlock_all_protocols` toggle** for Automated UAT, Sandbox, and Endless freeplay.
   - **5 Distinct Campaign Endings:** *The Unseen Hand*, *The Glass Silo*, *Iron Spine*, *Purged From the Vault*, and *Dark Silo* — complete with statistical post-mortem & legacy summary.
   - **Multi-Generational Endless Mode:** Seamless "Continue Into Next Generation" handoff after Victory (plus standalone Endless start). Aging, retirement, generational birth replacement keeping population healthy, escalating habitat entropy, and multi-generation Legacy Vault log.
-  - **Basic Save / Load Foundation:** Reliable binary/JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, active chains, and RNG seed.
-- **Definition of Done / Human Playtest Gate:** Play a complete First Watch run to an ending, then continue into Generation 2 by stepping into your Shadow's shoes.
+  - **Basic Save / Load Foundation:** Reliable binary/JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, unlocked protocols, active chains, and RNG seed.
+- **Definition of Done / Human Playtest Gate:** Play a complete First Watch run unlocking Shadowcraft protocols via Vault decryption to an ending, then continue into Generation 2 by stepping into your Shadow's shoes (with UAT/Sandbox mode confirming full unlock toggle).
 - **Milestone Reached:** **FEATURE COMPLETE (Alpha 1.0)** — Ready for Deep Features, QoL, Polish & Hardening!
 
 ---

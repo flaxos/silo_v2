@@ -27,7 +27,8 @@ PERF:          1,000-dweller full WorldState.step() avg = 1.823 ms
 ## Next Active Sprint: Sprint 4 — "First Watch" 30-Cycle Campaign & Generational Endless Mode (Feature Complete!)
 - **Deliverables:**
   1. **30-Cycle "First Watch" Escalation Director:** Data-driven 3-Act pacing curve (Act I Inherited Decay → Act II Faction Fracture & Rival Succession → Act III Compounding Deep Failure + Political Reckoning).
-  2. **5 Distinct Campaign Endings:** *The Unseen Hand*, *The Glass Silo*, *Iron Spine*, *Purged From the Vault*, and *Dark Silo* — with statistical post-mortem & legacy summary.
-  3. **Multi-Generational Endless Mode:** Seamless "Continue Into Next Generation" handoff after Victory + standalone Endless start, generational birth replacement keeping population healthy, escalating habitat entropy, and multi-generation Legacy Vault log.
-  4. **Save / Load Foundation:** Reliable JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, Relics, active chains, and RNG seed.
-  5. **Automated Sprint 4 UAT + Android APK Release (`v0.4.0-sprint4`).**
+  2. **Campaign Shadowcraft Discovery & Legacy Vault Decryption Tree:** Progressive unlocking/research of covert IT protocols across Acts I–III in Campaign Mode (`unlock_all_protocols: false`), while keeping `unlock_all_protocols: true` for Automated UAT & Sandbox/Endless testing.
+  3. **5 Distinct Campaign Endings:** *The Unseen Hand*, *The Glass Silo*, *Iron Spine*, *Purged From the Vault*, and *Dark Silo* — with statistical post-mortem & legacy summary.
+  4. **Multi-Generational Endless Mode:** Seamless "Continue Into Next Generation" handoff after Victory + standalone Endless start, generational birth replacement keeping population healthy, escalating habitat entropy, and multi-generation Legacy Vault log.
+  5. **Save / Load Foundation:** Reliable JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, unlocked protocols, Relics, active chains, and RNG seed.
+  6. **Automated Sprint 4 UAT + Android APK Release (`v0.4.0-sprint4`).**

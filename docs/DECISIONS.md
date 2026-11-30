@@ -122,6 +122,15 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   3. **Full Diegetic Lore-Authentic Terminal UI Overhaul (Scheduled for Sprints 7–8):** Replace prototype flat `StyleBoxFlat` panels with bespoke Style-A riveted brushed-steel terminal bezels, recessed phosphor CRT glass, punch-card/tape service tickets, tactile mechanical switches, authentic in-universe Silo IT terminology, and visible cable-signal dispatch feedback from `L03 IT Core` to target rooms.
 - **Consequences:** Preserves tight 3–4 link causality (zero v1 over-sim bloat) while grounding every covert scheme inside the authentic tension and tactile feel of being the Silo's working Head of IT.
 
+## ADR-015: Campaign Shadowcraft Discovery / Legacy Vault Decryption vs. Unlocked UAT/Sandbox Mode
+- **Date:** Sprint 3 (Post-UAT Planning Addendum)
+- **Status:** Accepted
+- **Context:** Exposing every Shadow-Ops lever, Wiretap, Informant order, Rival Rigging control, Relic play, and Blackmail action simultaneously on Cycle 1 overwhelms new players in Campaign Mode and removes the sense of discovering forbidden IT capabilities inside the Legacy Vault. However, Automated UAT and sandbox playtesting still need immediate unrestricted access to all systems.
+- **Decision:**
+  1. Introduce a data-driven **Legacy Vault Protocol Discovery / Decryption** tree in **Sprint 4** ("First Watch" Campaign): players begin with baseline legitimate IT tools and progressively unlock/decrypt Shadowcraft tiers across Acts I–III using IT Compute, Shadow Vault study, or situational discovery (e.g., encountering a Contraband Relic or Crisis unlocks its corresponding Vault protocol).
+  2. Support a clean mode flag (`unlock_all_protocols: bool`) that defaults to `false` in Campaign Mode and `true` in Automated UAT (`tools/uat_runner.gd`) and Sandbox/Endless freeplay presets.
+- **Consequences:** Smooth progressive onboarding and reduced Cycle-1 UI complexity in Campaign Mode, deeper narrative purpose for the Legacy Vault and IT Shadow training, and zero slowdown for automated UAT or regression testing.
+
 
 
 
