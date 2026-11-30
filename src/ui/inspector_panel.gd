@@ -334,7 +334,7 @@ func _refresh_citizen_dossier(ws: WorldState, cid: int) -> void:
 		_room_name(ws, str(dos["home_room"])), _room_name(ws, str(dos["work_room"])), str(dos["rumor_text"]),
 	]
 
-	var key := "cit_%d_%s_%d" % [cid, str(dos["badge_revoked"]), int(dos["role_flags"])]
+	var key := "cit_%d_%s_%d_%d" % [cid, str(dos["badge_revoked"]), int(dos["role_flags"]), ws.campaign.unlocked_protocols.size() + (100 if ws.campaign.unlock_all_protocols else 0)]
 	if key == _last_inspected_key:
 		return
 	_last_inspected_key = key
@@ -365,14 +365,16 @@ func _refresh_citizen_dossier(ws: WorldState, cid: int) -> void:
 		var rrow := HBoxContainer.new()
 		rrow.add_theme_constant_override("separation", 4)
 		_ins_actions_box.add_child(rrow)
+		var inf_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_INFORMANTS)
 		for pair in [
 			[ShadowNetwork.RECRUIT_RATION, "RATION (14C)", "Recruit as a Covert Informant via quiet ration perks (14 CMP · -1.5 Rations · +2.5 Susp).\nBoosts trust and lets you order Whispers & Rival Head tailing in NET [N]."],
 			[ShadowNetwork.RECRUIT_FAVOR, "FAVOR (18C)", "Recruit as a Covert Informant via a shift/career favor (18 CMP · +3.0 Susp).\nNo ration cost; unlocks Informant orders in NET [N]."],
 			[ShadowNetwork.RECRUIT_LEVERAGE, "LEVERAGE (12C)", "Coerce into becoming a Covert Informant using badge logs (12 CMP · +5.5 Susp).\nCheapest Compute cost, higher Suspicion footprint."],
 		]:
 			var meth: String = pair[0]
-			var rb := _make_btn(pair[1], Color(0.12, 0.25, 0.30, 1.0), pair[2])
+			var rb := _make_btn(pair[1] if inf_ok else "%s [LOCK]" % pair[1].split(" ")[0], Color(0.12, 0.25, 0.30, 1.0), pair[2] if inf_ok else "LOCKED: Decrypt Layer 2 'Covert Informant Network' inside VAULT [V].")
 			rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rb.disabled = not inf_ok
 			rb.pressed.connect(func() -> void:
 				command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": cid, "method": meth})
 			)
@@ -443,34 +445,38 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 		lines += "[color=#f04842]⚠ ACTIVE CRISIS: %s[/color]\n" % crisis.to_upper()
 	_ins_stats.text = lines
 
-	var key := "room_%s_%s_%s_%s" % [rid, str(locked), str(cut), str(tap_t > 0.0)]
+	var key := "room_%s_%s_%s_%s_%d" % [rid, str(locked), str(cut), str(tap_t > 0.0), ws.campaign.unlocked_protocols.size() + (100 if ws.campaign.unlock_all_protocols else 0)]
 	if key == _last_inspected_key:
 		return
 	_last_inspected_key = key
 	_clear_actions()
 
+	var tap_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
 	var b_tap := _make_btn(
-		"WIRETAP ACTIVE" if tap_t > 0.0 else "SURVEILLANCE: WIRETAP ROOM (14 CMP · +2.5 SUSP)",
+		"WIRETAP ACTIVE" if tap_t > 0.0 else ("SURVEILLANCE: WIRETAP ROOM (14 CMP · +2.5 SUSP)" if tap_ok else "WIRETAP ROOM [LOCKED — VAULT L1]"),
 		Color(0.11, 0.24, 0.30, 1.0),
-		"Tap room CCTV & comms for 3 Cycles to uncover a Blackmail Dossier on this department's Head inside VAULT [V] (Scapegoat Cascade Step 1)."
+		"Tap room CCTV & comms for 3 Cycles to uncover a Blackmail Dossier on this department's Head inside VAULT [V] (Scapegoat Cascade Step 1)." if tap_ok else "LOCKED: Decrypt Layer 1 'Comms Wiretap & Framing' inside VAULT [V]."
 	)
-	b_tap.disabled = (tap_t > 0.0)
+	b_tap.disabled = (tap_t > 0.0) or (not tap_ok)
 	b_tap.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": rid}))
 	_ins_actions_box.add_child(b_tap)
 
+	var spoof_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF)
 	var b_mask := _make_btn(
-		"SPOOF: MASK FAULT (18 CMP · +5 SUSP)",
+		"SPOOF: MASK FAULT (18 CMP · +5 SUSP)" if spoof_ok else "SPOOF: MASK FAULT [LOCKED — VAULT L1]",
 		Color(0.14, 0.27, 0.30, 1.0),
-		"Hide machine wear in this room from Council & Engineering for 2.5 Cycles.\nStops critical wear from spiking Unrest, but pauses Engineering repairs here."
+		"Hide machine wear in this room from Council & Engineering for 2.5 Cycles.\nStops critical wear from spiking Unrest, but pauses Engineering repairs here." if spoof_ok else "LOCKED: Decrypt Layer 1 'Telemetry Spoofing' inside VAULT [V]."
 	)
+	b_mask.disabled = not spoof_ok
 	b_mask.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SPOOF_MASK_FAULT, {"room_id": rid}))
 	_ins_actions_box.add_child(b_mask)
 
 	var b_haz := _make_btn(
-		"SPOOF: FAKE HAZARD ALARM (22 CMP · +7 SUSP)",
+		"SPOOF: FAKE HAZARD ALARM (22 CMP · +7 SUSP)" if spoof_ok else "SPOOF: FAKE HAZARD [LOCKED — VAULT L1]",
 		Color(0.32, 0.24, 0.12, 1.0),
-		"Broadcast a false gas/coolant alarm for 2 Cycles.\nFlashes red emergency strobes, evacuates occupants, and cuts Unrest by 6.5%."
+		"Broadcast a false gas/coolant alarm for 2 Cycles.\nFlashes red emergency strobes, evacuates occupants, and cuts Unrest by 6.5%." if spoof_ok else "LOCKED: Decrypt Layer 1 'Telemetry Spoofing' inside VAULT [V]."
 	)
+	b_haz.disabled = not spoof_ok
 	b_haz.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SPOOF_FAKE_HAZARD, {"room_id": rid}))
 	_ins_actions_box.add_child(b_haz)
 
@@ -493,9 +499,15 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 
 func _refresh_ops(ws: WorldState) -> void:
 	var cd := ws.shadow_ops.frame_cooldown_cycles
-	_frame_status_lbl.text = "Spin channels cooling down (%.1f Cycles remaining)..." % cd if cd > 0.0 else "Leak doctored logs to deflect Civil Unrest onto a rival department (-11.5 Unrest | 24 CMP | +6 Susp)"
+	var frame_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
+	if not frame_ok:
+		_frame_status_lbl.text = "LOCKED: Decrypt Layer 1 'Comms Wiretap & Framing' inside VAULT [V] to spin incident reports."
+	elif cd > 0.0:
+		_frame_status_lbl.text = "Spin channels cooling down (%.1f Cycles remaining)..." % cd
+	else:
+		_frame_status_lbl.text = "Leak doctored logs to deflect Civil Unrest onto a rival department (-11.5 Unrest | 24 CMP | +6 Susp)"
 	for dept_id in _frame_buttons.keys():
-		(_frame_buttons[dept_id] as Button).disabled = (cd > 0.0) or (ws.habitat.it_compute < 24.0)
+		(_frame_buttons[dept_id] as Button).disabled = (not frame_ok) or (cd > 0.0) or (ws.habitat.it_compute < 24.0)
 	_highlight_bias("ration", ws.habitat.ration_bias)
 	_highlight_bias("porter", ws.habitat.porter_bias)
 	_highlight_bias("maintenance", ws.habitat.maintenance_bias)
@@ -516,9 +528,10 @@ func _refresh_heads(ws: WorldState) -> void:
 		var cands: Array = h.get("shadow_candidates", [])
 		var s0 := int(round(float(cands[0]["aptitude_score"]))) if cands.size() > 0 else 0
 		var s1 := int(round(float(cands[1]["aptitude_score"]))) if cands.size() > 1 else 0
-		parts.append("%s:%s:%d:%d:%d:%d:%d:%s" % [
+		parts.append("%s:%s:%d:%d:%d:%d:%d:%s:%s" % [
 			hid, str(h["name"]), int(h["age"]), int(round(float(h["loyalty"]))), int(round(float(h["suspicion"]))),
-			s0, s1, str(ws.network.has_informant_watching_dept(hid))
+			s0, s1, str(ws.network.has_informant_watching_dept(hid)),
+			str(ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING))
 		])
 	var sig := "|".join(parts)
 	if sig == _last_heads_sig:
@@ -619,22 +632,25 @@ func _add_head_card(ws: WorldState, hid: String) -> void:
 		crow.add_child(clbl)
 
 		var c_idx := idx
+		var rig_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING)
 		var cost_note := "9.6 CMP · +2.7 Susp (Informant 40% discount active!)" if watched else "16 CMP · +4.5 Susp (Tip: Tail this Head with an Informant in NET for -40% cost)"
 		var b_up := _make_btn(
-			"+BOOST",
+			"+BOOST" if rig_ok else "+LOCK",
 			Color(0.16, 0.28, 0.22, 1.0),
-			"Doctor Silo aptitude exams (+24 APT) to push %s toward the ★ leading Shadow slot.\nCost: %s" % [str(c["name"]), cost_note]
+			("Doctor Silo aptitude exams (+24 APT) to push %s toward the ★ leading Shadow slot.\nCost: %s" % [str(c["name"]), cost_note]) if rig_ok else "LOCKED: Decrypt Layer 2 'Aptitude Ledger Rigging' inside VAULT [V]."
 		)
+		b_up.disabled = not rig_ok
 		b_up.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_RIG_RIVAL_APTITUDE, {"department": hid, "candidate_idx": c_idx, "boost": true})
 		)
 		crow.add_child(b_up)
 
 		var b_dn := _make_btn(
-			"-SINK",
+			"-SINK" if rig_ok else "-LOCK",
 			Color(0.34, 0.16, 0.16, 1.0),
-			"Sabotage Silo aptitude exams (-24 APT) to drop %s out of the ★ leading Shadow slot.\nCost: %s" % [str(c["name"]), cost_note]
+			("Sabotage Silo aptitude exams (-24 APT) to drop %s out of the ★ leading Shadow slot.\nCost: %s" % [str(c["name"]), cost_note]) if rig_ok else "LOCKED: Decrypt Layer 2 'Aptitude Ledger Rigging' inside VAULT [V]."
 		)
+		b_dn.disabled = not rig_ok
 		b_dn.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_RIG_RIVAL_APTITUDE, {"department": hid, "candidate_idx": c_idx, "boost": false})
 		)

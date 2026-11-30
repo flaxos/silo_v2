@@ -81,6 +81,8 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 
 
 func execute_wiretap_room(ws: WorldState, room_id: String) -> bool:
+	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP):
+		return false
 	if not ws.rooms.has(room_id):
 		return false
 	if wiretaps.has(room_id):
@@ -124,6 +126,8 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 	var office_rid := str(h.get("office_room", "l03_legacy_vault"))
 
 	if action == "coerce":
+		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL):
+			return false
 		var cost := float(vcfg.get("coerce_compute", 12.0))
 		if ws.habitat.it_compute < cost:
 			return false
@@ -164,6 +168,8 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 		return true
 
 	if action == "leak":
+		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL):
+			return false
 		var cost := float(vcfg.get("leak_compute", 14.0))
 		if ws.habitat.it_compute < cost:
 			return false
@@ -222,6 +228,8 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 	var rcfg: Dictionary = _cfg.get("relics", {})
 
 	if action == "plant":
+		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_CONTRABAND):
+			return false
 		if not ws.heads.heads.has(target_dept):
 			target_dept = "security"
 		var cost := float(rcfg.get("plant_compute", 16.0))
@@ -302,6 +310,8 @@ func execute_topside_choice(ws: WorldState, choice: String) -> bool:
 		return true
 
 	if choice == "spin":
+		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING):
+			return false
 		var cost := float(tcfg.get("spin_compute", 18.0))
 		if ws.habitat.it_compute < cost:
 			return false
@@ -447,6 +457,9 @@ func _step_topside(ws: WorldState, cycle_dt: float) -> void:
 	var tcfg: Dictionary = _cfg.get("topside", {})
 	if not active_topside_dilemma.is_empty():
 		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + float(tcfg.get("unresolved_unrest_per_cycle", 2.4)) * cycle_dt, 0.0, 100.0)
+		var g_drift := float(tcfg.get("unresolved_grievance_per_cycle", 3.2)) * cycle_dt
+		if g_drift > 0.0:
+			ws.dwellers.apply_grievance_shift(g_drift)
 		ws.dwellers.seed_rumor_wave(10, clampf(cycle_dt * 0.28, 0.0, 0.5), ws.rng)
 		return
 

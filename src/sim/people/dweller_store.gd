@@ -517,9 +517,28 @@ func reassign_work_room(idx: int, room_id: String, new_dept: int = -1) -> void:
 		department[idx] = new_dept
 
 
-func age_one_year() -> void:
+func age_one_year(rng: SeededRandom = null, elder_age: int = 72) -> int:
+	## Advances population age by 1 Silo Year. In multi-generational runs (when rng is passed),
+	## retiring unflagged elders are cleanly replaced in-place by young adults to keep population stable.
+	var replaced := 0
 	for i in range(count):
 		ages[i] = mini(ages[i] + 1, 92)
+		if rng != null and ages[i] >= elder_age and role_flags[i] == ROLE_NONE:
+			var fn: String = FIRST_NAMES[rng.range_int(0, FIRST_NAMES.size() - 1)]
+			var ln: String = LAST_NAMES[rng.range_int(0, LAST_NAMES.size() - 1)]
+			names[i] = "%s %s" % [fn, ln]
+			ages[i] = rng.range_int(18, 22)
+			health[i] = rng.range_float(88.0, 98.0)
+			morale[i] = rng.range_float(68.0, 84.0)
+			grievance[i] = rng.range_float(6.0, 18.0)
+			trust_in_it[i] = rng.range_float(62.0, 82.0)
+			rumor_id[i] = 0
+			badge_flags[i] = 0
+			tech_skill[i] = clampi(rng.range_int(28, 92), 15, 98)
+			discretion[i] = clampi(rng.range_int(28, 92), 15, 98)
+			ambition[i] = clampi(rng.range_int(24, 92), 15, 98)
+			replaced += 1
+	return replaced
 
 
 func seed_stratum_rumor(target_stratum: int, p_rumor_id: int, fraction: float, rng: SeededRandom) -> void:

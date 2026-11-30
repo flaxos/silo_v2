@@ -9,6 +9,7 @@ signal full_silo_view_requested()
 signal level_jump_requested(level_num: int)
 signal focus_room_requested(room_id: String)
 signal focus_dweller_requested(dweller_id: int)
+signal mode_requested(mode: String, unlock_all: bool)
 signal restart_requested()
 
 const MAX_VISIBLE_ALERTS := 4
@@ -26,6 +27,7 @@ var _unrest_lbl: Label
 var _susp_lbl: Label
 var _res_lbl: Label
 var _pop_lbl: Label
+var _act_lbl: Label
 
 var _level_panel: PanelContainer
 var _alert_box: VBoxContainer
@@ -33,7 +35,10 @@ var _alert_hash: String = ""
 var _outcome_overlay: PanelContainer
 var _outcome_title: Label
 var _outcome_desc: Label
+var _continue_endless_btn: Button
 var _emergency_handover_btn: Button
+
+var _mode_overlay: PanelContainer
 
 var _handover_overlay: PanelContainer
 var _handover_portrait: TextureRect
@@ -73,9 +78,13 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "SILO-09 // IT OPS"
-	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_font_size_override("font_size", 13)
 	title.add_theme_color_override("font_color", Color(0.91, 0.64, 0.29, 1.0))
 	hbox.add_child(title)
+
+	_act_lbl = _make_chip_label("ACT I · C01/30", Color(0.42, 0.86, 0.92, 1.0), "Current Campaign Act & Cycle progress (30 Cycles to complete First Watch, or endless generations in Endless Mode).")
+	_act_lbl.add_theme_font_size_override("font_size", 11)
+	hbox.add_child(_act_lbl)
 
 	# Clock + shift progress
 	var cbox := VBoxContainer.new()
@@ -142,6 +151,18 @@ func _build_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(sp)
 
+	var b_save := _make_btn("SAVE", Color(0.15, 0.24, 0.20, 1.0), "Save complete world snapshot (800 dwellers, Shadows, Vault dossiers, RNG seed) to slot_1.json.")
+	b_save.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {}))
+	hbox.add_child(b_save)
+
+	var b_load := _make_btn("LOAD", Color(0.16, 0.22, 0.26, 1.0), "Restore saved world snapshot from slot_1.json cleanly.")
+	b_load.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {}))
+	hbox.add_child(b_load)
+
+	var b_mode := _make_btn("MODE", Color(0.22, 0.19, 0.14, 1.0), "Switch between First Watch 30-Cycle Campaign (Vault Decryption) and Endless Sandbox Mode.")
+	b_mode.pressed.connect(func() -> void: _mode_overlay.visible = not _mode_overlay.visible)
+	hbox.add_child(b_mode)
+
 	var b_full := _make_btn("FULL [0]", Color(0.16, 0.21, 0.25, 1.0), "Zoom out to the full 10-level Silo cutaway overview [Hotkey: 0 or Home].")
 	b_full.pressed.connect(func() -> void: full_silo_view_requested.emit())
 	hbox.add_child(b_full)
@@ -202,26 +223,26 @@ func _build_ui() -> void:
 
 	_alert_box = alert_holder
 
-	# --- CRISIS OUTCOME MODAL OVERLAY (hidden while active) ---
+	# --- CRISIS / VICTORY 5-ENDING POST-MORTEM MODAL OVERLAY ---
 	_outcome_overlay = PanelContainer.new()
 	_outcome_overlay.visible = false
 	_outcome_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	_outcome_overlay.offset_left = -260.0
-	_outcome_overlay.offset_right = 260.0
-	_outcome_overlay.offset_top = -120.0
-	_outcome_overlay.offset_bottom = 120.0
-	_outcome_overlay.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.04, 0.05, 0.97), Color(0.90, 0.25, 0.24, 1.0)))
+	_outcome_overlay.offset_left = -300.0
+	_outcome_overlay.offset_right = 300.0
+	_outcome_overlay.offset_top = -180.0
+	_outcome_overlay.offset_bottom = 180.0
+	_outcome_overlay.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.075, 0.09, 0.98), Color(0.90, 0.25, 0.24, 1.0)))
 	root.add_child(_outcome_overlay)
 
 	var om := MarginContainer.new()
-	om.add_theme_constant_override("margin_left", 20)
-	om.add_theme_constant_override("margin_right", 20)
+	om.add_theme_constant_override("margin_left", 22)
+	om.add_theme_constant_override("margin_right", 22)
 	om.add_theme_constant_override("margin_top", 18)
 	om.add_theme_constant_override("margin_bottom", 18)
 	_outcome_overlay.add_child(om)
 
 	var ov := VBoxContainer.new()
-	ov.add_theme_constant_override("separation", 12)
+	ov.add_theme_constant_override("separation", 10)
 	ov.alignment = BoxContainer.ALIGNMENT_CENTER
 	om.add_child(ov)
 
@@ -234,8 +255,17 @@ func _build_ui() -> void:
 	_outcome_desc = Label.new()
 	_outcome_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_outcome_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_outcome_desc.add_theme_font_size_override("font_size", 13)
+	_outcome_desc.add_theme_font_size_override("font_size", 12)
 	ov.add_child(_outcome_desc)
+
+	_continue_endless_btn = _make_btn(
+		"CONTINUE INTO MULTI-GENERATIONAL ENDLESS MODE",
+		Color(0.14, 0.36, 0.24, 1.0),
+		"Carry your Silo, Legacy Vault, and groomed Shadow seamlessly into Multi-Generational Endless survival!"
+	)
+	_continue_endless_btn.visible = false
+	_continue_endless_btn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_CONTINUE_ENDLESS, {}))
+	ov.add_child(_continue_endless_btn)
 
 	_emergency_handover_btn = _make_btn(
 		"EMERGENCY VAULT HANDOVER — PLAY AS SHADOW",
@@ -251,6 +281,60 @@ func _build_ui() -> void:
 	var restart_btn := _make_btn("RESTART WATCH", Color(0.28, 0.16, 0.16, 1.0), "Reset the Silo simulation to Year 142 Cycle 01.")
 	restart_btn.pressed.connect(func() -> void: restart_requested.emit())
 	ov.add_child(restart_btn)
+
+	# --- CAMPAIGN / ENDLESS MODE MENU OVERLAY ---
+	_mode_overlay = PanelContainer.new()
+	_mode_overlay.visible = false
+	_mode_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	_mode_overlay.offset_left = -250.0
+	_mode_overlay.offset_right = 250.0
+	_mode_overlay.offset_top = -145.0
+	_mode_overlay.offset_bottom = 145.0
+	_mode_overlay.add_theme_stylebox_override("panel", _panel_style(Color(0.055, 0.078, 0.095, 0.98), Color(0.32, 0.84, 0.64, 1.0)))
+	root.add_child(_mode_overlay)
+
+	var mm := MarginContainer.new()
+	mm.add_theme_constant_override("margin_left", 18)
+	mm.add_theme_constant_override("margin_right", 18)
+	mm.add_theme_constant_override("margin_top", 16)
+	mm.add_theme_constant_override("margin_bottom", 16)
+	_mode_overlay.add_child(mm)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 8)
+	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mm.add_child(mv)
+
+	var m_title := Label.new()
+	m_title.text = "SILO-09 // WATCH MODE & SNAPSHOTS"
+	m_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m_title.add_theme_font_size_override("font_size", 15)
+	m_title.add_theme_color_override("font_color", Color(0.92, 0.70, 0.34, 1.0))
+	mv.add_child(m_title)
+
+	var b_camp := _make_btn("NEW: FIRST WATCH CAMPAIGN (30 CYCLES · VAULT TREE)", Color(0.14, 0.28, 0.24, 1.0), "3-Act 30-Cycle campaign with progressive Legacy Vault protocol decryption and 5 distinct endings.")
+	b_camp.pressed.connect(func() -> void:
+		_mode_overlay.visible = false
+		mode_requested.emit(CampaignDirector.MODE_CAMPAIGN, false)
+	)
+	mv.add_child(b_camp)
+
+	var b_end := _make_btn("NEW: ENDLESS GENERATIONS (ALL PROTOCOLS UNLOCKED)", Color(0.14, 0.22, 0.30, 1.0), "Open multi-generational Endless survival with all Shadowcraft & Vault protocols unlocked from Cycle 1.")
+	b_end.pressed.connect(func() -> void:
+		_mode_overlay.visible = false
+		mode_requested.emit(CampaignDirector.MODE_ENDLESS, true)
+	)
+	mv.add_child(b_end)
+
+	var b_mload := _make_btn("LOAD SAVED SNAPSHOT (slot_1.json)", Color(0.18, 0.24, 0.20, 1.0), "Restore your last saved Silo watch snapshot.")
+	b_mload.pressed.connect(func() -> void:
+		_mode_overlay.visible = false
+		command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {})
+	)
+	mv.add_child(b_mload)
+
+	var b_mclose := _make_btn("RESUME CURRENT WATCH", Color(0.22, 0.24, 0.28, 1.0), "Close this menu and keep playing.")
+	b_mclose.pressed.connect(func() -> void: _mode_overlay.visible = false)
+	mv.add_child(b_mclose)
 
 	# --- LEGACY VAULT SUCCESSION HANDOVER MODAL ---
 	_handover_overlay = PanelContainer.new()
@@ -317,6 +401,7 @@ func open_tab(tab_idx: int) -> void:
 
 func update_hud(ws: WorldState, selected_room_id: String, selected_dweller_id: int, fps: int) -> void:
 	_clock_label.text = ws.clock.format_label()
+	_act_lbl.text = ws.campaign.get_act_label(ws)
 	_phase_bar.value = ws.clock.phase
 	_fps_label.text = "%d FPS" % fps
 	_pause_btn.text = "RESUME" if ws.clock.paused else "PAUSE"
@@ -377,22 +462,49 @@ func update_hud(ws: WorldState, selected_room_id: String, selected_dweller_id: i
 	else:
 		_handover_overlay.visible = false
 
-	# Outcome modal
+	# 5-Ending Post-Mortem & Crisis Outcome Modal
 	if h.outcome != HabitatSim.OUTCOME_ACTIVE:
 		_outcome_overlay.visible = true
-		_emergency_handover_btn.visible = (h.outcome == HabitatSim.OUTCOME_PURGED and ws.network.can_emergency_purge_succession())
-		match h.outcome:
-			HabitatSim.OUTCOME_COLLAPSE:
-				_outcome_title.text = "DARK SILO — HABITAT COLLAPSE"
-				_outcome_desc.text = "Core life support collapsed across all 10 tiers. The Silo went dark on %s." % ws.clock.format_label()
-			HabitatSim.OUTCOME_REBELLION:
-				_outcome_title.text = "OPEN REBELLION ON THE SPINE"
-				_outcome_desc.text = "Civil Unrest hit 100%. Down-Deep and Mid-Deck crowds stormed the landings."
-			HabitatSim.OUTCOME_PURGED:
-				_outcome_title.text = "PURGED FROM THE VAULT"
-				_outcome_desc.text = "IT Suspicion hit 100%. Security raided IT Core and seized your credentials."
+		var is_win := (h.outcome == HabitatSim.OUTCOME_VICTORY)
+		_continue_endless_btn.visible = is_win
+		var can_emg := (
+			h.outcome == HabitatSim.OUTCOME_PURGED
+			and ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_CONTRABAND)
+			and ws.network.can_emergency_purge_succession()
+		)
+		_emergency_handover_btn.visible = can_emg
+		var border_col := Color(0.28, 0.88, 0.58, 1.0) if is_win else Color(0.90, 0.25, 0.24, 1.0)
+		_outcome_overlay.add_theme_stylebox_override("panel", _panel_style(Color(0.055, 0.085, 0.08, 0.98) if is_win else Color(0.09, 0.045, 0.05, 0.98), border_col))
+		_outcome_title.add_theme_color_override("font_color", border_col.lightened(0.15))
+
+		var es := ws.campaign.ending_stats
+		if not es.is_empty():
+			_outcome_title.text = "%s — %s" % [str(es.get("title", "")), str(es.get("subtitle", "")).to_upper()]
+			_outcome_desc.text = (
+				"%s\n\n"
+				+ "DIRECTOR: %s (GEN %d)  ·  CYCLES: %d  ·  POP: %d\n"
+				+ "HABITAT: %d%%  ·  UNREST: %d%%  ·  IT SUSPICION: %d%%\n"
+				+ "SMOKE & MIRRORS PLAYS: %d  ·  BURIED SECRETS: %d  ·  OVERRIDES: %d  ·  PROTOCOLS: %d"
+			) % [
+				str(es.get("summary", "")),
+				str(es.get("director_name", "")),
+				int(es.get("generation", 1)),
+				int(es.get("cycles_survived", 0)),
+				int(es.get("population", 800)),
+				int(es.get("habitat", 0)),
+				int(es.get("unrest", 0)),
+				int(es.get("suspicion", 0)),
+				int(es.get("plays_completed", 0)),
+				int(es.get("buried_secrets", 0)),
+				int(es.get("hard_overrides", 0)),
+				int(es.get("protocols_decrypted", 0)),
+			]
+		else:
+			_outcome_title.text = "WATCH CONCLUDED"
+			_outcome_desc.text = "Outcome: %s" % h.outcome
 	else:
 		_outcome_overlay.visible = false
+		_continue_endless_btn.visible = false
 		_emergency_handover_btn.visible = false
 
 

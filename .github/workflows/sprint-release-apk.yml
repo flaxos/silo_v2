@@ -1,18 +1,27 @@
-name: Sprint Release — Automated UAT & Android APK
+name: Sprint CI — Automated Tests, Live-Scene UAT & Android Build Verification
+
+# NOTE (ADR-017): GitHub Releases are published via ONE authoritative path
+# (`./tools/release_sprint.sh <tag> --publish` from a clean commit signed with the persistent keystore)
+# OR manually via workflow_dispatch ONLY when a persistent keystore secret (`ANDROID_KEYSTORE_BASE64`)
+# is configured. This workflow NEVER auto-clobbers tag releases with ephemeral signing certificates.
 
 on:
-  push:
-    tags:
-      - 'v*-sprint*'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag label (e.g. v0.3.0-sprint3)'
+        description: 'Build label (e.g. v0.4.0-sprint4)'
         required: true
-        default: 'v0.3.0-sprint3'
+        default: 'v0.4.0-sprint4'
+      publish_release:
+        description: 'Publish to GitHub Release (requires persistent ANDROID_KEYSTORE_BASE64 secret)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
-  uat-and-android-apk:
+  verify-and-build-apk:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,7 +37,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Godot 4.4.1 & Export Templates
+      - name: Install Godot 4.4.1, Export Templates & Signing Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           mkdir -p "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" "$HOME/.local/share/godot/keystores"
           curl -sSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
@@ -40,25 +53,42 @@ jobs:
           unzip -q templates.tpz
           mv templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
           rm -rf templates templates.tpz
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore "$HOME/.local/share/godot/keystores/debug.keystore" -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+
+          KEYSTORE_PATH="$HOME/.local/share/godot/keystores/debug.keystore"
+          KS_PASS="android"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KEYSTORE_PATH}"
+            KS_PASS="${ANDROID_KEYSTORE_PASS:-android}"
+            echo "KEYSTORE_PERSISTENT=true" >> "$GITHUB_ENV"
+          else
+            if [[ "${{ github.event.inputs.publish_release }}" == "true" ]]; then
+              echo "ERROR: Refusing to publish release without persistent ANDROID_KEYSTORE_BASE64 secret!" >&2
+              exit 1
+            fi
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+              -keystore "${KEYSTORE_PATH}" -storepass android \
+              -dname "CN=Android Debug CI Ephemeral,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+            echo "KEYSTORE_PERSISTENT=false" >> "$GITHUB_ENV"
+          fi
+
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "${JAVA_HOME}"
           export/android/android_sdk_path = "${ANDROID_HOME}"
-          export/android/debug_keystore = "$HOME/.local/share/godot/keystores/debug.keystore"
-          export/android/debug_keystore_pass = "android"
+          export/android/debug_keystore = "${KEYSTORE_PATH}"
+          export/android/debug_keystore_pass = "${KS_PASS}"
           EOF
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run Automated Tests, Live-Scene UAT & Signed Android APK Build
+      - name: Run Automated Tests, Live-Scene UAT & Android APK Build
         run: |
-          TAG="${GITHUB_REF_NAME:-${{ github.event.inputs.tag_name }}}"
+          TAG="${{ github.event.inputs.tag_name || format('ci-{0}', github.sha) }}"
           chmod +x tools/release_sprint.sh
           ./tools/release_sprint.sh "${TAG}"
 
-      - name: Upload UAT Report & Android APK Artifact
+      - name: Upload UAT Report & Android APK CI Artifact
         uses: actions/upload-artifact@v4
         with:
           name: silo-v2-android-apk
@@ -66,16 +96,16 @@ jobs:
             builds/*.apk
             builds/uat_report_*.txt
 
-      - name: Attach APK & UAT Report to GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish to GitHub Release (Explicit Opt-In With Persistent Keystore Only)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true' && env.KEYSTORE_PERSISTENT == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${{ github.event.inputs.tag_name }}"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" builds/*.apk builds/uat_report_*.txt --clobber
+            gh release upload "${TAG}" "builds/silo_v2_${TAG}.apk" "builds/uat_report_${TAG}.txt" --clobber
           else
-            gh release create "${TAG}" builds/*.apk builds/uat_report_*.txt \
+            gh release create "${TAG}" "builds/silo_v2_${TAG}.apk" "builds/uat_report_${TAG}.txt" \
               --title "SILO v2 ${TAG} (Android APK + Automated UAT)" \
               --notes-file "builds/uat_report_${TAG}.txt"
           fi

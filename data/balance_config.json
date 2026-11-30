@@ -17,10 +17,12 @@
     "starting_compute": 82.0,
     "max_compute": 100.0,
     "compute_regen_per_cycle": 34.0,
-    "base_power_demand_mw": 84.0,
-    "power_demand_per_room_mw": 1.15,
-    "parts_per_repair": 2.5,
-    "repair_wear_amount": 28.0
+    "base_power_demand_mw": 76.0,
+    "power_demand_per_room_mw": 1.05,
+    "parts_per_repair": 3.4,
+    "repair_wear_amount": 22.0,
+    "repair_cadence_cycles": 0.62,
+    "repair_cadence_parts_bias_cycles": 0.40
   },
   "pressures": {
     "starting_habitat": 94.0,
@@ -32,59 +34,59 @@
   "machines": {
     "l09_main_generator_cavern": {
       "role": "power",
-      "max_output": 124.0,
-      "initial_wear": 36.0,
-      "wear_per_cycle": 3.8,
-      "staff_needed": 24
+      "max_output": 118.0,
+      "initial_wear": 28.0,
+      "wear_per_cycle": 4.0,
+      "staff_needed": 12
     },
     "l06_water_reservoir_tanks": {
       "role": "water",
-      "max_output": 68.0,
-      "initial_wear": 54.0,
+      "max_output": 70.0,
+      "initial_wear": 44.0,
       "wear_per_cycle": 4.6,
-      "staff_needed": 16
+      "staff_needed": 10
     },
     "l05_water_filtration": {
       "role": "water",
       "max_output": 42.0,
-      "initial_wear": 28.0,
-      "wear_per_cycle": 3.1,
-      "staff_needed": 12
+      "initial_wear": 24.0,
+      "wear_per_cycle": 3.2,
+      "staff_needed": 8
     },
     "l08_air_scrubbers": {
       "role": "air",
-      "max_output": 105.0,
-      "initial_wear": 44.0,
+      "max_output": 106.0,
+      "initial_wear": 36.0,
       "wear_per_cycle": 4.2,
-      "staff_needed": 14
+      "staff_needed": 10
     },
     "l05_agro_farm_atrium": {
       "role": "rations",
-      "max_output": 108.0,
-      "initial_wear": 24.0,
-      "wear_per_cycle": 2.7,
-      "staff_needed": 28
+      "max_output": 110.0,
+      "initial_wear": 22.0,
+      "wear_per_cycle": 3.0,
+      "staff_needed": 14
     },
     "l08_engineering_shop": {
       "role": "parts",
-      "max_output": 5.6,
-      "initial_wear": 30.0,
-      "wear_per_cycle": 2.8,
-      "staff_needed": 20
+      "max_output": 3.4,
+      "initial_wear": 28.0,
+      "wear_per_cycle": 3.1,
+      "staff_needed": 10
     },
     "l08_foundry_reclamation": {
       "role": "parts",
-      "max_output": 4.4,
-      "initial_wear": 48.0,
-      "wear_per_cycle": 3.9,
-      "staff_needed": 18
+      "max_output": 2.8,
+      "initial_wear": 42.0,
+      "wear_per_cycle": 3.8,
+      "staff_needed": 10
     },
     "l03_it_core": {
       "role": "compute",
       "max_output": 100.0,
-      "initial_wear": 14.0,
-      "wear_per_cycle": 1.6,
-      "staff_needed": 12
+      "initial_wear": 12.0,
+      "wear_per_cycle": 1.8,
+      "staff_needed": 8
     }
   },
   "shadow_ops": {
@@ -233,9 +235,10 @@
       "suppress_suspicion_relief": 4.5
     },
     "topside": {
-      "first_dilemma_cycles": 0.95,
-      "interval_cycles": 3.0,
-      "unresolved_unrest_per_cycle": 2.4,
+      "first_dilemma_cycles": 1.25,
+      "interval_cycles": 3.4,
+      "unresolved_unrest_per_cycle": 2.8,
+      "unresolved_grievance_per_cycle": 5.5,
       "filter_compute": 14.0,
       "filter_suspicion": 3.0,
       "filter_unrest_relief": 6.0,
