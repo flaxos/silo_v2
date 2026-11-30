@@ -57,6 +57,13 @@ const CMD_CONTINUE_ENDLESS := "continue_endless"
 const CMD_SAVE_SNAPSHOT := "save_snapshot"
 const CMD_LOAD_SNAPSHOT := "load_snapshot"
 
+# Sprint 5 Vertical Slice: Mediated Surveillance & Contested Shipment Commands
+const CMD_REPAIR_CCTV_RELAY := "repair_cctv_relay"
+const CMD_INCIDENT_CHECK_EVIDENCE := "incident_check_evidence"
+const CMD_INCIDENT_FILE_REPORT := "incident_file_report"
+const CMD_INCIDENT_HOLD := "incident_hold"
+const CMD_DISMISS_OPENING_PROMPT := "dismiss_opening_prompt"
+
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
 
@@ -70,6 +77,7 @@ var shadow_ops: ShadowOps
 var network: ShadowNetwork
 var vault: VaultAndCrises
 var campaign: CampaignDirector
+var it_ops: ITOperations
 
 var silo_name: String = "SILO-09"
 var rooms: Dictionary = {} # room_id -> Dictionary
@@ -95,6 +103,7 @@ func _init(seed_value: int = 1337) -> void:
 	network = ShadowNetwork.new()
 	vault = VaultAndCrises.new()
 	campaign = CampaignDirector.new()
+	it_ops = ITOperations.new()
 	_register_default_handlers()
 
 
@@ -129,6 +138,11 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_CONTINUE_ENDLESS, _handle_continue_endless)
 	command_bus.register_handler(CMD_SAVE_SNAPSHOT, _handle_save_snapshot)
 	command_bus.register_handler(CMD_LOAD_SNAPSHOT, _handle_load_snapshot)
+	command_bus.register_handler(CMD_REPAIR_CCTV_RELAY, _handle_repair_cctv_relay)
+	command_bus.register_handler(CMD_INCIDENT_CHECK_EVIDENCE, _handle_incident_check_evidence)
+	command_bus.register_handler(CMD_INCIDENT_FILE_REPORT, _handle_incident_file_report)
+	command_bus.register_handler(CMD_INCIDENT_HOLD, _handle_incident_hold)
+	command_bus.register_handler(CMD_DISMISS_OPENING_PROMPT, _handle_dismiss_opening_prompt)
 
 
 func load_configs(
@@ -139,7 +153,8 @@ func load_configs(
 	chains_cfg: Dictionary = {},
 	campaign_cfg: Dictionary = {},
 	mode: String = CampaignDirector.MODE_CAMPAIGN,
-	unlock_all: bool = true
+	unlock_all: bool = true,
+	incidents_cfg: Dictionary = {}
 ) -> void:
 	tick_count = 0
 	sim_accumulator = 0.0
@@ -176,6 +191,8 @@ func load_configs(
 				"fake_hazard_cycles": 0.0,
 				"wiretap_cycles": 0.0,
 				"crisis_state": VaultAndCrises.CRISIS_NONE,
+				"cctv_online": true,
+				"repair_hold_cycles": 0.0,
 			}
 			room_order.append(room_id)
 
@@ -195,6 +212,7 @@ func load_configs(
 		campaign.configure(campaign_cfg, mode, unlock_all)
 		dwellers.generate(rng, room_order, rooms, balance_cfg)
 		heads.initialize_rival_shadows(dwellers, rng)
+		it_ops.configure(incidents_cfg, self)
 		var mode_note := "First Watch 30-Cycle Campaign: decrypt Vault protocols in VAULT [V] & groom an IT Shadow." if (mode == CampaignDirector.MODE_CAMPAIGN and not campaign.unlock_all_protocols) else "Multi-Generational Endless / Sandbox Mode: all Legacy Vault protocols unlocked."
 		shadow_ops.push_alert(
 			clock.format_label(),
@@ -301,6 +319,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 			network.step(self, cycle_dt)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			vault.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			it_ops.step(self, cycle_dt)
 
 	if live_sim_enabled:
 		campaign.step(self)
@@ -357,7 +377,7 @@ func compute_state_signature() -> String:
 		for i in range(0, dwellers.count, 17):
 			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
 		acc += "|%.4f" % sample_sum
-	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f|act%d|pr%d" % [
+	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f|act%d|pr%d|it%s|sr%d" % [
 		int(heads.player_director.get("generation", 1)),
 		float(network.it_shadow.get("readiness", 0.0)),
 		network.informants.size(),
@@ -367,6 +387,8 @@ func compute_state_signature() -> String:
 		vault.audit_progress,
 		campaign.current_act,
 		campaign.unlocked_protocols.size(),
+		str(it_ops.active_incident.get("state", "none")),
+		it_ops.signed_reports.size(),
 	]
 	return acc
 
@@ -546,6 +568,26 @@ func _handle_load_snapshot(p: Dictionary) -> bool:
 	else:
 		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, "l03_legacy_vault")
 	return ok
+
+
+func _handle_repair_cctv_relay(p: Dictionary) -> bool:
+	return it_ops.repair_cctv_relay(self, str(p.get("room_id", "")))
+
+
+func _handle_incident_check_evidence(p: Dictionary) -> bool:
+	return it_ops.check_evidence(self, str(p.get("channel", "")))
+
+
+func _handle_incident_file_report(p: Dictionary) -> bool:
+	return it_ops.file_report(self, str(p.get("choice", "")))
+
+
+func _handle_incident_hold(p: Dictionary) -> bool:
+	return it_ops.hold_report(self, bool(p.get("extend", false)))
+
+
+func _handle_dismiss_opening_prompt(_p: Dictionary) -> bool:
+	return it_ops.dismiss_opening_prompt()
 
 
 func dispose() -> void:

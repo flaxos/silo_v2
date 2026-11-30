@@ -112,6 +112,8 @@ func step(
 			r["spoof_mask_cycles"] = maxf(0.0, float(r["spoof_mask_cycles"]) - cycle_dt)
 		if float(r.get("fake_hazard_cycles", 0.0)) > 0.0:
 			r["fake_hazard_cycles"] = maxf(0.0, float(r["fake_hazard_cycles"]) - cycle_dt)
+		if float(r.get("repair_hold_cycles", 0.0)) > 0.0:
+			r["repair_hold_cycles"] = maxf(0.0, float(r["repair_hold_cycles"]) - cycle_dt)
 		if not bool(r.get("breaker_cut", false)):
 			active_rooms += 1
 
@@ -288,8 +290,8 @@ func _step_engineering_repairs(cycle_dt: float, rooms: Dictionary, heads: Depart
 	for rid in machines.keys():
 		var m: Dictionary = machines[rid]
 		var r: Dictionary = rooms[rid]
-		if float(r.get("spoof_mask_cycles", 0.0)) > 0.0:
-			continue # Masked by IT Telemetry Spoof -> Engineering doesn't see fault!
+		if float(r.get("spoof_mask_cycles", 0.0)) > 0.0 or float(r.get("repair_hold_cycles", 0.0)) > 0.0:
+			continue # Masked by IT Telemetry Spoof OR Engineering waiting on IT diagnostic clearance!
 		var wear := float(m["wear"])
 		if wear < 42.0:
 			continue
