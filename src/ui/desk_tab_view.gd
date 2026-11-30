@@ -26,14 +26,21 @@ func refresh(ws: WorldState) -> void:
 	var has_feed := ws.it_ops.has_room_visual_feed(ws, rid)
 	var l09_cctv := bool(ws.get_room(comp_rid).get("cctv_online", true))
 	var l09_feed := ws.it_ops.has_room_visual_feed(ws, comp_rid)
-	var inc_def: Dictionary = ws.it_ops._cfg.get("contested_parts_shipment", {})
+	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
+	var probe := ws.counter_esp.active_probe
+	var neglect_cnt := ws.it_ops.get_total_neglect_fronts()
+	var spoof_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF)
 	var cmp := ws.habitat.it_compute
-	var afford_mask := (1 if cmp >= float(int(inc_def.get("cctv_repair_compute", 10.0))) else 0) | (2 if cmp >= float(int(inc_def.get("informant_query_compute", 8.0))) else 0) | (4 if cmp >= float(inc_def.get("honest", {}).get("compute_cost", 10.0)) else 0) | (8 if cmp >= float(inc_def.get("alter", {}).get("compute_cost", 8.0)) else 0) | (16 if cmp >= float(inc_def.get("hold_extension_compute", 4.0)) else 0) | (32 if cmp >= 10.0 else 0)
+	var hcfg: Dictionary = inc_def.get("honest", {})
+	var acfg: Dictionary = inc_def.get("alter", {})
+	var afford_mask := (1 if cmp >= float(int(inc_def.get("cctv_repair_compute", 10.0))) else 0) | (2 if cmp >= float(int(inc_def.get("informant_query_compute", 8.0))) else 0) | (4 if cmp >= float(hcfg.get("compute_cost", 10.0)) else 0) | (8 if cmp >= float(acfg.get("compute_cost", 8.0)) else 0) | (16 if cmp >= float(inc_def.get("hold_extension_compute", 4.0)) else 0) | (32 if cmp >= 16.0 else 0) | (64 if cmp >= 14.0 else 0)
 	var sig_parts := [
-		st, str(inc.get("choice", "")),
+		st, str(inc.get("id", "")), str(inc.get("kind", "")), str(inc.get("choice", "")),
 		int(floor(float(inc.get("elapsed_cycles", 0.0)) * 20.0)),
 		int(floor(float(inc.get("fallout_timer", 0.0)) * 20.0)),
-		str(inc.get("camera_badge_checked", false)), str(inc.get("informant_checked", false)),
+		int(floor(ws.it_ops.recurring_timer * 10.0)), neglect_cnt,
+		"none" if probe.is_empty() else "%d_%d" % [int(probe.get("id", 0)), int(floor(float(probe.get("elapsed", 0.0)) * 20.0))],
+		str(spoof_ok), str(inc.get("camera_badge_checked", false)), str(inc.get("informant_checked", false)),
 		str(inc.get("extended", false)), str(ws.it_ops.has_deep_informant(ws)),
 		str(cctv_on), str(has_feed), str(l09_cctv), str(l09_feed),
 		int(round(float(ws.habitat.machines.get(rid, {}).get("wear", 0.0)))),
@@ -54,11 +61,17 @@ func refresh(ws: WorldState) -> void:
 		c.queue_free()
 
 	add_child(SiloUITheme.make_section_header("▣", "IT Operations Ticket Desk", SiloUITheme.COL_AMBER_HDR))
-	_add_rich(self, SiloUITheme.FS_META, "[color=%s]Verify field evidence, then choose what Engineering, Labor & Council learn.[/color]" % SiloUITheme.HEX_MUTED)
+	_add_rich(self, SiloUITheme.FS_META, "[color=%s]Verify field evidence, counter signature audits, and file department reports.[/color]" % SiloUITheme.HEX_MUTED)
+
+	if neglect_cnt > 0:
+		_build_neglect_banner(ws, neglect_cnt)
+	if not probe.is_empty():
+		_build_audit_probe_card(ws, probe, spoof_ok)
 
 	if inc.is_empty():
 		var empty_v := _add_card_vbox(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_CARD, 5, 4)
-		_add_rich(empty_v, SiloUITheme.FS_BODY, "[color=%s]No open IT field tickets right now.[/color]" % SiloUITheme.HEX_MUTED)
+		var eta := maxf(0.0, ws.it_ops.recurring_timer)
+		_add_rich(empty_v, SiloUITheme.FS_BODY, "[color=%s]No open IT field tickets right now (next dispatch check in %.1f cyc).[/color]" % [SiloUITheme.HEX_MUTED, eta])
 	else:
 		_build_incident_brief_card(ws, inc)
 		_build_evidence_card(ws, inc)
@@ -91,10 +104,57 @@ func _add_rich(parent: Control, fs: int, bb: String, expand: bool = false) -> Ri
 	return rt
 
 
+func _build_neglect_banner(ws: WorldState, neglect_cnt: int) -> void:
+	var th := int(ws.it_ops._cfg.get("neglect_front_threshold", 2))
+	var is_crit := neglect_cnt >= th
+	var accent := SiloUITheme.COL_CRIT_BORDER if is_crit else SiloUITheme.COL_WARN
+	var v := _add_card_vbox(accent, SiloUITheme.COL_CRIT_BG if is_crit else SiloUITheme.COL_BG_CARD, 4, 3)
+	var depts := PackedStringArray()
+	for k in ws.it_ops.neglect_fronts.keys():
+		depts.append("%s (%d)" % [str(k).to_upper(), int(ws.it_ops.neglect_fronts[k])])
+	var hdr := "⚠ MULTI-FRONT OVERSIGHT PRESSURE" if is_crit else "⚑ OPEN NEGLECT COMPLAINT (%d/%d)" % [neglect_cnt, th]
+	_add_rich(v, SiloUITheme.FS_META, "[b][color=%s]%s[/color][/b] · [color=%s]%s[/color]\n[color=%s]File an Honest ticket cleanly to clear a neglect front (-1 front/Honest filing).[/color]" % [
+		SiloUITheme.HEX_CRIT if is_crit else SiloUITheme.HEX_WARN, hdr, SiloUITheme.HEX_PROSE, ", ".join(depts), SiloUITheme.HEX_MUTED,
+	])
+
+
+func _build_audit_probe_card(ws: WorldState, probe: Dictionary, spoof_ok: bool) -> void:
+	var cesp_cfg: Dictionary = ws.counter_esp._cfg
+	var rem := maxf(0.0, float(probe.get("deadline", 1.5)) - float(probe.get("elapsed", 0.0)))
+	var v := _add_card_vbox(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG, 5, 4)
+	v.add_child(SiloUITheme.make_section_header("⚑", "Rival Signature Audit Probe #%d" % int(probe.get("id", 0)), SiloUITheme.COL_CRIT_BORDER))
+	_add_rich(v, SiloUITheme.FS_META, "%s · [b][color=%s]%.2f cyc[/color][/b] before default exposure\n[color=%s]%s[/color]" % [
+		SiloUITheme.bb_badge(str(probe.get("probing_head", "SECURITY")), SiloUITheme.HEX_CRIT),
+		SiloUITheme.HEX_CRIT, rem, SiloUITheme.HEX_PROSE, str(probe.get("summary", "")),
+	])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	v.add_child(row)
+	var wire_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
+	var scrub_c := int(round(float(cesp_cfg.get("scrub_compute", 16.0))))
+	var defl_c := int(round(float(cesp_cfg.get("deflect_compute", 14.0))))
+	var b_scrub := SiloUITheme.make_btn("SCRUB (%dC)" % scrub_c if spoof_ok else "SCRUB [L1]", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Erase altered ledger hashes (Vault L1 Spoof: +3.5 Susp, spares Head loyalty).")
+	b_scrub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_scrub.disabled = (not spoof_ok) or ws.habitat.it_compute < float(scrub_c)
+	b_scrub.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AUDIT_PROBE, {"action": CounterEspionage.ACTION_SCRUB}))
+	row.add_child(b_scrub)
+	var b_def := SiloUITheme.make_btn("DEFLECT (%dC)" % defl_c if wire_ok else "DEFLECT [L1]", SiloUITheme.COL_WARN, 28.0, SiloUITheme.FS_META, "Blame field relays (Vault L1 Wiretap: +2.0 Susp, -12 Head loyalty).")
+	b_def.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_def.disabled = (not wire_ok) or ws.habitat.it_compute < float(defl_c)
+	b_def.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AUDIT_PROBE, {"action": CounterEspionage.ACTION_DEFLECT}))
+	row.add_child(b_def)
+	var b_adm := SiloUITheme.make_btn("ADMIT (0C)", SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Admit reporting drift (+9.0 Susp, -12 Dept loyalty).")
+	b_adm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_adm.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AUDIT_PROBE, {"action": CounterEspionage.ACTION_ADMIT}))
+	row.add_child(b_adm)
+
+
 func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
-	var inc_def: Dictionary = ws.it_ops._cfg.get("contested_parts_shipment", {})
+	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
+	var is_primary := str(inc.get("kind", ITOperations.KIND_PRIMARY)) == ITOperations.KIND_PRIMARY
 	var st := str(inc.get("state", ITOperations.STATE_NONE))
 	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
+	var lvl := int(ws.get_room(rid).get("level", 6))
 	var border := SiloUITheme.COL_WARN if st == ITOperations.STATE_ACTIVE else (
 		SiloUITheme.COL_CRIT_BORDER if st == ITOperations.STATE_AWAITING_FALLOUT else SiloUITheme.COL_OK
 	)
@@ -104,7 +164,6 @@ func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 6)
 	v.add_child(top_row)
-
 	var t_lbl := Label.new()
 	t_lbl.text = str(inc.get("title", "TICKET #01 — CONTESTED SPARE-PARTS SHIPMENT"))
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -113,21 +172,19 @@ func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
 	t_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_BODY)
 	t_lbl.add_theme_color_override("font_color", border.lightened(0.15))
 	top_row.add_child(t_lbl)
-
-	var go_btn := SiloUITheme.make_btn("GO L06", SiloUITheme.COL_INTEL, 26.0, SiloUITheme.FS_META, "Fly camera directly to L06 Water Reservoir.")
+	var go_btn := SiloUITheme.make_btn("GO L%02d" % lvl, SiloUITheme.COL_INTEL, 26.0, SiloUITheme.FS_META, "Fly camera directly to L%02d." % lvl)
 	go_btn.pressed.connect(func() -> void: focus_room_requested.emit(rid))
 	top_row.add_child(go_btn)
-
 	var deadline := maxf(float(inc.get("deadline_cycles", 1.65)), 0.1)
 	var elapsed := float(inc.get("elapsed_cycles", 0.0))
 	var rem := maxf(0.0, deadline - elapsed)
 	var st_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
 	v.add_child(st_rt)
-
 	if st == ITOperations.STATE_ACTIVE:
-		st_rt.text = "%s · [b][color=%s]%.2f Cycles[/color][/b] until staged parts lock to L09" % [
+		st_rt.text = "%s · [b][color=%s]%.2f Cycles[/color][/b] %s" % [
 			SiloUITheme.bb_badge("AWAITING REPORT", SiloUITheme.HEX_WARN),
 			SiloUITheme.HEX_AMBER_HDR, rem,
+			"until staged parts lock to L09" if is_primary else "before neglect escalation",
 		]
 		var bar := ProgressBar.new()
 		bar.min_value = 0.0
@@ -137,32 +194,26 @@ func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
 		bar.custom_minimum_size = Vector2(0.0, 5.0)
 		v.add_child(bar)
 	elif st == ITOperations.STATE_AWAITING_FALLOUT:
-		var flt := float(inc.get("fallout_timer", 0.0))
-		st_rt.text = "%s · L06 aftermath hits in [b][color=%s]%.2f cyc[/color][/b]..." % [
-			SiloUITheme.bb_badge("PARTS SENT TO L09", SiloUITheme.HEX_CRIT),
-			SiloUITheme.HEX_CRIT, flt,
+		st_rt.text = "%s · %s in [b][color=%s]%.2f cyc[/color][/b]..." % [
+			SiloUITheme.bb_badge("PARTS SENT TO L09" if is_primary else "ALTERED FILING SENT", SiloUITheme.HEX_CRIT),
+			"L06 aftermath hits" if is_primary else "Downstream fallout hits",
+			SiloUITheme.HEX_CRIT, float(inc.get("fallout_timer", 0.0)),
 		]
 	else:
-		st_rt.text = "%s · Filing: [b][color=%s]%s[/color][/b]" % [
-			SiloUITheme.bb_badge("RESOLVED", SiloUITheme.HEX_OK),
-			SiloUITheme.HEX_PROSE, str(inc.get("choice", "")).to_upper(),
-		]
-
+		st_rt.text = "%s · Filing: [b][color=%s]%s[/color][/b]" % [SiloUITheme.bb_badge("RESOLVED", SiloUITheme.HEX_OK), SiloUITheme.HEX_PROSE, str(inc.get("choice", "")).to_upper()]
 	_add_rich(v, SiloUITheme.FS_META, "[b][color=%s]⚑ THREE WATCHING DEPARTMENTS[/color][/b]" % SiloUITheme.HEX_AMBER_HDR)
-
 	var stakes: Dictionary = inc_def.get("stakeholders", {})
-	var stake_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-	stake_rt.text = "• %s\n• %s\n• %s" % [
+	_add_rich(v, SiloUITheme.FS_META, "• %s\n• %s\n• %s" % [
 		_highlight_dept_prefix(str(stakes.get("engineering", "")), SiloUITheme.HEX_AMBER_HDR),
 		_highlight_dept_prefix(str(stakes.get("deep_labor", "")), SiloUITheme.HEX_INTEL),
 		_highlight_dept_prefix(str(stakes.get("council", "")), SiloUITheme.HEX_WARN),
-	]
-	v.add_child(stake_rt)
+	])
 
 
 func _build_provenance_card(ws: WorldState, inc: Dictionary) -> void:
-	var inc_def: Dictionary = ws.it_ops._cfg.get("contested_parts_shipment", {})
+	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
 	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
+	var lvl := int(ws.get_room(rid).get("level", 6))
 	var comp_rid := str(inc.get("competing_room_id", "l09_main_generator_cavern"))
 	var cctv_on := bool(ws.get_room(rid).get("cctv_online", true))
 	var has_feed := ws.it_ops.has_room_visual_feed(ws, rid)
@@ -180,22 +231,15 @@ func _build_provenance_card(ws: WorldState, inc: Dictionary) -> void:
 
 	var v := _add_card_vbox(SiloUITheme.COL_INTEL, SiloUITheme.COL_BG_INSET, 5, 4)
 	v.add_child(SiloUITheme.make_section_header("◈", "Live Telemetry & Stat Provenance", SiloUITheme.COL_INTEL))
-
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 4)
 	v.add_child(grid)
-
-	# Quadrant 1: ROOM L06
-	var l06_feed_bb := SiloUITheme.bb_badge("CCTV LIVE", SiloUITheme.HEX_OK) if cctv_on else (
-		SiloUITheme.bb_badge("HUMAN EYES · INF", SiloUITheme.HEX_INTEL) if has_feed else SiloUITheme.bb_badge("CCTV OFFLINE", SiloUITheme.HEX_CRIT)
-	)
-	var l06_wear_bb := "[b][color=%s]%d%%[/color][/b]" % [SiloUITheme.metric_hex(l06_wear, false), int(round(l06_wear))] if has_feed else (
-		"[b][color=%s][UNVERIFIED · ~±18%%][/color][/b]" % SiloUITheme.HEX_WARN
-	)
-	_add_rich(grid, SiloUITheme.FS_META, "[b][color=%s][ROOM L06][/color][/b]\nPump Wear: %s\nFeed: %s" % [SiloUITheme.HEX_INTEL, l06_wear_bb, l06_feed_bb], true)
+	var l06_feed_bb := SiloUITheme.bb_badge("CCTV LIVE", SiloUITheme.HEX_OK) if cctv_on else (SiloUITheme.bb_badge("HUMAN EYES · INF", SiloUITheme.HEX_INTEL) if has_feed else SiloUITheme.bb_badge("CCTV OFFLINE", SiloUITheme.HEX_CRIT))
+	var l06_wear_bb := "[b][color=%s]%d%%[/color][/b]" % [SiloUITheme.metric_hex(l06_wear, false), int(round(l06_wear))] if has_feed else "[b][color=%s][UNVERIFIED · ~±18%%][/color][/b]" % SiloUITheme.HEX_WARN
+	_add_rich(grid, SiloUITheme.FS_META, "[b][color=%s][ROOM L%02d][/color][/b]\nWear: %s\nFeed: %s" % [SiloUITheme.HEX_INTEL, lvl, l06_wear_bb, l06_feed_bb], true)
 
 	# Quadrant 2: ROOM L09
 	var l09_feed_bb := SiloUITheme.bb_badge("CCTV LIVE", SiloUITheme.HEX_OK) if l09_cctv else (
@@ -224,7 +268,7 @@ func _build_provenance_card(ws: WorldState, inc: Dictionary) -> void:
 
 func _build_evidence_card(ws: WorldState, inc: Dictionary) -> void:
 	var ops := ws.it_ops
-	var inc_def: Dictionary = ops._cfg.get("contested_parts_shipment", {})
+	var inc_def: Dictionary = ops.get_active_incident_def()
 	var st := str(inc.get("state", ITOperations.STATE_NONE))
 	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
 	var cam_ok := bool(inc.get("camera_badge_checked", false))
@@ -236,13 +280,12 @@ func _build_evidence_card(ws: WorldState, inc: Dictionary) -> void:
 	v.add_child(SiloUITheme.make_section_header("◉", "Evidence Channels (Check Before Filing)", SiloUITheme.COL_INTEL))
 
 	_add_rich(v, SiloUITheme.FS_META, _format_channel_line("1)", SiloUITheme.bb_badge("NOISY ~±18%", SiloUITheme.HEX_WARN), str(ch.get("sensor", ""))))
-	_add_rich(v, SiloUITheme.FS_META, _format_channel_line("2)",
-		SiloUITheme.bb_badge("VERIFIED", SiloUITheme.HEX_OK) if cam_ok else SiloUITheme.bb_badge("CCTV OFFLINE", SiloUITheme.HEX_CRIT),
-		str(ch.get("camera_badges_verified", "")) if cam_ok else str(ch.get("camera_badges_offline", "")),
-	))
+	var cam_badge := SiloUITheme.bb_badge("VERIFIED", SiloUITheme.HEX_OK) if cam_ok else (SiloUITheme.bb_badge("CCTV OFFLINE", SiloUITheme.HEX_CRIT) if not cctv_on else SiloUITheme.bb_badge("LOG READY", SiloUITheme.HEX_INTEL))
+	var cam_txt := str(ch.get("camera_badges_verified", "")) if cam_ok else str(ch.get("camera_badges_offline", ch.get("camera_badges_verified", "")))
+	_add_rich(v, SiloUITheme.FS_META, _format_channel_line("2)", cam_badge, cam_txt))
 	_add_rich(v, SiloUITheme.FS_META, _format_channel_line("3)",
 		SiloUITheme.bb_badge("VERIFIED", SiloUITheme.HEX_OK) if inf_ok else SiloUITheme.bb_badge("UNCHECKED", SiloUITheme.HEX_INTEL),
-		str(ch.get("informant_verified", "")) if inf_ok else str(ch.get("informant_unverified", "")),
+		str(ch.get("informant_verified", "")) if inf_ok else str(ch.get("informant_unverified", ch.get("informant_verified", ""))),
 	))
 
 	if st == ITOperations.STATE_ACTIVE:
@@ -267,7 +310,8 @@ func _build_evidence_card(ws: WorldState, inc: Dictionary) -> void:
 
 
 func _build_options_comparison(ws: WorldState, inc: Dictionary) -> void:
-	var inc_def: Dictionary = ws.it_ops._cfg.get("contested_parts_shipment", {})
+	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
+	var is_primary := str(inc.get("kind", ITOperations.KIND_PRIMARY)) == ITOperations.KIND_PRIMARY
 	var hcfg: Dictionary = inc_def.get("honest", {})
 	var acfg: Dictionary = inc_def.get("alter", {})
 	var ecfg: Dictionary = inc_def.get("expire", {})
@@ -275,16 +319,9 @@ func _build_options_comparison(ws: WorldState, inc: Dictionary) -> void:
 	var ext_done := bool(inc.get("extended", false))
 
 	var h_cost := float(hcfg.get("compute_cost", 10.0))
-	var h_wear := int(round(float(hcfg.get("target_wear_drop", 34.0))))
-	var h_eng := int(round(float(hcfg.get("eng_loyalty", 14.0))))
-	var h_grv := int(round(float(hcfg.get("deep_grievance_buffered", 4.0)) if inf_ok else float(hcfg.get("deep_grievance_shock", 9.0))))
-	var h_grv_buf := int(round(float(hcfg.get("deep_grievance_buffered", 4.0))))
-
 	var a_cost := float(acfg.get("compute_cost", 8.0))
-	var a_wear := int(round(float(acfg.get("competing_wear_drop", 26.0))))
-	var a_cn := int(round(float(acfg.get("council_loyalty", 12.0))))
-	var hold_cost := float(inc_def.get("hold_extension_compute", 4.0))
-	var hold_bonus := float(inc_def.get("hold_extension_cycles", 0.55))
+	var hold_cost := float(inc_def.get("hold_extension_compute", ws.it_ops._cfg.get("contested_parts_shipment", {}).get("hold_extension_compute", 4.0)))
+	var hold_bonus := float(inc_def.get("hold_extension_cycles", ws.it_ops._cfg.get("contested_parts_shipment", {}).get("hold_extension_cycles", 0.55)))
 
 	add_child(SiloUITheme.make_section_header("⚖", "Choose What Departments Learn (Side-by-Side)", SiloUITheme.COL_AMBER_HDR))
 	var cols := HBoxContainer.new()
@@ -292,24 +329,30 @@ func _build_options_comparison(ws: WorldState, inc: Dictionary) -> void:
 	cols.add_theme_constant_override("separation", 6)
 	add_child(cols)
 
+	var h_for := PackedStringArray(["L06 Wear -%d%% (water safe)" % int(round(float(hcfg.get("target_wear_drop", 34.0)))), "Eng +%d Loy · %d Susp" % [int(round(float(hcfg.get("eng_loyalty", 14.0)))), int(round(float(hcfg.get("global_susp", -4.0))))]]) if is_primary else PackedStringArray([str(hcfg.get("parts_note", "Honest dispatch calibration")), "Clears 1 Neglect front · %d Susp" % int(round(float(hcfg.get("global_susp", -2.0))))])
+	var h_risk := PackedStringArray(["Council %d Loy (+%d Susp)" % [int(round(float(hcfg.get("council_loyalty", -12.0)))), int(round(float(hcfg.get("council_susp", 8.0))))], "Deep +%d%% griev (buffered)" % int(round(float(hcfg.get("deep_grievance_buffered", 4.0)))) if inf_ok else "Deep +%d%% griev (+%d%% w/ Word)" % [int(round(float(hcfg.get("deep_grievance_shock", 9.0)))), int(round(float(hcfg.get("deep_grievance_buffered", 4.0))))]]) if is_primary else PackedStringArray([str(hcfg.get("trust_note", "Exposes operational tradeoff"))])
+
+	var a_for := PackedStringArray(["L09 Gen Wear -%d%%" % int(round(float(acfg.get("competing_wear_drop", 26.0)))), "Council +%d Loy · Calm shift" % int(round(float(acfg.get("council_loyalty", 12.0))))]) if is_primary else PackedStringArray([str(acfg.get("parts_note", "Calms immediate pressure"))])
+	var a_risk := PackedStringArray(["L06 crashes in %.2fc (-%d%% H2O)" % [float(inc_def.get("alter_fallout_delay_cycles", 0.55)), int(round(float(acfg.get("water_drop", 14.0))))], "[FALSIFIED] IT sig · Eng %d" % int(round(float(acfg.get("eng_loyalty", -16.0))))]) if is_primary else PackedStringArray([str(acfg.get("trust_note", "Leaves falsified IT signature (+Probe risk)")), "[FALSIFIED] +%d Susp now" % int(round(float(acfg.get("immediate_susp", 3.0))))])
+
+	var e_risk := PackedStringArray(["Expiry defaults → L09", "-%d%% H2O · Eng %d & Council %d" % [int(round(float(ecfg.get("water_drop", 10.0)))), int(round(float(ecfg.get("eng_loyalty", -10.0)))), int(round(float(ecfg.get("council_loyalty", -8.0))))]]) if is_primary else PackedStringArray([str(ecfg.get("service_note", "Opens Multi-Front Neglect complaint")), str(ecfg.get("trust_note", "Trust penalty across watching depts"))])
+
 	cols.add_child(_make_option_card(
 		"FILE HONESTLY", SiloUITheme.COL_OK,
-		"[b][color=%s]%dC[/color][/b] · [b][color=%s]PARTS → L06[/color][/b]" % [SiloUITheme.HEX_INTEL, int(h_cost), SiloUITheme.HEX_OK],
-		PackedStringArray(["L06 Wear -%d%% (water safe)" % h_wear, "Eng +%d Loy · %d Susp" % [h_eng, int(round(float(hcfg.get("global_susp", -4.0))))]]),
-		PackedStringArray(["Council %d Loy (+%d Susp)" % [int(round(float(hcfg.get("council_loyalty", -12.0)))), int(round(float(hcfg.get("council_susp", 8.0))))], "Deep +%d%% griev (buffered)" % h_grv if inf_ok else "Deep +%d%% griev (+%d%% w/ Word)" % [h_grv, h_grv_buf]]),
+		"[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(h_cost), SiloUITheme.HEX_OK, "PARTS → L06" if is_primary else "TRANSPARENT"],
+		h_for, h_risk,
 		"FILE HONESTLY\n(%d CMP)" % int(h_cost),
-		"Send 8.0 Spare Parts to L06 immediately (-%d%% wear, +%d Eng Loyalty). Exposes shortage to Council & Deep Labor." % [h_wear, h_eng],
+		str(hcfg.get("parts_note", "Send verified honest report cleanly.")),
 		ws.habitat.it_compute < h_cost,
 		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
 	))
 
 	cols.add_child(_make_option_card(
 		"ALTER REPORT", SiloUITheme.COL_WARN,
-		"[b][color=%s]%dC[/color][/b] · [b][color=%s]PARTS → L09[/color][/b]" % [SiloUITheme.HEX_INTEL, int(a_cost), SiloUITheme.HEX_WARN],
-		PackedStringArray(["L09 Gen Wear -%d%%" % a_wear, "Council +%d Loy · Calm shift" % a_cn]),
-		PackedStringArray(["L06 crashes in %.2fc (-%d%% H2O)" % [float(inc_def.get("alter_fallout_delay_cycles", 0.55)), int(round(float(acfg.get("water_drop", 14.0))))], "[FALSIFIED] IT sig · Eng %d" % int(round(float(acfg.get("eng_loyalty", -16.0))))]),
+		"[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(a_cost), SiloUITheme.HEX_WARN, "PARTS → L09" if is_primary else "FALSIFIED SIG"],
+		a_for, a_risk,
 		"ALTER REPORT\n(%d CMP)" % int(a_cost),
-		"Smooth telemetry so parts go to L09 (-%d%% wear) & Council stays calm (+%d Loy). Triggers L06 crash & Engineering signature audit." % [a_wear, a_cn],
+		str(acfg.get("trust_note", "Alter telemetry to buy a quiet shift at Audit Probe risk.")),
 		ws.habitat.it_compute < a_cost,
 		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
 	))
@@ -317,10 +360,10 @@ func _build_options_comparison(ws: WorldState, inc: Dictionary) -> void:
 	cols.add_child(_make_option_card(
 		"HOLD & STALL", SiloUITheme.COL_INTEL,
 		"[b][color=%s]%dC[/color][/b] · [b][color=%s]+%.2f CYC[/color][/b]" % [SiloUITheme.HEX_INTEL, int(hold_cost), SiloUITheme.HEX_INTEL, hold_bonus],
-		PackedStringArray(["+%.2fc to verify channels" % hold_bonus, "Delays shipment lock"]),
-		PackedStringArray(["Expiry defaults → L09", "-%d%% H2O · Eng %d & Council %d" % [int(round(float(ecfg.get("water_drop", 10.0)))), int(round(float(ecfg.get("eng_loyalty", -10.0)))), int(round(float(ecfg.get("council_loyalty", -8.0))))]]),
+		PackedStringArray(["+%.2fc to verify channels" % hold_bonus, "Delays cutoff"]),
+		e_risk,
 		"WINDOW\nEXTENDED ✓" if ext_done else "HOLD & STALL\n(+%.2fC · %d CMP)" % [hold_bonus, int(hold_cost)],
-		"Buy +%.2f Cycles to verify CCTV/Informant channels before shipment locks. Missing deadline defaults parts to L09." % hold_bonus,
+		"Buy +%.2f Cycles to verify evidence channels before deadline expires." % hold_bonus,
 		ext_done or ws.habitat.it_compute < hold_cost,
 		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_HOLD, {"extend": true})
 	))

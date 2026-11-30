@@ -11,7 +11,7 @@ const MAX_DWELLER_COUNT := 10000
 
 const REQUIRED_SECTIONS: Array[String] = [
 	"rng", "clock", "rooms", "dwellers", "habitat",
-	"heads", "shadow_ops", "network", "vault", "campaign", "it_ops",
+	"heads", "shadow_ops", "network", "vault", "campaign", "it_ops", "counter_esp",
 ]
 
 const REQUIRED_DWELLER_ARRAYS: Array[String] = [
@@ -222,6 +222,10 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 	if not (itd.get("active_incident", null) is Dictionary) or not (itd.get("completed_incidents", null) is Array) or not (itd.get("signed_reports", null) is Array):
 		return "invalid_it_ops"
 
+	var ced: Dictionary = data["counter_esp"]
+	if not (ced.get("active_probe", null) is Dictionary):
+		return "invalid_counter_esp"
+
 	return ""
 
 
@@ -298,6 +302,11 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 			"machines": h.machines.duplicate(true),
 			"repair_accumulator": h._repair_accumulator,
 			"warned_machines": h._warned_machines.duplicate(true),
+			"spine_congestion_pct": h.spine_congestion_pct,
+			"porter_fatigue_pct": h.porter_fatigue_pct,
+			"tier_breakers_cut": h.tier_breakers_cut.duplicate(true),
+			"it_overclock_enabled": h.it_overclock_enabled,
+			"overclock_active_now": h.overclock_active_now,
 		},
 		"heads": {
 			"player_director": ws.heads.player_director.duplicate(true),
@@ -339,6 +348,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		},
 		"campaign": ws.campaign.to_dict(),
 		"it_ops": ws.it_ops.to_dict(),
+		"counter_esp": ws.counter_esp.to_dict(),
 	}
 
 
@@ -426,6 +436,11 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	h.machines = (hd["machines"] as Dictionary).duplicate(true)
 	h._repair_accumulator = float(hd.get("repair_accumulator", 0.0))
 	h._warned_machines = (hd.get("warned_machines", {}) as Dictionary).duplicate(true)
+	h.spine_congestion_pct = float(hd.get("spine_congestion_pct", 0.0))
+	h.porter_fatigue_pct = float(hd.get("porter_fatigue_pct", 0.0))
+	h.tier_breakers_cut = (hd.get("tier_breakers_cut", {}) as Dictionary).duplicate(true)
+	h.it_overclock_enabled = bool(hd.get("it_overclock_enabled", false))
+	h.overclock_active_now = bool(hd.get("overclock_active_now", false))
 
 	# 6. DepartmentHeads
 	var hed: Dictionary = data["heads"]
@@ -487,9 +502,10 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	v._dilemma_cursor = int(vd.get("dilemma_cursor", 0))
 	v._secret_cursor = int(vd.get("secret_cursor", 0))
 
-	# 10. CampaignDirector & 11. ITOperations
+	# 10. CampaignDirector, 11. ITOperations & 12. CounterEspionage
 	ws.campaign.from_dict(data["campaign"])
 	ws.it_ops.from_dict(data["it_ops"])
+	ws.counter_esp.from_dict(data["counter_esp"])
 	return true
 
 

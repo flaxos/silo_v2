@@ -44,6 +44,7 @@ const STRATUM_NAMES: Array[String] = ["CROWN", "MIDS", "DEEP"]
 
 var count: int = 0
 var room_ids: PackedStringArray = PackedStringArray()
+var room_levels: PackedInt32Array = PackedInt32Array()
 var room_id_to_idx: Dictionary = {}
 
 # Flat SoA fields (16 lightweight fields per dweller)
@@ -115,9 +116,12 @@ func generate(
 	_porter_commute_speed = float(pop_cfg.get("porter_commute_speed_cycles", 0.24))
 
 	room_ids = PackedStringArray(p_room_order)
+	room_levels.resize(room_ids.size())
 	room_id_to_idx.clear()
 	for i in range(room_ids.size()):
+		room_ids[i] = p_room_order[i]
 		room_id_to_idx[room_ids[i]] = i
+		room_levels[i] = int(rooms_dict.get(room_ids[i], {}).get("level", 1))
 
 	var num_rooms := room_ids.size()
 	room_occupant_counts.resize(num_rooms)
@@ -261,6 +265,8 @@ func step_simulation(
 	var sum_morale := 0.0
 	var sum_grievance := 0.0
 	var sum_trust := 0.0
+	var spine_commuters := 0
+	var arr_rlevels := room_levels
 	var st_griev := PackedFloat32Array([0.0, 0.0, 0.0])
 	var st_counts := PackedInt32Array([0, 0, 0])
 
@@ -310,6 +316,8 @@ func step_simulation(
 
 		# 1. Movement & Commute Progression
 		if cur != tgt:
+			if arr_rlevels.size() == num_rooms and arr_rlevels[cur] != arr_rlevels[tgt]:
+				spine_commuters += 1
 			if room_locked[tgt] == 1 or (prog < 0.08 and room_locked[cur] == 1):
 				arr_griev[i] = minf(100.0, arr_griev[i] + cycle_dt * 18.0)
 			else:
@@ -330,6 +338,8 @@ func step_simulation(
 			var desired := cur
 			if room_hazard[cur] == 1 and room_locked[cur] == 0:
 				desired = arr_home[i] if cur != arr_home[i] else arr_cant[i]
+			elif porter and porter_bias == 3:
+				desired = arr_home[i]
 			elif porter and not revoked:
 				desired = _pick_next_porter_stop(cur, porter_bias, rng)
 			else:
@@ -432,6 +442,7 @@ func step_simulation(
 	return {
 		"porter_parts_deliveries": _porter_deliveries_parts,
 		"porter_rations_deliveries": _porter_deliveries_rations,
+		"spine_commuters": spine_commuters,
 	}
 
 

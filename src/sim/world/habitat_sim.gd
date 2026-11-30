@@ -6,6 +6,9 @@ extends RefCounted
 const BIAS_BALANCED := 0
 const BIAS_A := 1 # Ration: Favor Crown | Porter: Prioritize Parts | Maint: Protect Generator/IT
 const BIAS_B := 2 # Ration: Favor Deep  | Porter: Prioritize Rations | Maint: Protect Water/Air
+const BIAS_REST := 3 # Porter only: Stand-down shift rotation on Spine to recover fatigue
+const TIER_RESTORE_COMPUTE := 2.0
+const OVERCLOCK_TOGGLE_COMPUTE := 2.0
 
 const OUTCOME_ACTIVE := "active"
 const OUTCOME_VICTORY := "campaign_victory"
@@ -41,6 +44,14 @@ var _cfg_press: Dictionary = {}
 var _repair_accumulator: float = 0.0
 var _warned_machines: Dictionary = {} # room_id -> bool to prevent alert spam
 
+# Sprint 5B: Spine Logistics, Sub-Sector Tier Breakers & IT Core Overclock
+var spine_congestion_pct: float = 0.0
+var porter_fatigue_pct: float = 0.0
+var tier_breakers_cut: Dictionary = {} # tier_key -> bool
+var it_overclock_enabled: bool = false
+var overclock_active_now: bool = false
+var _cfg_5b: Dictionary = {}
+
 # Priority order for automatic load-shedding brownouts (Deep non-essential drops before Crown/IT)
 const LOAD_SHED_PRIORITY: Array[String] = [
 	"l07_deep_dorms_a", "l08_deep_dorms_b", "l07_deep_mess_hall",
@@ -55,6 +66,7 @@ const LOAD_SHED_PRIORITY: Array[String] = [
 func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
 	_cfg_res = balance_cfg.get("resources", {})
 	_cfg_press = balance_cfg.get("pressures", {})
+	_cfg_5b = balance_cfg.get("sprint5b", {})
 
 	spare_parts = float(_cfg_res.get("starting_parts", 18.0))
 	max_parts = float(_cfg_res.get("max_parts", 60.0))
@@ -72,6 +84,11 @@ func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
 	maintenance_bias = BIAS_BALANCED
 	_repair_accumulator = 0.0
 	_warned_machines.clear()
+	spine_congestion_pct = 0.0
+	porter_fatigue_pct = 0.0
+	tier_breakers_cut.clear()
+	it_overclock_enabled = false
+	overclock_active_now = false
 
 	machines.clear()
 	var m_defs: Dictionary = balance_cfg.get("machines", {})
@@ -88,6 +105,84 @@ func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
 			"staff_needed": int(d.get("staff_needed", 12)),
 			"efficiency": 1.0,
 		}
+
+
+func get_tier_blackout_rooms() -> Dictionary:
+	var out: Dictionary = {}
+	var tiers: Dictionary = _cfg_5b.get("tier_breakers", {}).get("tiers", {})
+	for tkey in tier_breakers_cut:
+		if not bool(tier_breakers_cut[tkey]):
+			continue
+		var spec: Dictionary = tiers.get(str(tkey), {})
+		for rid in spec.get("rooms", []):
+			out[str(rid)] = true
+	return out
+
+
+func toggle_tier_breaker(tier_key: String, rooms: Dictionary, alert_cb: Callable = Callable()) -> bool:
+	var tb_cfg: Dictionary = _cfg_5b.get("tier_breakers", {})
+	var tiers: Dictionary = tb_cfg.get("tiers", {})
+	if not tiers.has(tier_key):
+		return false
+	var spec: Dictionary = tiers[tier_key]
+	var is_cut := bool(tier_breakers_cut.get(tier_key, false))
+	if not is_cut:
+		var cost := float(tb_cfg.get("toggle_compute_cost", 4.0))
+		if it_compute < cost:
+			return false
+		it_compute -= cost
+		var susp_delta := float(tb_cfg.get("toggle_suspicion_delta", 2.0))
+		it_suspicion = clampf(it_suspicion + susp_delta, 0.0, 100.0)
+		tier_breakers_cut[tier_key] = true
+		for rid in spec.get("rooms", []):
+			var rkey := str(rid)
+			if rooms.has(rkey):
+				rooms[rkey]["power_state"] = WorldState.POWER_BLACKOUT
+		if alert_cb.is_valid():
+			alert_cb.call(
+				"warn",
+				"TIER SHED: %s" % str(spec.get("label", tier_key)),
+				"Non-essential sub-sector breaker cut to save MW load (-%.0f CMP, +%.0f%% Susp)." % [cost, susp_delta],
+				str(spec.get("rooms", [""])[0])
+			)
+		return true
+
+	var restore_cost := float(tb_cfg.get("restore_compute_cost", TIER_RESTORE_COMPUTE))
+	if it_compute < restore_cost:
+		return false
+	it_compute -= restore_cost
+	tier_breakers_cut.erase(tier_key)
+	for rid in spec.get("rooms", []):
+		var rkey := str(rid)
+		if rooms.has(rkey) and not bool(rooms[rkey].get("breaker_cut", false)):
+			rooms[rkey]["power_state"] = WorldState.POWER_POWERED
+	if alert_cb.is_valid():
+		alert_cb.call(
+			"info",
+			"TIER RESTORED: %s" % str(spec.get("label", tier_key)),
+			"Sub-sector breaker re-energized (-%.0f CMP)." % restore_cost,
+			str(spec.get("rooms", [""])[0])
+		)
+	return true
+
+
+func toggle_it_overclock(alert_cb: Callable = Callable()) -> bool:
+	var oc_cfg: Dictionary = _cfg_5b.get("it_overclock", {})
+	var cost := float(oc_cfg.get("toggle_compute_cost", OVERCLOCK_TOGGLE_COMPUTE))
+	if it_compute < cost:
+		return false
+	it_compute -= cost
+	it_overclock_enabled = not it_overclock_enabled
+	if not it_overclock_enabled:
+		overclock_active_now = false
+	if alert_cb.is_valid():
+		alert_cb.call(
+			"warn" if it_overclock_enabled else "info",
+			"IT CORE OVERCLOCK %s" % ("ARMED" if it_overclock_enabled else "DISENGAGED"),
+			"Draws surplus grid MW (>= %.0f MW margin) for +35%% Compute throughput at elevated IT Core wear & Suspicion." % float(oc_cfg.get("min_surplus_mw", 6.0)) if it_overclock_enabled else "IT Core servers returned to nominal clock speed.",
+			"l03_it_core"
+		)
+	return true
 
 
 func step(
@@ -117,9 +212,19 @@ func step(
 		if not bool(r.get("breaker_cut", false)):
 			active_rooms += 1
 
+	var tier_blackout_set := get_tier_blackout_rooms()
+	for tb_rid in tier_blackout_set:
+		if rooms.has(tb_rid) and not bool(rooms[tb_rid].get("breaker_cut", false)):
+			active_rooms = maxi(0, active_rooms - 1)
+
 	var base_dem := float(_cfg_res.get("base_power_demand_mw", 84.0))
 	var per_room_dem := float(_cfg_res.get("power_demand_per_room_mw", 1.15))
-	power_demand_mw = base_dem + float(active_rooms) * per_room_dem
+	var cut_tier_count := 0
+	for tkey in tier_breakers_cut:
+		if bool(tier_breakers_cut[tkey]):
+			cut_tier_count += 1
+	var mw_per_tier := float(_cfg_5b.get("tier_breakers", {}).get("mw_shed_per_tier", 6.5))
+	power_demand_mw = maxf(40.0, base_dem + float(active_rooms) * per_room_dem - float(cut_tier_count) * mw_per_tier)
 
 	# 2. Machine Wear & Staffing -> Real Output Calculation
 	var water_out := 0.0
@@ -219,16 +324,41 @@ func step(
 	var target_water_air := clampf(((water_out * 0.55) + (air_out * 0.45)) * grid_factor, 5.0, 100.0)
 	water_air_pct = lerpf(water_air_pct, target_water_air, clampf(cycle_dt * 1.4, 0.0, 1.0))
 
-	var porter_ration_bonus := float(porter_stats.get("porter_rations_deliveries", 0)) * 0.28
+	var log_cfg: Dictionary = _cfg_5b.get("spine_logistics", {})
+	var commuters := float(porter_stats.get("spine_commuters", 0))
+	var comm_scale := maxf(1.0, float(log_cfg.get("congestion_commuter_scale", 120.0)))
+	var target_cong := clampf((commuters / comm_scale) * 100.0, 0.0, 100.0)
+	spine_congestion_pct = lerpf(spine_congestion_pct, target_cong, clampf(cycle_dt * 1.6, 0.0, 1.0))
+	if porter_bias == BIAS_REST:
+		porter_fatigue_pct = clampf(porter_fatigue_pct - float(log_cfg.get("fatigue_rest_recovery_per_cycle", 18.0)) * cycle_dt, 0.0, 100.0)
+	elif porter_bias == BIAS_A or porter_bias == BIAS_B:
+		var fat_gain := float(log_cfg.get("fatigue_gain_per_cycle", 5.5)) * float(log_cfg.get("fatigue_bias_mult", 1.45)) * (0.6 + 0.8 * (spine_congestion_pct / 100.0))
+		porter_fatigue_pct = clampf(porter_fatigue_pct + fat_gain * cycle_dt, 0.0, 100.0)
+	else:
+		porter_fatigue_pct = clampf(porter_fatigue_pct - float(log_cfg.get("fatigue_idle_recovery_per_cycle", 3.0)) * cycle_dt, 0.0, 100.0)
+
+	var high_fatigue := porter_fatigue_pct >= float(log_cfg.get("high_fatigue_threshold", 65.0))
+	var delivery_mult := (1.0 - float(log_cfg.get("fatigue_delivery_penalty", 0.35))) if high_fatigue else 1.0
+
+	var porter_ration_bonus := float(porter_stats.get("porter_rations_deliveries", 0)) * 0.28 * delivery_mult
 	var target_rations := clampf(rations_out * (0.75 + 0.25 * grid_factor) + porter_ration_bonus, 5.0, 100.0)
 	rations_pct = lerpf(rations_pct, target_rations, clampf(cycle_dt * 1.2, 0.0, 1.0))
 
-	var porter_parts_bonus := float(porter_stats.get("porter_parts_deliveries", 0)) * 0.045
+	var porter_parts_bonus := float(porter_stats.get("porter_parts_deliveries", 0)) * 0.045 * delivery_mult
 	if porter_bias == BIAS_A: # Prioritize Parts
 		porter_parts_bonus *= 1.45
 	spare_parts = clampf(spare_parts + (parts_rate * cycle_dt) + porter_parts_bonus, 0.0, max_parts)
 
-	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor
+	var oc_cfg: Dictionary = _cfg_5b.get("it_overclock", {})
+	var grid_margin_mw := power_output_mw - power_demand_mw
+	overclock_active_now = it_overclock_enabled and (grid_margin_mw >= float(oc_cfg.get("min_surplus_mw", 6.0)))
+	var oc_regen_mult := float(oc_cfg.get("compute_regen_mult", 1.35)) if overclock_active_now else 1.0
+	if overclock_active_now and machines.has("l03_it_core"):
+		var it_m: Dictionary = machines["l03_it_core"]
+		var extra_wear := float(it_m.get("wear_per_cycle", 1.0)) * wear_mult * maxf(0.0, float(oc_cfg.get("it_core_wear_mult", 1.85)) - 1.0)
+		it_m["wear"] = clampf(float(it_m.get("wear", 0.0)) + extra_wear * cycle_dt, 0.0, 100.0)
+
+	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor * oc_regen_mult
 	it_compute = clampf(it_compute + compute_regen * cycle_dt, 0.0, max_compute)
 
 	# 5. Autonomous Engineering Maintenance Crews (Respects Wear, Parts, Spoofs & Bias!)
@@ -245,7 +375,7 @@ func step(
 
 	# Suspicion decays slowly if quiet, ticks up gently if Algorithmic Biases are skewed
 	var susp_decay := float(_cfg_press.get("suspicion_passive_decay_per_cycle", 2.4))
-	var active_skews := (1 if ration_bias != BIAS_BALANCED else 0) + (1 if porter_bias != BIAS_BALANCED else 0) + (1 if maintenance_bias != BIAS_BALANCED else 0)
+	var active_skews := (1 if ration_bias != BIAS_BALANCED else 0) + (1 if (porter_bias == BIAS_A or porter_bias == BIAS_B) else 0) + (1 if maintenance_bias != BIAS_BALANCED else 0)
 	var skew_heat := float(active_skews) * 1.1
 	# Locked doors & cut breakers keep generating active Suspicion heat while held!
 	var locked_count := 0
@@ -256,7 +386,21 @@ func step(
 		if bool(rooms[rid].get("breaker_cut", false)):
 			cut_count += 1
 	var ongoing_override_heat := float(locked_count) * 2.2 + float(cut_count) * 1.6
-	it_suspicion = clampf(it_suspicion + (skew_heat + ongoing_override_heat - susp_decay) * cycle_dt, 0.0, 100.0)
+	var oc_susp_rate := float(_cfg_5b.get("it_overclock", {}).get("suspicion_per_cycle", 1.8)) if overclock_active_now else 0.0
+	it_suspicion = clampf(it_suspicion + (skew_heat + ongoing_override_heat + oc_susp_rate - susp_decay) * cycle_dt, 0.0, 100.0)
+
+	for tb_rid in tier_blackout_set:
+		if rooms.has(tb_rid):
+			rooms[tb_rid]["power_state"] = WorldState.POWER_BLACKOUT
+
+	var tiers_cfg: Dictionary = _cfg_5b.get("tier_breakers", {}).get("tiers", {})
+	for tkey in tier_breakers_cut:
+		if not bool(tier_breakers_cut[tkey]):
+			continue
+		var spec: Dictionary = tiers_cfg.get(str(tkey), {})
+		var dept := str(spec.get("dept", ""))
+		if not dept.is_empty():
+			heads.adjust_head(dept, float(spec.get("head_loyalty_per_cycle", -3.0)) * cycle_dt, 0.0)
 
 	# 7. Update Department Head attitudes
 	heads.step_attitudes(cycle_dt, it_suspicion, civil_unrest, water_air_pct, rations_pct, ration_bias, power_deficit)

@@ -200,6 +200,10 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 	var has_feed := ws.it_ops.has_room_visual_feed(ws, rid)
 	var inc_rid := str(ws.it_ops.active_incident.get("room_id", ""))
 	var inc_st := str(ws.it_ops.active_incident.get("state", ITOperations.STATE_NONE))
+	var wt_info: Dictionary = ws.vault.wiretaps.get(rid, {})
+	var canary_risk := float(wt_info.get("canary_risk", 0.0))
+	var canary_th := float(ws.counter_esp._cfg.get("canary_wiretap_suspicion_threshold", 55.0))
+	var high_canary_susp := tap_t > 0.0 and (ws.habitat.it_suspicion >= canary_th or canary_risk > 0.01)
 
 	_ins_title.text = str(r["name"]).to_upper()
 	_ins_sub.text = "LEVEL %02d · %s · %s" % [int(r["level"]), str(r["tier"]).to_upper(), str(r["department"]).to_upper()]
@@ -224,6 +228,8 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 		st_lines += "\n[b][color=%s]● FAKE HAZARD ALARM ACTIVE (%.1f cyc)[/color][/b]" % [SiloUITheme.HEX_WARN, haz_t]
 	if tap_t > 0.0:
 		st_lines += "\n[b][color=%s]● COVERT WIRETAP ACTIVE (%.1f cyc)[/color][/b]" % [SiloUITheme.HEX_INTEL, tap_t]
+	if high_canary_susp:
+		st_lines += "\n[b][color=%s]⚠ CANARY WIRETAP RISK: %d%% (PULL BEFORE 100%%!)[/color][/b]" % [SiloUITheme.HEX_CRIT, int(round(canary_risk * 100.0))]
 	if crisis != VaultAndCrises.CRISIS_NONE:
 		st_lines += "\n[b][color=%s]⚠ ACTIVE CRISIS: %s[/color][/b]" % [SiloUITheme.HEX_CRIT, crisis.to_upper()]
 	_ins_status_rt.text = st_lines
@@ -252,7 +258,7 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 			]
 	_ins_stats.text = lines
 
-	var key := "room_%s_%s_%s_%s_%s_%s_%s_%d" % [rid, str(locked), str(cut), str(tap_t > 0.0), str(cctv_on), str(has_feed), inc_st, ws.campaign.unlocked_protocols.size() + (100 if ws.campaign.unlock_all_protocols else 0)]
+	var key := "room_%s_%s_%s_%s_%s_%s_%s_%s_%d" % [rid, str(locked), str(cut), str(tap_t > 0.0), str(high_canary_susp), str(cctv_on), str(has_feed), inc_st, ws.campaign.unlocked_protocols.size() + (100 if ws.campaign.unlock_all_protocols else 0)]
 	if key == _last_inspected_key:
 		return
 	_last_inspected_key = key
@@ -262,7 +268,11 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 		_add_action_btn("REPAIR CCTV / PULL BADGE LOGS (10 CMP)", SiloUITheme.COL_INTEL, 32.0, SiloUITheme.FS_BODY, "Restore this room's wired CCTV relay (10 CMP) to verify exact machine wear and crew badge swipes.", func() -> void: command_requested.emit(WorldState.CMD_REPAIR_CCTV_RELAY, {"room_id": rid}))
 
 	if rid == inc_rid and inc_st != ITOperations.STATE_NONE:
-		_add_action_btn("OPEN TICKET DESK [T] — CONTESTED SHIPMENT", SiloUITheme.COL_AMBER_HDR, 32.0, SiloUITheme.FS_BODY, "Open Ticket #01 in DESK [T] to verify evidence and decide what Engineering, Labor & Council learn.", func() -> void: open_desk_requested.emit())
+		_add_action_btn("OPEN TICKET DESK [T] — %s" % str(ws.it_ops.active_incident.get("id", "ACTIVE TICKET")).to_upper(), SiloUITheme.COL_AMBER_HDR, 32.0, SiloUITheme.FS_BODY, "Open active IT Ticket inside DESK [T] to verify evidence and file your report.", func() -> void: open_desk_requested.emit())
+
+	if high_canary_susp:
+		var pull_cost := int(round(float(ws.counter_esp._cfg.get("cancel_wiretap_compute", 2.0))))
+		_add_action_btn("PULL WIRETAP SAFELY (%d CMP)" % pull_cost, SiloUITheme.COL_CRIT_BORDER, 32.0, SiloUITheme.FS_BODY, "Extract compromised covert wiretap cleanly before rivals trip the canary decoy (+8.5% Suspicion).", func() -> void: command_requested.emit(WorldState.CMD_CANCEL_WIRETAP, {"room_id": rid}))
 
 	var tap_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
 	var b_tap := _add_action_btn(

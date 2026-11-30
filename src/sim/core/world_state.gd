@@ -64,6 +64,12 @@ const CMD_INCIDENT_FILE_REPORT := "incident_file_report"
 const CMD_INCIDENT_HOLD := "incident_hold"
 const CMD_DISMISS_OPENING_PROMPT := "dismiss_opening_prompt"
 
+# Sprint 5B: Logistics, Tier Breakers, IT Overclock & Counter-Espionage Commands
+const CMD_TOGGLE_TIER_BREAKER := "toggle_tier_breaker"
+const CMD_TOGGLE_IT_OVERCLOCK := "toggle_it_overclock"
+const CMD_COUNTER_AUDIT_PROBE := "counter_audit_probe"
+const CMD_CANCEL_WIRETAP := "cancel_wiretap"
+
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
 
@@ -78,6 +84,7 @@ var network: ShadowNetwork
 var vault: VaultAndCrises
 var campaign: CampaignDirector
 var it_ops: ITOperations
+var counter_esp: CounterEspionage
 
 var silo_name: String = "SILO-09"
 var rooms: Dictionary = {} # room_id -> Dictionary
@@ -104,6 +111,7 @@ func _init(seed_value: int = 1337) -> void:
 	vault = VaultAndCrises.new()
 	campaign = CampaignDirector.new()
 	it_ops = ITOperations.new()
+	counter_esp = CounterEspionage.new()
 	_register_default_handlers()
 
 
@@ -143,6 +151,10 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_INCIDENT_FILE_REPORT, _handle_incident_file_report)
 	command_bus.register_handler(CMD_INCIDENT_HOLD, _handle_incident_hold)
 	command_bus.register_handler(CMD_DISMISS_OPENING_PROMPT, _handle_dismiss_opening_prompt)
+	command_bus.register_handler(CMD_TOGGLE_TIER_BREAKER, _handle_toggle_tier_breaker)
+	command_bus.register_handler(CMD_TOGGLE_IT_OVERCLOCK, _handle_toggle_it_overclock)
+	command_bus.register_handler(CMD_COUNTER_AUDIT_PROBE, _handle_counter_audit_probe)
+	command_bus.register_handler(CMD_CANCEL_WIRETAP, _handle_cancel_wiretap)
 
 
 func load_configs(
@@ -213,6 +225,7 @@ func load_configs(
 		dwellers.generate(rng, room_order, rooms, balance_cfg)
 		heads.initialize_rival_shadows(dwellers, rng)
 		it_ops.configure(incidents_cfg, self)
+		counter_esp.configure(incidents_cfg)
 		var mode_note := "First Watch 30-Cycle Campaign: decrypt Vault protocols in VAULT [V] & groom an IT Shadow." if (mode == CampaignDirector.MODE_CAMPAIGN and not campaign.unlock_all_protocols) else "Multi-Generational Endless / Sandbox Mode: all Legacy Vault protocols unlocked."
 		shadow_ops.push_alert(
 			clock.format_label(),
@@ -321,6 +334,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 			vault.step(self, cycle_dt)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			it_ops.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			counter_esp.step(self, cycle_dt)
 
 	if live_sim_enabled:
 		campaign.step(self)
@@ -389,6 +404,12 @@ func compute_state_signature() -> String:
 		campaign.unlocked_protocols.size(),
 		str(it_ops.active_incident.get("state", "none")),
 		it_ops.signed_reports.size(),
+	]
+	acc += "|pf%.0f|tb%d|oc%d|prb%s" % [
+		habitat.porter_fatigue_pct,
+		habitat.tier_breakers_cut.size(),
+		1 if habitat.it_overclock_enabled else 0,
+		"none" if counter_esp.active_probe.is_empty() else str(int(counter_esp.active_probe.get("id", 0))),
 	]
 	return acc
 
@@ -588,6 +609,26 @@ func _handle_incident_hold(p: Dictionary) -> bool:
 
 func _handle_dismiss_opening_prompt(_p: Dictionary) -> bool:
 	return it_ops.dismiss_opening_prompt()
+
+
+func _handle_toggle_tier_breaker(p: Dictionary) -> bool:
+	var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+		shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+	return habitat.toggle_tier_breaker(str(p.get("tier_key", "")), rooms, alert_cb)
+
+
+func _handle_toggle_it_overclock(_p: Dictionary) -> bool:
+	var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+		shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+	return habitat.toggle_it_overclock(alert_cb)
+
+
+func _handle_counter_audit_probe(p: Dictionary) -> bool:
+	return counter_esp.resolve_probe(self, str(p.get("action", "")))
+
+
+func _handle_cancel_wiretap(p: Dictionary) -> bool:
+	return counter_esp.cancel_wiretap(self, str(p.get("room_id", "")))
 
 
 func dispose() -> void:

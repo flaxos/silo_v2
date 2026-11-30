@@ -138,7 +138,8 @@ func execute_frame_department(ws: WorldState, target_dept: String) -> bool:
 
 
 func execute_set_bias(ws: WorldState, axis: String, mode: int) -> bool:
-	var clamped := clampi(mode, 0, 2)
+	var max_mode := HabitatSim.BIAS_REST if axis == "porter" else HabitatSim.BIAS_B
+	var clamped := clampi(mode, 0, max_mode)
 	var spec := get_op_spec("bias_update")
 	var cost := float(spec.get("compute_cost", 10.0))
 	if ws.habitat.it_compute < cost:
@@ -162,7 +163,7 @@ func execute_set_bias(ws: WorldState, axis: String, mode: int) -> bool:
 		return true
 
 	ws.habitat.it_compute -= cost
-	if clamped != HabitatSim.BIAS_BALANCED:
+	if clamped == HabitatSim.BIAS_A or clamped == HabitatSim.BIAS_B:
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 2.5)), 0.0, 100.0)
 	push_alert(ws.clock.format_label(), "ops", "ALGORITHMIC BIAS UPDATED", "Reweighted %s dispatch logic across Silo terminals." % axis.to_upper(), "l03_it_core")
 	return true

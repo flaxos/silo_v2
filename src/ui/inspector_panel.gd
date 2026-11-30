@@ -110,7 +110,8 @@ func _update_tab_badges(ws: WorldState) -> void:
 	_tab_buttons[TAB_NETWORK].text = "NET(%d!)" % ag_n if ag_n > 0 else "NET"
 
 	var inc_st := str(ws.it_ops.active_incident.get("state", ITOperations.STATE_NONE))
-	if inc_st == ITOperations.STATE_ACTIVE or inc_st == ITOperations.STATE_AWAITING_FALLOUT:
+	var desk_urgent: bool = (inc_st == ITOperations.STATE_ACTIVE or inc_st == ITOperations.STATE_AWAITING_FALLOUT) or (not ws.counter_esp.active_probe.is_empty()) or (ws.it_ops.get_total_neglect_fronts() >= int(ws.it_ops._cfg.get("neglect_front_threshold", 2)))
+	if desk_urgent:
 		_tab_buttons[TAB_DESK].text = "DESK!"
 	else:
 		_tab_buttons[TAB_DESK].text = "DESK"

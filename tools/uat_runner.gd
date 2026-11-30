@@ -47,6 +47,8 @@ func _run_uat() -> void:
 	_run_uat_sprint4(stage)
 	# S5 UAT suite tests Sprint 5 Vertical Slice (Contested Spare-Parts Shipment, Blind Spots & Multi-Channel Evidence)!
 	await _run_uat_sprint5(stage)
+	# S5B UAT suite tests Sprint 5B Multi-Front Day Job, Spine Logistics, Tier Breakers & Counter-Espionage!
+	await _run_uat_sprint5b(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -481,6 +483,117 @@ func _run_uat_sprint5(stage: SiloStage) -> void:
 		"S5-SemanticColors",
 		"Red CCTV OFFLINE, INSP blind/powered/open, DESK live/offline & FALSIFIED/VERIFIED use distinct semantic colors"
 	)
+
+
+func _run_uat_sprint5b(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S5B: Multi-Front Day Job, Spine Logistics, Tier Breakers & Counter-Espionage ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	_step_stage(stage, 3, 0.20)
+	await process_frame
+	var ws := stage.world_state
+	ws.habitat.it_compute = 100.0
+
+	# 1. OPS Tier Breakers + 2. IT Core Overclock (cutting crown_nonessential frees >=12 MW margin!)
+	stage._hud.open_tab(InspectorPanel.TAB_OPS)
+	_step_stage(stage, 1, 0.20)
+	var dem0 := ws.habitat.power_demand_mw
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var ops_tab := stage._hud.inspector._ops_tab
+	var blackout_ok := (
+		ws.get_room_power_state("l01_crown_cafeteria") == WorldState.POWER_BLACKOUT
+		and ws.habitat.power_demand_mw < dem0 - 2.0
+		and (ops_tab._tier_buttons["crown_nonessential"] as Button).text.find("[BLACKOUT] RESTORE") != -1
+	)
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(blackout_ok and ws.get_room_power_state("l01_crown_cafeteria") == WorldState.POWER_POWERED, "S5B-TierBreakers", "OPS sub-sector tier breaker cuts & restores L01–L02 power demand cleanly")
+
+	# Couple Tier Breakers + repaired Gen + Work Shift crew + Overclock -> disengages cleanly before step 3
+	ws.clock.set_speed(4.0)
+	for _w in range(100):
+		_step_stage(stage, 1, 0.20)
+		if ws.habitat.power_output_mw >= 100.0:
+			break
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 0.0
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "mid_hab"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_IT_OVERCLOCK, {})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var oc_ok := ws.habitat.overclock_active_now and ops_tab._overclock_btn.text.find("DISENGAGE") != -1 and ops_tab._power_grid_rt.text.find("OC ACTIVE") != -1
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_IT_OVERCLOCK, {})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "mid_hab"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(oc_ok, "S5B-Overclock", "OPS IT Core Overclock arms, engages >=6 MW surplus & updates live Grid card")
+
+	# 3. Porter Fatigue & BIAS_REST stand-down
+	ws.habitat.it_compute = 100.0
+	ws.habitat.porter_fatigue_pct = 70.0
+	_step_stage(stage, 1, 0.02)
+	await process_frame
+	var saw_throttle := ops_tab._spine_logistics_rt.text.find("THROTTLED -35%") != -1
+	var susp_pre_rest := ws.habitat.it_suspicion
+	stage._hud.command_requested.emit(WorldState.CMD_SET_ALGO_BIAS, {"axis": "porter", "mode": HabitatSim.BIAS_REST})
+	ws.clock.set_speed(4.0)
+	_step_stage(stage, 48, 0.20)
+	await process_frame
+	_check(saw_throttle and ws.habitat.porter_fatigue_pct < 65.0 and ops_tab._spine_logistics_rt.text.find("RECOVERING") != -1 and ws.habitat.it_suspicion <= susp_pre_rest + 0.01, "S5B-PorterRest", "High fatigue shows THROTTLED -35%; BIAS_REST recovers fatigue visibly with 0 bias Suspicion")
+
+	# 4. Recurring Day-Job Desk + DESK! badge + honest filing (2.6 cycles @ 4x = ~312 steps)
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	ws.clock.set_speed(4.0)
+	for _t in range(380):
+		_step_stage(stage, 1, 0.20)
+		if str(ws.it_ops.active_incident.get("kind", "")) == ITOperations.KIND_RECURRING:
+			break
+	stage._hud.open_tab(InspectorPanel.TAB_DESK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var rec_ok := str(ws.it_ops.active_incident.get("kind", "")) == ITOperations.KIND_RECURRING
+	var badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_DESK].text == "DESK!"
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	_check(rec_ok and badge_ok and ws.it_ops.recurring_resolved_count >= 1, "S5B-RecurringDesk", "Recurring day-job ticket spawns with DESK! badge and files honestly cleanly")
+
+	# 5. Rival Signature Audit Probe + Scrub counterplay
+	ws.habitat.it_compute = 100.0
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_SPOOF] = true
+	ws.counter_esp._probe_cooldown = 0.0
+	ws.habitat.it_suspicion = 56.0
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var saw_probe_ui := _find_rich_containing(stage._hud.inspector._desk_tab, "before default exposure") != ""
+	var has_probe := not ws.counter_esp.active_probe.is_empty()
+	stage._hud.command_requested.emit(WorldState.CMD_COUNTER_AUDIT_PROBE, {"action": CounterEspionage.ACTION_SCRUB})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(has_probe and saw_probe_ui and ws.counter_esp.active_probe.is_empty() and ws.counter_esp.probes_resolved >= 1, "S5B-AuditProbe", "DESK Audit Probe card renders live & SCRUB TRAIL clears probe cleanly")
+
+	# 6. Canary Wiretap Risk + Safe Pull in INSP [I]
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_WIRETAP] = true
+	ws.habitat.it_compute = 100.0
+	ws.habitat.it_suspicion = 62.0
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	stage._hud.command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": "l06_water_reservoir_tanks"})
+	_step_stage(stage, 16, 0.20)
+	await process_frame
+	var insp_txt := stage._hud.inspector._inspect_tab._ins_status_rt.text
+	var pull_btn := _find_button_by_text(stage._hud.inspector._inspect_tab, "PULL WIRETAP SAFELY (2 CMP)")
+	var found_pull := pull_btn != null
+	if found_pull:
+		pull_btn.pressed.emit()
+	_step_stage(stage, 3, 0.20)
+	await process_frame
+	var post_has_tap := ws.vault.wiretaps.has("l06_water_reservoir_tanks")
+	_check(insp_txt.find("CANARY WIRETAP RISK") != -1 and found_pull and not post_has_tap and ws.counter_esp.canary_trips == 0, "S5B-CanaryWiretap", "INSP highlights Canary risk & safely pulls compromised wiretap before trip")
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

@@ -9,6 +9,10 @@ var _frame_status_rt: RichTextLabel
 var _frame_buttons: Dictionary = {}
 var _bias_status_rt: RichTextLabel
 var _bias_buttons: Dictionary = {}
+var _spine_logistics_rt: RichTextLabel
+var _power_grid_rt: RichTextLabel
+var _tier_buttons: Dictionary = {}
+var _overclock_btn: Button
 
 
 func _init() -> void:
@@ -72,10 +76,11 @@ func _build_ui() -> void:
 			"Divert rations upward: pleases Council & Crown, starves Deep (+1.1 Susp/Cycle while skewed).",
 			"Divert rations downward: calms Deep Labor & boosts Deep morale, angers Council (+1.1 Susp/Cycle).",
 		]],
-		["porter", "PORTER DISPATCH PRIORITY", ["BALANCED", "SPARE PARTS", "RATIONS"], [
+		["porter", "PORTER DISPATCH PRIORITY", ["BALANCED", "SPARE PARTS", "RATIONS", "REST ROTATE"], [
 			"Porters balance cargo hauls across Spare Parts & Rations (0 ongoing Suspicion).",
-			"Route Spine Porters onto Parts stops: +45% Parts yield & faster Engineering repairs (+1.1 Susp/Cycle).",
-			"Route Spine Porters onto Canteen/Farm stops: boosts Silo Rations delivery (+1.1 Susp/Cycle).",
+			"Route Spine Porters onto Parts stops: +45% Parts yield & faster Engineering repairs (+1.1 Susp/Cycle; builds Fatigue).",
+			"Route Spine Porters onto Canteen/Farm stops: boosts Silo Rations delivery (+1.1 Susp/Cycle; builds Fatigue).",
+			"Stand-down shift rotation on The Spine: recovers Porter Fatigue rapidly (-18%/Cycle) with 0 Suspicion cost.",
 		]],
 		["maintenance", "MAINTENANCE QUEUE WEIGHT", ["BALANCED", "GEN + IT", "WATER + AIR"], [
 			"Engineering services whichever visible machine has the highest wear (0 ongoing Suspicion).",
@@ -98,7 +103,7 @@ func _build_ui() -> void:
 		var btns: Array[Button] = []
 		var labels: Array = spec[2]
 		var tips: Array = spec[3]
-		for m in range(3):
+		for m in range(labels.size()):
 			var mode_i := m
 			var b := SiloUITheme.make_btn(str(labels[m]), SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, str(tips[m]))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -106,6 +111,39 @@ func _build_ui() -> void:
 			btns.append(b)
 			row.add_child(b)
 		_bias_buttons[axis] = btns
+		if axis == "porter":
+			_spine_logistics_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+			bv.add_child(_spine_logistics_rt)
+
+	# Card 3: Sub-Sector Tier Power Breakers & IT Core Overclock
+	var pwr_card := SiloUITheme.make_card(SiloUITheme.COL_WARN, SiloUITheme.COL_BG_CARD)
+	add_child(pwr_card)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 6)
+	pwr_card.add_child(pv)
+	pv.add_child(SiloUITheme.make_section_header("⚡", "Sub-Sector Breakers & IT Overclock", SiloUITheme.COL_WARN))
+
+	_power_grid_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	pv.add_child(_power_grid_rt)
+
+	for tspec in [
+		["crown_nonessential", "CROWN NON-ESSENTIAL (L01–L02)", "Shed Crown Cafeteria & Upper Hab bays (4 CMP · +2% Susp; drains Council Loyalty while cut)."],
+		["mid_hab", "MID-DECK HOUSING (L03–L05)", "Shed Mid residential bays (4 CMP · +2% Susp; drains Medical Loyalty while cut)."],
+		["deep_dorms", "DEEP WORKER DORMS (L07–L08)", "Shed Deep dorms & mess hall (4 CMP · +2% Susp; drains Deep Labor Loyalty while cut)."],
+	]:
+		var tkey: String = tspec[0]
+		var tb := SiloUITheme.make_btn(str(tspec[1]), SiloUITheme.COL_WARN, 30.0, SiloUITheme.FS_META, str(tspec[2]))
+		tb.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": tkey}))
+		_tier_buttons[tkey] = tb
+		pv.add_child(tb)
+
+	_overclock_btn = SiloUITheme.make_btn(
+		"ARM IT CORE OVERCLOCK (2 CMP)",
+		SiloUITheme.COL_INTEL, 32.0, SiloUITheme.FS_META,
+		"Consume >=12 MW surplus grid power for +35% Compute regeneration at +1.8 Susp/Cycle and 1.85x IT Core wear."
+	)
+	_overclock_btn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_IT_OVERCLOCK, {}))
+	pv.add_child(_overclock_btn)
 
 
 func refresh(ws: WorldState) -> void:
@@ -129,7 +167,7 @@ func refresh(ws: WorldState) -> void:
 
 	var skewed_n := 0
 	for m in [ws.habitat.ration_bias, ws.habitat.porter_bias, ws.habitat.maintenance_bias]:
-		if m != 0:
+		if m == HabitatSim.BIAS_A or m == HabitatSim.BIAS_B:
 			skewed_n += 1
 	if skewed_n == 0:
 		_bias_status_rt.text = "%s %s" % [
@@ -147,6 +185,45 @@ func refresh(ws: WorldState) -> void:
 	_highlight_bias("porter", ws.habitat.porter_bias)
 	_highlight_bias("maintenance", ws.habitat.maintenance_bias)
 
+	var cong := ws.habitat.spine_congestion_pct
+	var fat := ws.habitat.porter_fatigue_pct
+	var throttled := fat >= float(ws.habitat._cfg_5b.get("spine_logistics", {}).get("high_fatigue_threshold", 65.0))
+	var fat_badge := SiloUITheme.bb_badge("THROTTLED -35%" if throttled else ("RECOVERING" if ws.habitat.porter_bias == HabitatSim.BIAS_REST else "NOMINAL"), SiloUITheme.HEX_CRIT if throttled else (SiloUITheme.HEX_INTEL if ws.habitat.porter_bias == HabitatSim.BIAS_REST else SiloUITheme.HEX_OK))
+	_spine_logistics_rt.text = "%s  %s  %s" % [
+		SiloUITheme.bb_kv("SPINE CONGESTION", "%d%%" % int(round(cong)), SiloUITheme.metric_hex(cong, false)),
+		SiloUITheme.bb_kv("PORTER FATIGUE", "%d%%" % int(round(fat)), SiloUITheme.metric_hex(fat, false)),
+		fat_badge,
+	]
+
+	var min_surplus := float(ws.habitat._cfg_5b.get("it_overclock", {}).get("min_surplus_mw", 6.0))
+	var margin := ws.habitat.power_output_mw - ws.habitat.power_demand_mw
+	var m_hex := SiloUITheme.HEX_OK if margin >= min_surplus else (SiloUITheme.HEX_WARN if margin >= 0.0 else SiloUITheme.HEX_CRIT)
+	var oc_tag := SiloUITheme.bb_badge("OC ACTIVE (+35% CMP)", SiloUITheme.HEX_INTEL) if ws.habitat.overclock_active_now else (
+		SiloUITheme.bb_badge("OC ARMED (LOW MW)", SiloUITheme.HEX_WARN) if ws.habitat.it_overclock_enabled else SiloUITheme.bb_badge("OC OFF", SiloUITheme.HEX_MUTED)
+	)
+	_power_grid_rt.text = "%s · %s\n%s %s" % [
+		SiloUITheme.bb_kv("GRID", "%.0f / %.0f MW" % [ws.habitat.power_output_mw, ws.habitat.power_demand_mw], m_hex),
+		SiloUITheme.bb_kv("MARGIN", "%+.0f MW" % margin, m_hex),
+		SiloUITheme.bb_kv("CORE", "", SiloUITheme.HEX_PROSE),
+		oc_tag,
+	]
+
+	var tiers_cfg: Dictionary = ws.habitat._cfg_5b.get("tier_breakers", {}).get("tiers", {})
+	for tkey in _tier_buttons.keys():
+		var tb := _tier_buttons[tkey] as Button
+		var spec: Dictionary = tiers_cfg.get(str(tkey), {})
+		var lbl_name := str(spec.get("label", tkey))
+		var is_cut := bool(ws.habitat.tier_breakers_cut.get(tkey, false))
+		tb.text = "[BLACKOUT] RESTORE %s (2C)" % lbl_name if is_cut else "[ENERGIZED] CUT %s (4C · +2%% SUSP)" % lbl_name
+		var accent := SiloUITheme.COL_CRIT_BORDER if is_cut else SiloUITheme.COL_WARN
+		var fill := Color(accent.r * 0.25, accent.g * 0.25, accent.b * 0.25, 0.96) if is_cut else SiloUITheme.COL_BG_INSET
+		tb.add_theme_stylebox_override("normal", SiloUITheme.panel_style(fill, accent, 1, 3, 7, 4))
+		tb.disabled = ws.habitat.it_compute < (2.0 if is_cut else 4.0)
+
+	_overclock_btn.text = "DISENGAGE IT CORE OVERCLOCK (2C)" if ws.habitat.it_overclock_enabled else "ARM IT CORE OVERCLOCK (2C · >=%d MW)" % int(round(min_surplus))
+	_overclock_btn.tooltip_text = "Consume >=%d MW surplus grid power for +35%% Compute regeneration at +1.8 Susp/Cycle and 1.85x IT Core wear." % int(round(min_surplus))
+	_overclock_btn.disabled = ws.habitat.it_compute < 2.0
+
 
 func _highlight_bias(axis: String, current_mode: int) -> void:
 	if not _bias_buttons.has(axis):
@@ -156,7 +233,7 @@ func _highlight_bias(axis: String, current_mode: int) -> void:
 		var b := btns[i] as Button
 		var active := (i == current_mode)
 		if active:
-			var accent := SiloUITheme.COL_OK if i == 0 else SiloUITheme.COL_WARN
+			var accent := SiloUITheme.COL_OK if i == 0 else (SiloUITheme.COL_INTEL if i == HabitatSim.BIAS_REST else SiloUITheme.COL_WARN)
 			var fill := Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.98)
 			b.add_theme_stylebox_override("normal", SiloUITheme.panel_style(fill, accent, 1, 3, 7, 4))
 			b.add_theme_stylebox_override("hover", SiloUITheme.panel_style(fill.lightened(0.12), accent, 1, 3, 7, 4))
