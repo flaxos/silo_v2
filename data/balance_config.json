@@ -1,0 +1,138 @@
+{
+  "version": "0.1.0",
+  "population": {
+    "default_count": 800,
+    "crown_ratio": 0.18,
+    "mids_ratio": 0.46,
+    "deep_ratio": 0.36,
+    "porter_ratio": 0.11,
+    "base_commute_speed_cycles": 0.16,
+    "porter_commute_speed_cycles": 0.24
+  },
+  "resources": {
+    "starting_parts": 18.0,
+    "max_parts": 60.0,
+    "starting_water_air": 92.0,
+    "starting_rations": 88.0,
+    "starting_compute": 82.0,
+    "max_compute": 100.0,
+    "compute_regen_per_cycle": 34.0,
+    "base_power_demand_mw": 84.0,
+    "power_demand_per_room_mw": 1.15,
+    "parts_per_repair": 2.5,
+    "repair_wear_amount": 28.0
+  },
+  "pressures": {
+    "starting_habitat": 94.0,
+    "starting_unrest": 16.0,
+    "starting_suspicion": 10.0,
+    "suspicion_passive_decay_per_cycle": 2.4,
+    "unrest_passive_decay_per_cycle": 1.8
+  },
+  "machines": {
+    "l09_main_generator_cavern": {
+      "role": "power",
+      "max_output": 124.0,
+      "initial_wear": 36.0,
+      "wear_per_cycle": 3.8,
+      "staff_needed": 24
+    },
+    "l06_water_reservoir_tanks": {
+      "role": "water",
+      "max_output": 68.0,
+      "initial_wear": 54.0,
+      "wear_per_cycle": 4.6,
+      "staff_needed": 16
+    },
+    "l05_water_filtration": {
+      "role": "water",
+      "max_output": 42.0,
+      "initial_wear": 28.0,
+      "wear_per_cycle": 3.1,
+      "staff_needed": 12
+    },
+    "l08_air_scrubbers": {
+      "role": "air",
+      "max_output": 105.0,
+      "initial_wear": 44.0,
+      "wear_per_cycle": 4.2,
+      "staff_needed": 14
+    },
+    "l05_agro_farm_atrium": {
+      "role": "rations",
+      "max_output": 108.0,
+      "initial_wear": 24.0,
+      "wear_per_cycle": 2.7,
+      "staff_needed": 28
+    },
+    "l08_engineering_shop": {
+      "role": "parts",
+      "max_output": 5.6,
+      "initial_wear": 30.0,
+      "wear_per_cycle": 2.8,
+      "staff_needed": 20
+    },
+    "l08_foundry_reclamation": {
+      "role": "parts",
+      "max_output": 4.4,
+      "initial_wear": 48.0,
+      "wear_per_cycle": 3.9,
+      "staff_needed": 18
+    },
+    "l03_it_core": {
+      "role": "compute",
+      "max_output": 100.0,
+      "initial_wear": 14.0,
+      "wear_per_cycle": 1.6,
+      "staff_needed": 12
+    }
+  },
+  "shadow_ops": {
+    "spoof_mask_fault": {
+      "compute_cost": 18.0,
+      "suspicion_delta": 5.0,
+      "duration_cycles": 2.5
+    },
+    "spoof_fake_hazard": {
+      "compute_cost": 22.0,
+      "suspicion_delta": 7.0,
+      "duration_cycles": 2.0,
+      "unrest_relief": 6.5
+    },
+    "frame_department": {
+      "compute_cost": 24.0,
+      "suspicion_delta": 6.0,
+      "unrest_relief": 11.5,
+      "target_loyalty_delta": -14.0,
+      "target_suspicion_delta": 9.0,
+      "cooldown_cycles": 1.25
+    },
+    "bias_update": {
+      "compute_cost": 10.0,
+      "suspicion_delta": 2.5,
+      "skewed_suspicion_per_cycle": 1.1
+    },
+    "override_lock_door": {
+      "compute_cost": 14.0,
+      "suspicion_delta": 11.5
+    },
+    "override_cut_breaker": {
+      "compute_cost": 10.0,
+      "suspicion_delta": 8.5
+    },
+    "override_revoke_badge": {
+      "compute_cost": 12.0,
+      "suspicion_delta": 7.5
+    }
+  },
+  "rumors": {
+    "0": "No active rumor",
+    "1": "Deep pumps are failing again — ration cuts coming",
+    "2": "Council is hoarding clean water up in the Crown",
+    "3": "Engineering missed critical generator maintenance",
+    "4": "Security is running unlogged night sweeps",
+    "5": "Deep Labor agitators sabotaged the lower lines",
+    "6": "IT terminals are doctoring telemetry logs",
+    "7": "Gas leak reported — crews scrambling down the Spine"
+  }
+}

@@ -55,7 +55,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 - **Definition of Done / Human Playtest Gate:** Launch Godot window, zoom from full 8-level Silo overview down into individual rooms, toggle room power on/off to watch lights dim while CRT emission masks stay glowing at 60 FPS.
 - **Exclusions:** No dwellers, no economy, no events, no save/load yet.
 
-### Sprint 1 — Playable Core Loop (The Vertical Slice!)
+### Sprint 1 — Playable Core Loop (The Vertical Slice!) *(COMPLETED & HUMAN-PLAYTEST APPROVED)*
 - **Player-Facing Goal:** Play a genuinely tense, fun 15-minute session keeping an 8–10 level Silo alive while pulling off your first sneaky IT deflections without getting caught!
 - **Deliverables:**
   - **Thin Dweller Engine (`DwellerStore`):** 500–1,000 persistent citizens (`id, name, age, home_level, work_room, role, shift, current_room, health, morale, grievance, trust_in_it, rumor_id, badge_flags`). Updates in `< 1ms`.
