@@ -232,6 +232,10 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		relief = maxf(relief, 42.0)
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion - relief, 4.0, 100.0)
 	ws.habitat.outcome = HabitatSim.OUTCOME_ACTIVE
+	ws.vault.audit_active = false
+	ws.vault.audit_progress = 0.0
+	if ws.rooms.has("l03_it_core"):
+		ws.rooms["l03_it_core"]["crisis_state"] = VaultAndCrises.CRISIS_NONE
 
 	ws.dwellers.set_role_flag(sid, DwellerStore.ROLE_IT_SHADOW, false)
 

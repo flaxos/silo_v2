@@ -41,6 +41,8 @@ func push_alert(cycle_label: String, severity: String, title: String, detail: St
 	})
 	if alerts.size() > MAX_ALERTS:
 		alerts.resize(MAX_ALERTS)
+	if DisplayServer.get_name() != "headless":
+		print("[SILO %s] [%s] %s :: %s" % [cycle_label, severity.to_upper(), title, detail])
 
 
 func get_rumor_lookup() -> Dictionary:
@@ -85,6 +87,7 @@ func execute_spoof_fake_hazard(ws: WorldState, room_id: String) -> bool:
 	var rname := str(ws.rooms[room_id]["name"])
 	ws.heads.set_directive("security", "Responding to emergency gas telemetry alarm in %s." % rname)
 	push_alert(ws.clock.format_label(), "ops", "FAKE HAZARD ALARM: %s" % rname, "Evacuating floor & diverting crews along The Spine.", room_id)
+	ws.vault.on_fake_hazard_triggered(ws, room_id)
 	return true
 
 

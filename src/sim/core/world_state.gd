@@ -45,6 +45,12 @@ const CMD_ORDER_INFORMANT := "order_informant"
 const CMD_DISMISS_INFORMANT := "dismiss_informant"
 const CMD_COUNTER_AGITATOR := "counter_agitator"
 
+# Sprint 3 Smoke & Mirrors Chains, Legacy Vault, Relics & Topside Feed Commands
+const CMD_WIRETAP_ROOM := "wiretap_room"
+const CMD_VAULT_DOSSIER_ACTION := "vault_dossier_action"
+const CMD_RELIC_ACTION := "relic_action"
+const CMD_RESOLVE_TOPSIDE := "resolve_topside"
+
 var rng: SeededRandom
 var clock: SimClock
 var command_bus: CommandBus
@@ -53,6 +59,7 @@ var heads: DepartmentHeads
 var habitat: HabitatSim
 var shadow_ops: ShadowOps
 var network: ShadowNetwork
+var vault: VaultAndCrises
 
 var silo_name: String = "SILO-09"
 var rooms: Dictionary = {} # room_id -> Dictionary
@@ -75,6 +82,7 @@ func _init(seed_value: int = 1337) -> void:
 	habitat = HabitatSim.new()
 	shadow_ops = ShadowOps.new()
 	network = ShadowNetwork.new()
+	vault = VaultAndCrises.new()
 	_register_default_handlers()
 
 
@@ -101,13 +109,18 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_ORDER_INFORMANT, _handle_order_informant)
 	command_bus.register_handler(CMD_DISMISS_INFORMANT, _handle_dismiss_informant)
 	command_bus.register_handler(CMD_COUNTER_AGITATOR, _handle_counter_agitator)
+	command_bus.register_handler(CMD_WIRETAP_ROOM, _handle_wiretap_room)
+	command_bus.register_handler(CMD_VAULT_DOSSIER_ACTION, _handle_vault_dossier_action)
+	command_bus.register_handler(CMD_RELIC_ACTION, _handle_relic_action)
+	command_bus.register_handler(CMD_RESOLVE_TOPSIDE, _handle_resolve_topside)
 
 
 func load_configs(
 	sim_cfg: Dictionary,
 	layout_cfg: Dictionary,
 	balance_cfg: Dictionary = {},
-	dept_cfg: Dictionary = {}
+	dept_cfg: Dictionary = {},
+	chains_cfg: Dictionary = {}
 ) -> void:
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
@@ -140,6 +153,8 @@ func load_configs(
 				"breaker_cut": (initial_power == POWER_BLACKOUT),
 				"spoof_mask_cycles": 0.0,
 				"fake_hazard_cycles": 0.0,
+				"wiretap_cycles": 0.0,
+				"crisis_state": VaultAndCrises.CRISIS_NONE,
 			}
 			room_order.append(room_id)
 
@@ -155,6 +170,7 @@ func load_configs(
 		habitat.configure(balance_cfg, rooms)
 		shadow_ops.configure(balance_cfg)
 		network.configure(balance_cfg)
+		vault.configure(balance_cfg, chains_cfg)
 		dwellers.generate(rng, room_order, rooms, balance_cfg)
 		heads.initialize_rival_shadows(dwellers, rng)
 		shadow_ops.push_alert(
@@ -173,6 +189,17 @@ func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
 func step(real_delta_seconds: float) -> Dictionary:
 	## Executes queued commands and advances Watch Cycle clock + live simulation deterministically.
 	var cmd_results := command_bus.process_all()
+	if live_sim_enabled:
+		for res in cmd_results:
+			if not bool(res.get("ok", true)):
+				var ctype := str(res.get("type", "action")).to_upper()
+				shadow_ops.push_alert(
+					clock.format_label(),
+					"warn",
+					"ACTION BLOCKED: %s" % ctype,
+					"Insufficient IT Compute (%d CMP available), active cooldown, or target unavailable." % int(round(habitat.it_compute)),
+					"l03_it_core"
+				)
 	var prev_elapsed := clock.sim_elapsed_seconds
 	var cycles_completed := clock.advance(real_delta_seconds)
 	var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
@@ -201,6 +228,8 @@ func step(real_delta_seconds: float) -> Dictionary:
 		habitat.step(cycle_dt, rooms, room_order, dwellers, heads, porter_stats, alert_cb)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			network.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			vault.step(self, cycle_dt)
 
 	tick_count += 1
 	return {
@@ -256,11 +285,14 @@ func compute_state_signature() -> String:
 		for i in range(0, dwellers.count, 17):
 			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
 		acc += "|%.4f" % sample_sum
-	acc += "|g%d|r%.2f|i%d|a%d" % [
+	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f" % [
 		int(heads.player_director.get("generation", 1)),
 		float(network.it_shadow.get("readiness", 0.0)),
 		network.informants.size(),
 		network.agitators.size(),
+		vault.dossiers.size(),
+		vault.relics.size(),
+		vault.audit_progress,
 	]
 	return acc
 
@@ -398,6 +430,22 @@ func _handle_dismiss_informant(p: Dictionary) -> bool:
 
 func _handle_counter_agitator(p: Dictionary) -> bool:
 	return network.counter_agitator(self, int(p.get("dweller_id", -1)), str(p.get("action", "discredit")))
+
+
+func _handle_wiretap_room(p: Dictionary) -> bool:
+	return vault.execute_wiretap_room(self, str(p.get("room_id", "")))
+
+
+func _handle_vault_dossier_action(p: Dictionary) -> bool:
+	return vault.execute_dossier_action(self, int(p.get("dossier_id", -1)), str(p.get("action", "")))
+
+
+func _handle_relic_action(p: Dictionary) -> bool:
+	return vault.execute_relic_action(self, int(p.get("relic_id", -1)), str(p.get("action", "")), str(p.get("target_dept", "security")))
+
+
+func _handle_resolve_topside(p: Dictionary) -> bool:
+	return vault.execute_topside_choice(self, str(p.get("choice", "")))
 
 
 func dispose() -> void:

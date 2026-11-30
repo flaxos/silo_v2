@@ -112,8 +112,8 @@ func run_tests(ctx: Variant) -> void:
 	stage._process(0.05)
 	ctx.assert_true(stage.world_state.is_room_door_locked("l02_security_hq"), "Hard Override locks room via CommandBus + _process")
 
-	# Verify Sprint 2 all 5 HUD tabs (INSPECT, OPS, SHADOW, NET, HEADS), tooltips & jump-to-citizen
-	for tab_idx in range(5):
+	# Verify Sprint 3 all 6 HUD tabs (INSPECT, OPS, VAULT, SHADOW, NET, HEADS), tooltips & jump-to-citizen
+	for tab_idx in range(6):
 		stage._hud.open_tab(tab_idx)
 		stage._process(0.02)
 	stage._focus_dweller(0)
@@ -129,12 +129,12 @@ func run_tests(ctx: Variant) -> void:
 	var head_center_opaque := cit_img.get_pixel(cx, 38).a > 0.5
 	ctx.assert_true(leg_left_opaque and leg_right_opaque and leg_gap_clear and head_center_opaque, "Dweller QuadMesh silhouette places two legs at floor UV and head at top UV (upright)")
 
-	# Regression: Verify styled tooltips exist on core HUD controls & all 5 console tabs
+	# Regression: Verify styled tooltips exist on core HUD controls & all 6 console tabs
 	var tabs_with_tips := 0
 	for tb in stage._hud.inspector._tab_buttons:
 		if not (tb as Button).tooltip_text.is_empty():
 			tabs_with_tips += 1
-	ctx.assert_eq(tabs_with_tips, 5, "All 5 console tab buttons carry explanatory tooltips")
+	ctx.assert_eq(tabs_with_tips, 6, "All 6 console tab buttons carry explanatory tooltips")
 	ctx.assert_true(not stage._hud._pause_btn.tooltip_text.is_empty() and not stage._hud._hab_lbl.tooltip_text.is_empty(), "Top telemetry chips and speed controls carry helper tooltips")
 
 	tree.root.remove_child(stage)

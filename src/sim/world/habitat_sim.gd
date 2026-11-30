@@ -135,8 +135,13 @@ func step(
 		var staff := dwellers.get_room_staff_count(rid)
 		var needed := maxi(int(m["staff_needed"]), 1)
 		var staff_factor := clampf(0.45 + 0.55 * (float(staff) / float(needed)), 0.35, 1.15)
+		var crisis_st := str(r.get("crisis_state", VaultAndCrises.CRISIS_NONE))
 		if is_hazard:
 			staff_factor *= 0.35 # Evacuated room operates at minimal skeleton automation
+		elif crisis_st == VaultAndCrises.CRISIS_STRIKE:
+			staff_factor *= 0.40 # Striking crews halt most shift output!
+		elif crisis_st == VaultAndCrises.CRISIS_RIOT:
+			staff_factor *= 0.20 # Rioting room suffers severe work stoppage
 
 		# Wear ticks steadily when running
 		var wear_rate := float(m["wear_per_cycle"]) * (0.35 if is_cut else 1.0)
@@ -193,7 +198,7 @@ func step(
 		var r: Dictionary = rooms[rid]
 		if bool(r.get("breaker_cut", false)):
 			r["power_state"] = WorldState.POWER_BLACKOUT
-		elif float(r.get("fake_hazard_cycles", 0.0)) > 0.0:
+		elif float(r.get("fake_hazard_cycles", 0.0)) > 0.0 or str(r.get("crisis_state", "")) in [VaultAndCrises.CRISIS_RIOT, VaultAndCrises.CRISIS_RAID]:
 			r["power_state"] = WorldState.POWER_EMERGENCY
 		elif shed_black_set.has(rid):
 			r["power_state"] = WorldState.POWER_BLACKOUT
@@ -251,16 +256,13 @@ func step(
 	# 7. Update Department Head attitudes
 	heads.step_attitudes(cycle_dt, it_suspicion, civil_unrest, water_air_pct, rations_pct, ration_bias, power_deficit)
 
-	# 8. Check Crisp Failure Gates
+	# 8. Check Crisp Failure Gates (Note: >=85% IT Suspicion triggers interactive Security Audit Raid in VaultAndCrises -> OUTCOME_PURGED at 100% raid breach!)
 	if habitat_integrity <= 12.0:
 		outcome = OUTCOME_COLLAPSE
 		alert_cb.call("critical", "SILO LIFE SUPPORT COLLAPSE", "Habitat integrity failed catastrophically across all strata.", "l09_main_generator_cavern")
 	elif civil_unrest >= 100.0:
 		outcome = OUTCOME_REBELLION
 		alert_cb.call("critical", "OPEN REBELLION ON THE SPINE", "Unrest reached 100% — rioters stormed the upper landings.", "l07_deep_mess_hall")
-	elif it_suspicion >= 100.0:
-		outcome = OUTCOME_PURGED
-		alert_cb.call("critical", "SECURITY RAID ON IT CORE", "IT Suspicion hit 100% — Security breached Server Core and deposed you.", "l03_it_core")
 
 
 func _step_engineering_repairs(cycle_dt: float, rooms: Dictionary, heads: DepartmentHeads, alert_cb: Callable) -> void:

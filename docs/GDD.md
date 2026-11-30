@@ -21,7 +21,9 @@ Engineering holds the wrenches. Security holds the batons. Medical holds the cli
 3. **Thin People, Thick Rooms, Emergent Heroes:** Every dweller in the Silo is a persistent simulated entity — searchable in IT terminals, trackable via badge swipes, capable of believing rumors, striking, or being recruited — without drowning the codebase in invisible biology or over-engineered micro-simulation.
 4. **Generational Succession ("Shadows"):** Power passes from mentor to apprentice. You choose, train, and test your own **IT Shadow** — and when you die, retire, or are forced out, **you become your Shadow**. Rival Department Heads pick their Shadows too, turning succession planning into a multi-generational chess game.
 5. **Gameplay Truth (3–4 Link Causality):** Crises emerge from real, readable infrastructure and social chains (`Pump Wear → Water Pressure Drop → Lower-Tier Rationing → Unrest & Agitators`), never arbitrary magic stat drops — and never 10-step metallurgical spreadsheets.
-6. **Mint Visual Craft From Sprint 0:** Gritty hand-inked painterly cutaway artwork backed by a quota-smart AI art pipeline, automatic normal maps, emission masks, and Godot 4 real-time `PointLight2D` lighting.
+6. **The Day Job Keeps Your Cover (Actions & Neglect Have Consequences):** You are not merely a cartoon villain pulling shadow levers — you are the working **Head of IT** responsible for sensor calibrations, badge renewals, terminal syncs, Spine relay upkeep, and legitimate department data filings. Doing your day job honestly builds cover and Head trust; burning all your Compute and attention on shadowcraft while neglecting routine duties opens **multiple simultaneous opposing fronts** (Engineering failures, Medical/Labor strikes, Council/Security negligence audits).
+7. **Mediated Terminal Craft — No Omniscient "Magic Cursor":** Every inspection and action must feel like operating an authentic, weathered retro-industrial IT Core terminal through real Silo cables, CCTV feeds, sensor nodes, and badge-swipe logs — never generic flat SaaS buttons or a divine omniscient god cursor.
+8. **Mint Visual Craft From Sprint 0:** Gritty hand-inked painterly cutaway artwork backed by a quota-smart AI art pipeline, automatic normal maps, emission masks, and Godot 4 real-time `PointLight2D` lighting.
 
 ---
 
@@ -50,13 +52,13 @@ Time advances in **Watch Cycles**, where **1 Cycle = 1 compressed Silo Month** (
 
 ### The Minute-to-Minute Loop
 ```
-OBSERVE CUTAWAY & TELEMETRY (spotting brownouts, wear, crowds, anomalies, rumors)
+TRIAGE INCOMING IT TICKETS & TELEMETRY (legitimate daily IT duties + spotting wear, crowds, anomalies)
         ↓
-INVESTIGATE & WIRE-TAP (click rooms/dwellers, read badge logs, uncover secrets/culprits)
+MONITOR VIA CAMERAS & INFORMANTS (CCTV feeds, sensor logs, badge swipes — blind spots need human eyes!)
         ↓
-CHOOSE YOUR PLAY (Clean Fix vs. Shadow-Ops Smoke & Mirrors vs. Hard Override)
+BALANCE DAY JOB VS. SHADOWCRAFT (Honest Service vs. Silent Tamper vs. Smoke & Mirrors vs. Neglect)
         ↓
-WATCH SYSTEMIC CHAIN UNFOLD (blame shifts, crowds move, factions clash, wear compounds)
+WATCH SYSTEMIC CONSEQUENCES UNFOLD (neglected fronts boil over; clever plays shift blame cleanly)
         ↓
 MANAGE FALLOUT (Habitat Integrity vs. Civil Unrest vs. IT Suspicion + Shadow Grooming)
 ```
@@ -81,7 +83,18 @@ MANAGE FALLOUT (Habitat Integrity vs. Civil Unrest vs. IT Suspicion + Shadow Gro
 | **Water & Air (%)** | Deep Pumps + Scrubbers | Required by all tiers. Drops trigger sickness, productivity loss, and rapid unrest. |
 | **Rations** | Hydroponics + Canteens | Feeds dwellers by tier priority. Shortages fuel resentment, theft, and riots. |
 | **Spare Parts** | Deep Workshop + Reclamation | Consumed by Engineering to repair machine wear. Bottlenecks force triage choices. |
-| **IT Compute / Bandwidth** | IT Server Core (Powered) | **Player's active operational budget** — allocated across Surveillance, Spoofing, Automated Dispatch, Comms Spin, and Vault Decryption. |
+| **IT Compute / Bandwidth** | IT Server Core (Powered) | **Player's active operational budget** — fiercely contested between **Legitimate Daily IT Duties** (calibrations, badges, filings, relays) and **Covert Shadow-Ops** (surveillance, spoofing, rigging, Vault ops). |
+
+### The Day Job: Normal IT Operations vs. Shadowcraft (Dual-Duty Tension)
+Without a demanding, legitimate daily job, Shadow-Ops exist in a vacuum. In `silo_v2`, the Silo genuinely depends on IT every single Watch Cycle — keeping simulation depth tight (`<= 4` causal links, zero busywork bloat) while ensuring **both action and neglect carry sharp consequences**:
+
+- **Recurring Routine IT Service Queue:** Crisp, time-boxed operational tickets arrive organically from real Silo departments:
+  - *Engineering Sensor Calibration:* Drifting pump/generator gauges — calibrate honestly (keeps wear diagnostics accurate & raises Chief Engineer trust) or leave uncalibrated (blind wear surges & sudden brownouts).
+  - *Badge Provisioning & Shift Renewals:* New apprentices, Porter rotations, and damaged badges — approve cleanly (keeps shifts productive & public IT Trust high) or stall/defer (workers locked out, morale drops, resentment builds).
+  - *Terminal & Relay Syncs:* Canteen ration terminals, Medical clinic triage ledgers, and Spine conduit relays — keep them synced or suffer localized ration/clinic friction and CCTV static.
+  - *Legitimate Council & Audit Filings:* Routine status reports demanded by Mayor Thorne, Dr. Lin, or Security Chief Graves — **File Honestly** (spotless cover, `-IT Suspicion`, `+Head Loyalty`, even if honest numbers expose an uncomfortable shortage!), **Quietly Doctored Filing** (bridges directly into Shadow-Ops with risk!), or **Miss Deadline** (triggers immediate political backlash!).
+- **Three-Way Choice on Everyday Tickets:** Nearly every routine ticket can be resolved **Cleanly** (spends Compute, strengthens cover & Head Loyalty), **With a Silent Shadow Twist** (completes the job on paper while slipping a tracker/bias/redaction underneath), or **Deferred/Neglected** (saves Compute for covert schemes at a real institutional cost).
+- **Multi-Front Neglect Backlash:** If you stay buried in blackmail, wiretaps, and succession rigging while neglecting routine IT duties, **multiple opposing fronts open simultaneously** — Engineering battles blind breakdowns, Medical & Deep Labor boil into Strikes, and Council + Security launch a formal **Negligence / Oversight Audit** even if your covert Suspicion stayed low!
 
 ---
 
@@ -129,9 +142,10 @@ Each room tracks lighting/power state, machine wear, active workers, crowd densi
 
 ### Phase 1: "First Watch" Campaign (30 Watch Cycles / ~2.5 Silo Years)
 - **Opening Hook (Diegetic Guided Missions / UAT-as-Tutorial):** Your predecessor — the dying Head of IT — hands you the physical key to the **Legacy Vault**. You *begin* the game stepping up from IT Shadow to Head of IT through a crisp, skippable **Guided Watch Missions** track that teaches every core mechanic hands-on inside the live cutaway (inspecting faults, spoofing/framing, training your Shadow, recruiting Deep informants, rigging a rival Head's succession, and countering an emergent Agitator) — keeping simulation depth intact while avoiding UI overload.
-- **Act I (Cycles 1–10 — Inherited Decay):** Learn telemetry, brownout triage, Porter dispatch routing along The Spine, and subtle spoofing/framing while selecting your IT Shadow.
-- **Act II (Cycles 11–20 — Faction Fracture):** Rival Department Head succession struggle, emergent Deep-tier agitators, covert informant recruiting, contraband relic & blackmail chains.
-- **Act III (Cycles 21–30 — The Great Strain):** Compounding Deep infrastructure failure collides with a political crisis (Rebel Push vs. Council Crackdown vs. Topside Lens Anomaly).
+- **Act I (Cycles 1–10 — Inherited Decay & Vault Layer 1):** Begin with legitimate IT Day Job duties and basic overrides only (preventing UI overwhelm). Decrypt early **Legacy Vault Protocol Tapes** (via spare Compute & IT Shadow Vault tasks) to discover Telemetry Spoofing, Wiretapping, and Report Framing while selecting your IT Shadow.
+- **Act II (Cycles 11–20 — Faction Fracture & Vault Layer 2):** Unlock deeper covert protocols — Informant Recruitment, Rival Aptitude Ledger Rigging, and Topside Feed Doctoring — as rival Department Head succession struggles and Deep-tier agitators emerge.
+- **Act III (Cycles 21–30 — The Great Strain & Vault Layer 3):** Unlock full Legacy Vault Blackmail Coercion, Contraband Relic Framing, and Emergency Vault Handover protocols as compounding Deep infrastructure failure collides with a political crisis.
+- **Campaign Progression vs. UAT/Sandbox Flag:** Campaign Mode enforces progressive **Legacy Vault Protocol Discovery / Decryption** so players master mechanics step-by-step; **Sandbox / Endless / Automated UAT** supports an `unlock_all_protocols` toggle so all levers remain immediately available for testing and freeplay.
 - **Endings:** *The Unseen Hand* (Shadow Puppetmaster), *The Glass Silo* (Reformer / Transparent Survival), *Iron Spine* (Authoritarian Security State), *Purged From the Vault* (Exposed & Deposed), or *Dark Silo* (Habitat Collapse).
 
 ### Phase 2: Multi-Generational Endless Mode
@@ -147,7 +161,10 @@ Upon completing First Watch (or launching directly into Endless), the campaign u
 
 - **Locked Aesthetic (Style A):** Gritty illustrated 2.5D orthographic side-on cutaway (*This War of Mine* × *Barotrauma* × *Alien* retro-industrial tech). Weathered poured concrete, riveted gunmetal steel, rust streaks, warm sodium-amber lamps, and phosphor-green/cyan CRT glows.
 - **Dynamic 2D Lighting:** Every room backdrop and prop compiles with an auto-generated **multi-scale Sobel Normal Map (`_n.png`)** and **Emission Mask (`_e.png`)** bundled into a Godot 4 `CanvasTexture` (`.tres`). Power loss dims `PointLight2D` sources in real time, leaving only battery-backed CRT screens and crimson emergency beacons glowing in the dark.
-- **Diegetic Industrial HUD:** Minimalist brushed-steel & amber/green CRT tactical overlays — zero walls of prose. Crisp 2-line alerts, click-to-locate Spine zoom, clean dossier cards with portraits, and visual telemetry bars.
+- **Diegetic Lore-Authentic IT Terminal UI (Zero "Magic God Cursor" / Zero Generic Flat Panels):**
+  - The interface must never feel like a generic flat-rectangle SaaS dashboard or an omniscient god cursor clicking arbitrarily across the map.
+  - Every panel is framed as **physical retro-industrial IT Core terminal hardware** (riveted brushed-steel bezels, recessed phosphor CRT glass with subtle scanlines, punch-card/tape service tickets, tactile mechanical toggle switches, authentic in-universe Silo IT terminology rather than generic game-dev tabs).
+  - **Mediated Surveillance:** Room and citizen visibility flows through IT's actual **wired CCTV cameras, sensor nodes, and badge-swipe logs**. Unwired or sabotaged **CCTV Blind Spots** show static/redacted readouts until repaired or covered by a human **Covert Informant**, and terminal commands dispatch visibly over Silo data cables rather than feeling like instant magic clicks.
 - **Quota-Smart AI Art Pipeline:** Built directly into `art/` and `tools/art_pipeline/compile_assets.py`. Uses Antigravity `image-generator` with **style-anchor reference locking** and **multi-asset sheets** (`3×2` prop sheets, `3×3` portrait sheets, reusable tier room shells) to produce **70–90+ cohesive Godot assets in ~15–20 total image generations**.
 - **Audio Scope:** Music and sound effects are **explicitly deferred** beyond the core roadmap until all gameplay, QoL, and hardening milestones are complete.
 

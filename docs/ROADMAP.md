@@ -86,7 +86,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
   - **Art Budget:** 1–2 generations (`portraits_crowd_agitators_sheet` `3×3` + optional `props_ops_sheet` `3×2`).
 - **Definition of Done / Human Playtest Gate:** Recruit an IT Shadow, rig Engineering's Shadow selection, recruit 2 Deep-tier informants, and trigger an emergent Agitator from a neglected level.
 
-### Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail & Rebellions
+### Sprint 3 — Smoke-and-Mirrors Event Chains, Blackmail & Rebellions *(COMPLETED & CONDITIONALLY UAT-APPROVED — ANDROID APK RELEASED)*
 - **Player-Facing Goal:** Execute multi-step indirect manipulation sequences where IT orchestrates misdirection, blackmail, and faction infighting — or pushes too hard and ignites a multi-tier riot or Security raid.
 - **Deliverables:**
   - **Chainable Incident & Misdirection Engine:** Systemic multi-stage event chains where one action feeds another (e.g., *Wiretap → Uncover Hoarding → Conflate with Water Shortage → Redirect Crowd Anger to Council → Quietly Fix Pump Unnoticed*).
@@ -101,27 +101,30 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 ## Phase III — Campaign & Multi-Generational Endless Mode (Feature Complete)
 
 ### Sprint 4 — "First Watch" 30-Cycle Campaign & Generational Endless Mode
-- **Player-Facing Goal:** Play a complete, gripping 30-Cycle narrative-systemic survival arc with a dramatic climax and distinct endings — then keep playing seamlessly into Endless Multi-Generational Mode.
+- **Player-Facing Goal:** Play a complete, gripping 30-Cycle narrative-systemic survival arc with progressive **Legacy Vault Shadowcraft Discovery/Unlocking**, a dramatic climax, and distinct endings — then keep playing seamlessly into Endless Multi-Generational Mode.
 - **Deliverables:**
   - **30-Cycle "First Watch" Escalation Director:** Data-driven 3-Act pacing curve (Act I Inherited Decay → Act II Faction Fracture & Rival Succession → Act III Compounding Deep Failure + Political Reckoning) that amplifies real simulation pressure without cheating simulation truth.
+  - **Campaign Shadowcraft Discovery & Vault Decryption Tree:** In Campaign Mode, not all Shadowcraft is available on Cycle 1 — players progressively **decrypt/discover** covert protocols inside the **Legacy Vault** (spending Compute, advancing Acts, or assigning their IT Shadow to Vault study: *Layer 1 Spoofing/Wiretaps/Framing → Layer 2 Informants/Aptitude Rigging → Layer 3 Blackmail Coercion/Contraband Planting/Emergency Handover*). Keeps early UI clean and intuitive while preserving an **`unlock_all_protocols` toggle** for Automated UAT, Sandbox, and Endless freeplay.
   - **5 Distinct Campaign Endings:** *The Unseen Hand*, *The Glass Silo*, *Iron Spine*, *Purged From the Vault*, and *Dark Silo* — complete with statistical post-mortem & legacy summary.
   - **Multi-Generational Endless Mode:** Seamless "Continue Into Next Generation" handoff after Victory (plus standalone Endless start). Aging, retirement, generational birth replacement keeping population healthy, escalating habitat entropy, and multi-generation Legacy Vault log.
-  - **Basic Save / Load Foundation:** Reliable binary/JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, active chains, and RNG seed.
-- **Definition of Done / Human Playtest Gate:** Play a complete First Watch run to an ending, then continue into Generation 2 by stepping into your Shadow's shoes.
+  - **Basic Save / Load Foundation:** Reliable binary/JSON world snapshot save & load preserving full `DwellerStore`, Shadows, Vault dossiers, unlocked protocols, active chains, and RNG seed.
+- **Definition of Done / Human Playtest Gate:** Play a complete First Watch run unlocking Shadowcraft protocols via Vault decryption to an ending, then continue into Generation 2 by stepping into your Shadow's shoes (with UAT/Sandbox mode confirming full unlock toggle).
 - **Milestone Reached:** **FEATURE COMPLETE (Alpha 1.0)** — Ready for Deep Features, QoL, Polish & Hardening!
 
 ---
 
 ## Phase IV — Deep Features Expansion (Architected Upfront, Built Cleanly)
 
-### Sprint 5 — Deep Spine Logistics, Power Topology & Counter-Espionage
-- **Player-Facing Goal:** Make the physical verticality of **The Spine** and the cat-and-mouse war against suspicious Department Heads deeply strategic.
+### Sprint 5 — Routine IT Day Job, Mediated Surveillance (No Magic Cursor), Deep Spine Logistics & Counter-Espionage
+- **Player-Facing Goal:** Feel the authentic daily grind of running Silo IT under pressure — juggling legitimate everyday IT tickets against covert schemes, seeing the cutaway strictly through real cameras/sensors/informants (no omniscient magic cursor), and fighting off multi-front backlash if you neglect your day job.
 - **Deliverables:**
+  - **Normal IT Operations "Day Job" Ticket Queue:** Recurring, time-boxed operational tickets grounded in real Silo state (pump sensor calibrations, Porter/worker badge provisioning, clinic/canteen terminal syncs, Spine relay fixes, legitimate Council/Security status filings). Every ticket offers **Honest Service** (earns cover, `-IT Suspicion`, `+Head Loyalty`), **Silent Shadow Twist** (subtle tamper while completing the ticket), or **Defer/Neglect** (saves Compute for shadowcraft).
+  - **Multi-Front Neglect Consequences:** Neglecting routine IT duties while running Shadow-Ops opens simultaneous opposing fronts — Engineering suffers blind wear spikes, Medical/Deep Labor boil into Strikes over broken badge/ration terminals, and Council + Security trigger a formal **Negligence & Oversight Audit** even at low covert Suspicion!
+  - **Mediated Surveillance & CCTV Blind Spots (Zero "Magic God Cursor"):** Inspection and remote overrides flow strictly through real wired CCTV & Spine fiber trunks. Server heat, trunk wear, or riot sabotage create live **CCTV Blind Spots** (static/redacted room telemetry & hidden citizen movements) forcing reliance on **human Covert Informants** or physical relay repair!
   - **Spine Bottlenecks & Porter Brigade Dispatch:** Real travel-time exhaustion and congestion on the monumental double stairs; limited **Porter** stamina and carrying capacity across wide tier landings forcing tough choices between hauling spare parts, food crates, medical stretchers, or urgent dispatches — with zero lifts to shortcut vertical travel.
   - **Sub-Sector Power Breakers & Load Shedding:** Interactive breaker schematic per tier — brown out residential corridors to keep Deep Pumps or IT Servers running at overclocked Compute.
-  - **IT Infrastructure Vulnerability:** Server heat, fiber trunk wear along The Spine, and physical **CCTV Blind Spots** (forcing reliance on human Informants where cameras fail or get sabotaged!).
   - **Rival Counter-Espionage:** When IT Suspicion > 50%, Security and rival Heads actively hunt your informants, run canary leaks to test if you're wiretapping them, and audit spoofed sensors!
-- **Definition of Done / Human Playtest Gate:** Experience a Security canary-trap investigation, lose a camera bank in a Deep riot, rely on a human Informant to spot the ringleader, and reroute Porter Brigades across Spine checkpoints to beat a blackout.
+- **Definition of Done / Human Playtest Gate:** Juggle 3+ routine IT tickets alongside Shadow-Ops, deliberately neglect duties to experience multi-front Engineering + Council backlash, lose a camera bank in a Deep riot (blind spot!), rely on a human Informant to spot the ringleader, and reroute Porter Brigades across Spine checkpoints.
 
 ### Sprint 6 — Generational Memory, Faction Coalitions & Advanced Shadowcraft
 - **Player-Facing Goal:** Long Endless runs feel alive across 3–5+ generations with deep emergent politics, betrayals, and replayability.
@@ -150,7 +153,7 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
     6. *IT Suspicion & Informant Network*
   - **Causality Timeline ("How Did This Happen?"):** Clean, visual backward-trace log on every major crisis or riot showing the exact 3–4 causal steps (including your own cover-ups!).
   - **Smart Auto-Pause & Alert Triage:** Player-configurable auto-pause triggers (Pump Critical, Agitator Emerged, Suspicion Threshold, Head Aging/Succession), pinnable alert cards, and snooze/archive filters.
-  - **Progressive Disclosure & Diegetic Tooltips Audit:** Ensure every button, gauge, and modifier has concise hover tooltips explaining exact costs, causal impacts, and cross-system links — preserving deep simulation without over-complicating the UI.
+  - **Progressive Disclosure, Lore-Native UX Flow & Diegetic Tooltips Audit:** Rework navigation so players interact through an intuitive, lore-grounded **IT Core Terminal workflow** (incoming Ticket Desk → Camera Feed Inspection → Dispatch/Vault Actions) rather than flat generic tabs — preserving deep simulation without over-complicating the UI.
   - **Robust Save System & Accessibility:** Named manual save slots, rolling 3-slot Cycle autosaves, optional **Ironman Mode**, UI scaling (`90%–130%`), and remappable hotkeys.
 - **Definition of Done / Human Playtest Gate:** Navigate the entire Silo comfortably with keyboard + mouse alone, trace a riot back to its root cause via the Causality Timeline, and save/reload mid-crisis with 100% state fidelity.
 
@@ -162,7 +165,8 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
     - Expanded `3×3` portrait diversity sheet (18–27 total portraits across ages/tiers)
     - Damaged / riot-graffiti / emergency-barricade prop decal sheet (`3×2`)
   - **Reactive Environmental States:** Rooms visually shift with habitat health — flickering fluorescent tubes during brownouts, rising steam/sparks from worn pumps (`GPUParticles2D`), dim red emergency strobes during lockdowns, darkening grime/graffiti in neglected Deep decks.
-  - **Diegetic CRT & Cutaway Shaders:** Subtle, toggleable phosphor glow/scanline shader on IT terminal panels, soft atmospheric dust/depth haze across the subterranean shaft, smooth camera fly-to animations & subtle screen shake on explosions/lockdown slams.
+  - **Full Diegetic Lore-Authentic IT Terminal UI Overhaul (Eradicate Prototype "AI-Built" Flat Panels):** Replace all prototype flat-rectangle HUD boxes with bespoke Style-A illustrated/9-slice retro-industrial terminal bezels (riveted gunmetal frames, recessed CRT phosphor glass with subtle toggleable scanlines, punch-card/tape service ticket cards, physical toggle/breaker switches, authentic in-universe Silo IT terminology, and visible cable-signal dispatch feedback from `L03 IT Core` to target rooms so zero actions feel like a "magic god cursor").
+  - **Atmospheric Cutaway Shaders & Camera Feel:** Soft atmospheric dust/depth haze across the subterranean shaft, smooth camera fly-to animations, subtle CRT boot/static flicker on CCTV blind spots, and subtle screen shake on explosions/lockdown slams.
   - **Enhanced Crowd Silhouettes:** Distinct subtle visual tells on the `MultiMesh2D` crowd (protest placards/clusters during strikes, flashlight cones during blackouts, hurried gait during alarms).
 - **Definition of Done / Human Playtest Gate:** Side-by-side comparison of healthy Silo vs. brownout vs. riot lockdown looks atmospheric, legible at all zoom levels, and stays locked at 60+ FPS.
 
@@ -183,12 +187,12 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 - **Player-Facing Goal:** A cohesive, well-paced, deeply replayable game that a brand-new player immediately understands in 2 minutes through hands-on missions — never a cluttered UI wall — and stays hooked on for hours.
 - **Deliverables:**
   - **Diegetic "Vault Handover" Onboarding & Guided Tutorial Missions (UAT-as-Tutorial):** Interactive, skippable hands-on mission chain that doubles as both **player onboarding** and **release UAT**, guiding players natively inside the live cutaway through core mechanics without dumbing down the sim:
-    1. *Inspect & Triage:* Locate a worn Deep Pump, read telemetry, and trigger your first Telemetry Spoof or Maintenance Bias.
-    2. *Deflect & Spin:* Use a Frame / Algorithmic Bias play to absorb an Unrest spike without tripping Security.
-    3. *Groom Your Heir:* Browse citizens in `SHADOW [U]`, appoint an IT Shadow, grant Legacy Vault access, and complete a generational handover.
-    4. *Eyes in the Deep:* Click a citizen to recruit a Covert Informant, run a Whisper counter-rumor, and Tail a rival Head to rig their Shadow ledger at a discount.
-    5. *Contain a Flashpoint:* Spot an Emergent Agitator/Whistleblower and neutralize them via Discredit, Co-opt, or Badge Revoke.
-    6. *Smoke & Mirrors Chain:* Execute one multi-step Blackmail/Misdirection chain cleanly with low Suspicion.
+    1. *Your IT Day Job:* Clear a legitimate calibration/badge service ticket to build cover — and see what happens when routine duties are neglected.
+    2. *Inspect & Triage:* Monitor a worn Deep Pump through wired CCTV, read telemetry, and trigger your first Telemetry Spoof or Maintenance Bias.
+    3. *Deflect & Spin:* Use a Frame / Algorithmic Bias play to absorb an Unrest spike without tripping Security.
+    4. *Groom Your Heir:* Browse citizens in `SHADOW [U]`, appoint an IT Shadow, grant Legacy Vault access, and complete a generational handover.
+    5. *Eyes in the Deep:* Recruit a Covert Informant into a CCTV blind spot, run a Whisper counter-rumor, and Tail a rival Head to rig their Shadow ledger at a discount.
+    6. *Contain a Flashpoint & Smoke-and-Mirrors Chain:* Neutralize an Emergent Agitator and execute a multi-step Blackmail/Misdirection chain cleanly with low Suspicion.
   - **Full Economy, Unrest & Suspicion Tuning:** Calibrate Cycle pacing, Compute scarcity, Shadow training rates, and Suspicion decay/spikes across all 3 difficulty presets using soak telemetry + live human playtesting.
   - **UI Clarity, Tooltip & Copy Pass:** Scrub all raw debug strings, verify zero cluttered nested menus, sharpen dossier & hover-tooltip copy so every action clearly states expected effects & Suspicion risk.
   - **Release Packaging:** Clean Godot 4 export presets (Linux & Windows), version stamping, reproducible build script, and final human release sign-off checklist (validated directly by playing through the Guided Tutorial Missions).

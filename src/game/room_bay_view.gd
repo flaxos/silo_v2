@@ -28,6 +28,9 @@ var _emergency_light: PointLight2D
 var _is_hovered: bool = false
 var _is_selected: bool = false
 var _flicker_seed: float = 0.0
+var _crisis_state: String = VaultAndCrises.CRISIS_NONE
+var _wiretapped: bool = false
+var _last_elapsed: float = 0.0
 
 
 func setup(
@@ -158,9 +161,14 @@ func set_selected(selected: bool) -> void:
 		queue_redraw()
 
 
-func update_lighting(power_state: String, elapsed_time: float) -> void:
-	if current_power_state != power_state:
+func update_lighting(power_state: String, elapsed_time: float, crisis_state: String = VaultAndCrises.CRISIS_NONE, wiretapped: bool = false) -> void:
+	_last_elapsed = elapsed_time
+	if current_power_state != power_state or _crisis_state != crisis_state or _wiretapped != wiretapped:
 		current_power_state = power_state
+		_crisis_state = crisis_state
+		_wiretapped = wiretapped
+		queue_redraw()
+	elif _crisis_state != VaultAndCrises.CRISIS_NONE or _wiretapped:
 		queue_redraw()
 
 	var lamp_mult := 1.0
@@ -201,22 +209,62 @@ func update_lighting(power_state: String, elapsed_time: float) -> void:
 
 func _draw() -> void:
 	var local_rect := Rect2(-room_size * 0.5, room_size)
+	var font := ThemeDB.fallback_font
+
+	# Sprint 3 Cutaway Barricades & Raid Borders (rendered directly on live room!)
+	if _crisis_state == VaultAndCrises.CRISIS_STRIKE:
+		var floor_y := room_size.y * 0.5 - 52.0
+		var stripe_col := Color(0.95, 0.68, 0.18, 0.92)
+		draw_rect(Rect2(-room_size.x * 0.5 + 64.0, floor_y - 22.0, room_size.x - 128.0, 12.0), Color(0.10, 0.10, 0.12, 0.85), true)
+		for sx in range(int(-room_size.x * 0.5 + 72.0), int(room_size.x * 0.5 - 88.0), 44):
+			draw_rect(Rect2(float(sx), floor_y - 21.0, 22.0, 10.0), stripe_col, true)
+		draw_rect(local_rect.grow(-4.0), Color(0.95, 0.62, 0.16, 0.65), false, 3.0)
+	elif _crisis_state == VaultAndCrises.CRISIS_RIOT or _crisis_state == VaultAndCrises.CRISIS_RAID:
+		var pulse := 0.5 + 0.5 * sin(_last_elapsed * 6.5)
+		var floor_y := room_size.y * 0.5 - 52.0
+		var bar_col := Color(0.96, 0.24, 0.22, 0.55 + pulse * 0.42)
+		draw_rect(local_rect.grow(-3.0), bar_col, false, 5.0)
+		# Steel cross-barricade beams across doorway approaches
+		for side: float in [-1.0, 1.0]:
+			var bx: float = side * (room_size.x * 0.5 - 120.0)
+			draw_line(Vector2(bx - 36.0, floor_y), Vector2(bx + 36.0, floor_y - 54.0), Color(0.32, 0.26, 0.24, 0.95), 7.0)
+			draw_line(Vector2(bx - 36.0, floor_y - 54.0), Vector2(bx + 36.0, floor_y), bar_col, 5.0)
+
+	# Wiretap active telemetry chip (top-right corner)
+	if _wiretapped:
+		var blink := 0.45 + 0.55 * absf(sin(_last_elapsed * 4.5))
+		var tap_rect := Rect2(room_size.x * 0.5 - 98.0, -room_size.y * 0.5 + 14.0, 82.0, 24.0)
+		draw_rect(tap_rect, Color(0.05, 0.11, 0.14, 0.92), true)
+		draw_rect(tap_rect, Color(0.28, 0.90, 0.96, blink), false, 1.5)
+		draw_circle(tap_rect.position + Vector2(12.0, 12.0), 4.0, Color(0.28, 0.95, 0.98, blink))
+		if font != null:
+			draw_string(font, tap_rect.position + Vector2(22.0, 16.0), "WIRETAP", HORIZONTAL_ALIGNMENT_LEFT, 58.0, 11, Color(0.55, 0.95, 0.98, 1.0))
 
 	if _is_selected:
 		draw_rect(local_rect.grow(-2.0), COL_SELECTED_BORDER, false, 4.0)
 	elif _is_hovered:
 		draw_rect(local_rect.grow(-2.0), COL_HOVER_BORDER, false, 3.0)
 
-	if _is_hovered or _is_selected or current_power_state != WorldState.POWER_POWERED:
-		var tag_w := minf(420.0, room_size.x - 32.0)
+	if _is_hovered or _is_selected or current_power_state != WorldState.POWER_POWERED or _crisis_state != VaultAndCrises.CRISIS_NONE:
+		var tag_w := minf(460.0, room_size.x - 130.0)
 		var tag_rect := Rect2(-room_size.x * 0.5 + 16.0, -room_size.y * 0.5 + 14.0, tag_w, 34.0)
 		draw_rect(tag_rect, COL_TAG_BG, true)
 		var state_col := _state_color(current_power_state)
+		if _crisis_state == VaultAndCrises.CRISIS_STRIKE:
+			state_col = Color(0.96, 0.68, 0.22, 1.0)
+		elif _crisis_state == VaultAndCrises.CRISIS_RIOT or _crisis_state == VaultAndCrises.CRISIS_RAID:
+			state_col = Color(0.96, 0.24, 0.22, 1.0)
 		draw_rect(Rect2(tag_rect.position, Vector2(6.0, tag_rect.size.y)), state_col, true)
 		draw_rect(tag_rect, state_col.darkened(0.35), false, 1.5)
-		var font := ThemeDB.fallback_font
 		if font != null:
-			var text := "%s  [%s]" % [room_name.to_upper(), current_power_state.to_upper()]
+			var crisis_tag := ""
+			if _crisis_state == VaultAndCrises.CRISIS_STRIKE:
+				crisis_tag = " · STRIKE"
+			elif _crisis_state == VaultAndCrises.CRISIS_RIOT:
+				crisis_tag = " · RIOT!"
+			elif _crisis_state == VaultAndCrises.CRISIS_RAID:
+				crisis_tag = " · SECURITY RAID!"
+			var text := "%s  [%s%s]" % [room_name.to_upper(), current_power_state.to_upper(), crisis_tag]
 			draw_string(font, tag_rect.position + Vector2(14.0, 22.0), text, HORIZONTAL_ALIGNMENT_LEFT, tag_w - 22.0, 13, Color(0.92, 0.94, 0.95, 1.0))
 
 
