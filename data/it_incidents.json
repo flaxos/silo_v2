@@ -1,0 +1,82 @@
+{
+  "version": "0.1.0",
+  "opening_prompt_title": "HEAD OF IT — FIRST WATCH BRIEF: L06 WATER PUMP",
+  "opening_prompt_body": "You run SILO-09's cables, cameras, and official logs. Chief Engineer Vance is holding one [b][color=#F2B449]8.0 Spare-Parts[/color][/b] shipment while [b][color=#FF4D4A]L06 CCTV is offline[/color][/b] (dead trunk relay). Open [b][color=#4BC8D6]Ticket Desk [T][/color][/b] to check sensor drift, camera/badge logs, or Deep rumor word before you decide what departments learn.",
+  "contested_parts_shipment": {
+    "id": "contested_parts_shipment",
+    "title": "TICKET #01 — CONTESTED SPARE-PARTS SHIPMENT",
+    "room_id": "l06_water_reservoir_tanks",
+    "competing_room_id": "l09_main_generator_cavern",
+    "initial_pump_wear": 66.0,
+    "initial_cctv_online": false,
+    "shipment_parts_value": 8.0,
+    "deadline_cycles": 1.65,
+    "hold_extension_cycles": 0.55,
+    "hold_extension_compute": 4.0,
+    "alter_fallout_delay_cycles": 0.55,
+    "expire_fallout_delay_cycles": 0.45,
+    "cctv_repair_compute": 10.0,
+    "informant_query_compute": 8.0,
+    "stakeholders": {
+      "engineering": "Engineering (Vance): Holding 8.0 staged Parts; needs verified L06 wear before diverting from L09.",
+      "deep_labor": "Deep Labor (Korv): Watching pump logs for ration cuts; unbuffered warnings spark panic.",
+      "council": "Council (Mayor Thorne): Wants a calm Crown shift; pressuring IT to buffer bad news."
+    },
+    "channels": {
+      "sensor": "SENSOR TELEMETRY (NOISY): Pressure trend -12%, but gauges carry ~±18% drift — not proof for Vance.",
+      "camera_badges_offline": "CCTV & BADGE LOGS (OFFLINE): Dark camera blinds piston wear & crew door swipes. Repair (10C) or post an Informant in L06.",
+      "camera_badges_verified": "CCTV & BADGE LOGS (VERIFIED): Confirms 66%+ L06 piston wear; badge logs show Vance's crew visited 4 cycles ago.",
+      "informant_unverified": "DEEP WORD / INFORMANTS (UNCHECKED): Ask Deep contacts why shifts slowed (8C, or 0C w/ Deep Informant) to halve Labor backlash.",
+      "informant_verified": "DEEP WORD (VERIFIED): Deep stewards warned of water cuts — Honest filing Labor backlash cut >50%."
+    },
+    "honest": {
+      "compute_cost": 10.0,
+      "target_wear_drop": 34.0,
+      "eng_loyalty": 14.0,
+      "eng_susp": -10.0,
+      "global_susp": -4.0,
+      "council_loyalty": -12.0,
+      "council_susp": 8.0,
+      "deep_grievance_shock": 9.0,
+      "deep_grievance_buffered": 4.0,
+      "deep_labor_loyalty": -6.0,
+      "deep_labor_loyalty_buffered": -2.0,
+      "eng_directive": "Verified IT's L06 pump reading — diverted staged Parts to Water Reservoir (-34% wear).",
+      "council_directive": "Irritated by IT's unbuffered water disclosure — managing Crown ration chatter.",
+      "labor_directive": "Reacting to verified L06 pump shortfall — stewards pressing over possible water cuts."
+    },
+    "alter": {
+      "compute_cost": 8.0,
+      "competing_wear_drop": 26.0,
+      "repair_hold_cycles": 1.4,
+      "council_loyalty": 12.0,
+      "council_susp": -6.0,
+      "immediate_susp": 3.5,
+      "l06_wear_surge": 14.0,
+      "water_drop": 14.0,
+      "eng_loyalty": -16.0,
+      "eng_susp": 14.0,
+      "fallout_susp": 4.5,
+      "immediate_eng_directive": "Read IT's 'nominal' L06 report — sending the 8.0 Parts to L09 Main Generator instead.",
+      "immediate_council_directive": "Relieved by IT's smooth L06 filing — Crown & public calm preserved for this shift.",
+      "immediate_labor_directive": "Saw 'nominal' water telemetry — holding off ration protests for now.",
+      "fallout_eng_directive": "L06 reservoir buckled despite IT's 'nominal' sign-off! Auditing IT's Ticket #01 signature.",
+      "fallout_labor_directive": "Water pressure crashed right after a 'nominal' report — crews demand to know who doctored the logs.",
+      "vault_hook": "Your falsified IT signature is now permanently logged. Open VAULT [V] and decrypt Layer 1 (Telemetry Spoofing / Comms Wiretap) to deflect Vance's audit."
+    },
+    "expire": {
+      "competing_wear_drop": 22.0,
+      "repair_hold_cycles": 1.0,
+      "l06_wear_surge": 10.0,
+      "water_drop": 10.0,
+      "eng_loyalty": -10.0,
+      "eng_susp": 8.0,
+      "council_loyalty": -8.0,
+      "council_susp": 6.0,
+      "fallout_susp": 3.0,
+      "eng_directive": "IT missed the shipment cutoff — defaulted staged Parts to L09 while L06 deteriorated.",
+      "council_directive": "Cited IT inaction after deadline expired amid spreading Deep water rumors.",
+      "labor_directive": "Angry over stalled IT diagnostics as water pressure dropped across Lower tiers."
+    }
+  }
+}

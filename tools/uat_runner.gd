@@ -10,11 +10,12 @@ var _lines: PackedStringArray = PackedStringArray()
 var _failures: Array[String] = []
 
 
-func _init() -> void:
+func _initialize() -> void:
 	call_deferred("_run_uat")
 
 
 func _run_uat() -> void:
+	await process_frame
 	var report_path := _parse_report_path()
 	_log("============================================================")
 	_log("SILO v2 Automated Live-Scene End-to-End UAT Harness")
@@ -44,6 +45,8 @@ func _run_uat() -> void:
 	_run_uat_sprint3(stage)
 	# S4 UAT suite tests locked First Watch Campaign -> Vault Decryption -> Save/Load -> Victory -> Endless!
 	_run_uat_sprint4(stage)
+	# S5 UAT suite tests Sprint 5 Vertical Slice (Contested Spare-Parts Shipment, Blind Spots & Multi-Channel Evidence)!
+	await _run_uat_sprint5(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -244,14 +247,14 @@ func _run_uat_sprint3(stage: SiloStage) -> void:
 	_step_stage(stage, 2, 0.05)
 	_check(not ws.vault.audit_active and ws.vault.has_completed_play("contraband_frame"), "S3-Play3RaidAbort", "Play #3 (Contraband Frame-Up) coerced Graves & aborted Security Raid!")
 
-	# Verify all 6 tabs render cleanly with non-empty tooltips
+	# Verify all 7 tabs render cleanly with non-empty tooltips
 	var tip_ok := 0
-	for t_i in range(6):
+	for t_i in range(7):
 		stage._hud.open_tab(t_i)
 		_step_stage(stage, 1, 0.02)
 		if not stage._hud.inspector._tab_buttons[t_i].tooltip_text.is_empty():
 			tip_ok += 1
-	_check(tip_ok == 6, "S3-UI", "All 6 tactical HUD tabs render & carry helper tooltips cleanly")
+	_check(tip_ok == 7, "S3-UI", "All 7 tactical HUD tabs render & carry helper tooltips cleanly")
 
 
 func _run_uat_sprint4(stage: SiloStage) -> void:
@@ -308,6 +311,16 @@ func _run_uat_sprint4(stage: SiloStage) -> void:
 	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
 	_step_stage(stage, 1, 0.05)
 	_check(ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.campaign.ending_id.is_empty() and int(ws.heads.player_director.get("generation", 0)) == 2, "S4-PurgeRecover", "Emergency Purge Handover resumes Gen 2 & clears stale defeat ending cleanly")
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	_step_stage(stage, 2, 0.05)
+	var sh_log_box := stage._hud.inspector._shadow_tab._log_box
+	_check(
+		ws.network.vault_handover_log.size() >= 1
+		and not ws.network.vault_handover_log[0].is_empty()
+		and sh_log_box.get_child_count() >= 2,
+		"S4-HandoverLog",
+		"SHAD tab renders populated Vault Handover Archive cleanly after CMD_ACK_HANDOVER"
+	)
 
 	# Groom Gen-2 Shadow, reach Cycle 30 Victory -> verify Post-Mortem Modal -> Continue Into Endless Gen 3!
 	var sh2_id := int(ws.dwellers.find_shadow_candidates("discretion", 1)[0]["id"])
@@ -327,9 +340,225 @@ func _run_uat_sprint4(stage: SiloStage) -> void:
 	_check(ws.campaign.mode == CampaignDirector.MODE_ENDLESS and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and int(ws.heads.player_director.get("generation", 0)) == 3, "S4-EndlessGen3", "Seamless Endless Handoff transitions to Generation 3 with all protocols unlocked")
 
 
+func _run_uat_sprint5(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S5: Contested Spare-Parts Vertical Slice, Blind Spots & Multi-Channel Evidence ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var ws := stage.world_state
+
+	_check(stage._hud._opening_prompt_panel.visible and str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_ACTIVE, "S5-OpenPrompt", "Cycle-1 Opening Prompt & Ticket #01 surface immediately on Campaign start")
+	_check(not ws.it_ops.has_room_visual_feed(ws, "l06_water_reservoir_tanks") and stage._hud.inspector._ins_stats.text.find("UNVERIFIED") != -1, "S5-BlindSpot", "L06 starts in readable CCTV blind spot with redacted telemetry & sensor trend")
+
+	# S5-Typography: >=12px body/buttons/tabs, >=14px section headers across HUD + all 7 tabs, and 1600px top-bar bounds
+	var font_audit := {"min_font": 999, "min_hdr": 999, "hdr_count": 0, "bad": []}
+	for tab_idx in range(7):
+		stage._hud.open_tab(tab_idx)
+		_step_stage(stage, 1, 0.02)
+		_audit_ui_fonts(stage._hud, font_audit)
+	await process_frame
+	var top_panel: PanelContainer = stage._hud.get_child(0).get_child(0) as PanelContainer
+	var console_btn: Button = _find_button_by_text(top_panel, "CONSOLE [Tab]")
+	var fps_lbl: Label = stage._hud._fps_label
+	_check(
+		font_audit["bad"].is_empty()
+		and int(font_audit["min_font"]) >= 12
+		and int(font_audit["hdr_count"]) >= 10
+		and int(font_audit["min_hdr"]) >= 14
+		and top_panel.size.x <= 1600.0
+		and fps_lbl.get_global_rect().end.x <= 1600.0
+		and console_btn != null
+		and console_btn.get_global_rect().end.x <= 1600.0,
+		"S5-Typography",
+		"HUD & all 7 tabs enforce >=12px body / >=14px headers with top bar, CONSOLE [Tab] & FPS inside 1600px"
+	)
+
+	# S5-SemanticColors (L06 cutaway + INSP blind spot)
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	_step_stage(stage, 1, 0.02)
+	var insp_status_txt := stage._hud.inspector._inspect_tab._ins_status_rt.text
+	var insp_stats_txt := stage._hud.inspector._ins_stats.text
+	var l06_rv: RoomBayView = stage._room_views["l06_water_reservoir_tanks"]
+	var l06_cutaway_red: bool = (
+		l06_rv != null
+		and not l06_rv._cctv_online
+		and SiloUITheme.COL_CUTAWAY_CRIT.r > 0.9
+		and SiloUITheme.COL_CUTAWAY_CRIT.g < 0.3
+	)
+	var insp_semantic_ok := (
+		insp_status_txt.find(SiloUITheme.HEX_CRIT) != -1 and insp_status_txt.find("BLIND SPOT (CCTV OFFLINE)") != -1
+		and insp_status_txt.find(SiloUITheme.HEX_OK) != -1 and insp_status_txt.find("POWERED") != -1 and insp_status_txt.find("OPEN") != -1
+		and insp_stats_txt.find(SiloUITheme.HEX_CRIT) != -1 and insp_stats_txt.find("[NO CCTV SIGNAL]") != -1 and insp_stats_txt.find("[REDACTED]") != -1
+		and insp_stats_txt.find(SiloUITheme.HEX_MUTED) != -1
+	)
+
+	# Open Desk [T]: verify pre-check Provenance, 3-Column Comparison, Plain Copy, then Evidence Check -> post-check Provenance!
+	stage._open_desk_incident("l06_water_reservoir_tanks")
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var desk_tab := stage._hud.inspector._desk_tab
+	var pre_joined := "\n".join(_collect_rich_texts(desk_tab))
+	var pre_prov_l06 := _find_rich_containing(desk_tab, "[ROOM L06]")
+	var prov_pre_ok := (
+		pre_joined.find("ROOM L06") != -1 and pre_joined.find("ROOM L09") != -1
+		and pre_joined.find("TOP BAR") != -1 and pre_joined.find("DEPT") != -1
+		and pre_joined.find("Vance") != -1 and pre_joined.find("Thorne") != -1 and pre_joined.find("Korv") != -1
+		and not pre_prov_l06.is_empty() and pre_prov_l06.find("UNVERIFIED") != -1
+	)
+
+	var cols_hbox := _find_desk_options_hbox(desk_tab)
+	var desk_cols_ok := false
+	if cols_hbox != null and cols_hbox.get_child_count() == 3:
+		var c0 := cols_hbox.get_child(0) as Control
+		var c1 := cols_hbox.get_child(1) as Control
+		var c2 := cols_hbox.get_child(2) as Control
+		var c0_txt := "\n".join(_collect_rich_texts(c0))
+		var c1_txt := "\n".join(_collect_rich_texts(c1))
+		var c2_txt := "\n".join(_collect_rich_texts(c2))
+		desk_cols_ok = (
+			c0.visible and c1.visible and c2.visible
+			and c0.global_position.x < c1.global_position.x and c1.global_position.x < c2.global_position.x
+			and c0.size.x > 100.0 and c1.size.x > 100.0 and c2.size.x > 100.0
+			and c0_txt.find("CASE FOR") != -1 and c0_txt.find("RISKS") != -1
+			and c1_txt.find("CASE FOR") != -1 and c1_txt.find("RISKS") != -1
+			and c2_txt.find("CASE FOR") != -1 and c2_txt.find("RISKS") != -1
+		)
+	_check(desk_cols_ok, "S5-DeskComparison", "DESK Ticket #01 renders 3 side-by-side option cards with visible CASE FOR / RISKS without hover")
+
+	var prompt_txt := stage._hud._overlays._opening_prompt_body.text
+	var plain_copy_ok := (
+		prompt_txt.find("CCTV") != -1 and prompt_txt.find("badge") != -1 and prompt_txt.find("Deep") != -1
+		and pre_joined.find("CCTV") != -1 and pre_joined.find("door swipes") != -1 and pre_joined.find("Deep") != -1
+	)
+	_check(plain_copy_ok, "S5-PlainCopy", "Cycle-1 prompt & Ticket #01 explain CCTV, Badge Logs & Deep Word in plain language")
+
+	var desk_pre_semantic := pre_joined.find("%s][CCTV OFFLINE]" % SiloUITheme.HEX_CRIT) != -1
+
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_CHECK_EVIDENCE, {"channel": ITOperations.CHANNEL_CAMERA_BADGES})
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_CHECK_EVIDENCE, {"channel": ITOperations.CHANNEL_INFORMANT})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(ws.it_ops.has_room_visual_feed(ws, "l06_water_reservoir_tanks") and bool(ws.it_ops.active_incident.get("informant_checked", false)), "S5-Evidence", "Repairing CCTV & checking Deep Word verify both multi-channel evidence streams")
+
+	var post_joined := "\n".join(_collect_rich_texts(desk_tab))
+	var post_prov_l06 := _find_rich_containing(desk_tab, "[ROOM L06]")
+	_check(
+		prov_pre_ok and post_prov_l06.find("66%") != -1 and post_prov_l06.find("CCTV LIVE") != -1 and post_prov_l06.find("UNVERIFIED") == -1,
+		"S5-Provenance",
+		"DESK provenance tags L06/L09/TOP BAR/DEPT & updates L06 UNVERIFIED -> 66% + CCTV LIVE after check"
+	)
+	var desk_post_live := post_joined.find("%s][CCTV LIVE]" % SiloUITheme.HEX_OK) != -1
+
+	var wat_before := ws.habitat.water_air_pct
+	var eng_loy0 := float(ws.heads.get_head("engineering")["loyalty"])
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	_step_stage(stage, 2, 0.20)
+	_check(str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_AWAITING_FALLOUT and bool(ws.it_ops.signed_reports[0]["falsified"]), "S5-AlterReport", "Altering Ticket #01 routes parts to L09 & logs falsified IT signature")
+	var alter_ledger_ok := "\n".join(_collect_rich_texts(desk_tab)).find("%s][FALSIFIED]" % SiloUITheme.HEX_CRIT) != -1
+
+	ws.clock.set_speed(4.0)
+	_step_stage(stage, 80, 0.20)
+	_check(str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_RESOLVED and ws.habitat.water_air_pct < wat_before - 8.0 and float(ws.heads.get_head("engineering")["loyalty"]) < eng_loy0 - 10.0, "S5-Fallout", "Delayed L06 water crash & Engineering signature audit trigger visibly within 1 Cycle")
+
+	# Fresh start -> File Honestly -> L06 repaired cleanly + Council backlash
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	stage._open_desk_incident("l06_water_reservoir_tanks")
+	_step_stage(stage, 2, 0.05)
+	ws = stage.world_state
+	ws.habitat.it_compute = 100.0
+	var cn0 := float(ws.heads.get_head("council")["loyalty"])
+	var l06_w0 := float(ws.habitat.machines["l06_water_reservoir_tanks"]["wear"])
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	var honest_ledger_ok := "\n".join(_collect_rich_texts(desk_tab)).find("%s][VERIFIED]" % SiloUITheme.HEX_OK) != -1
+	_check(float(ws.habitat.machines["l06_water_reservoir_tanks"]["wear"]) < l06_w0 - 25.0 and float(ws.heads.get_head("council")["loyalty"]) < cn0 - 8.0, "S5-HonestBranch", "Filing Honestly delivers parts to L06, stabilizes water & triggers Council shortage backlash")
+	_check(
+		l06_cutaway_red and insp_semantic_ok and desk_pre_semantic and desk_post_live and alter_ledger_ok and honest_ledger_ok,
+		"S5-SemanticColors",
+		"Red CCTV OFFLINE, INSP blind/powered/open, DESK live/offline & FALSIFIED/VERIFIED use distinct semantic colors"
+	)
+
+
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
 	for _i in range(frames):
 		stage._process(dt)
+
+
+func _audit_ui_fonts(node: Node, stats: Dictionary) -> void:
+	if node is Label:
+		var lbl := node as Label
+		var fs := lbl.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Label(%s)=%d" % [lbl.text.left(20), fs])
+	elif node is Button:
+		var btn := node as Button
+		var fs := btn.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Button(%s)=%d" % [btn.text.left(20), fs])
+	elif node is RichTextLabel:
+		var rt := node as RichTextLabel
+		for key in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+			var fs := rt.get_theme_font_size(key)
+			stats["min_font"] = mini(int(stats["min_font"]), fs)
+			if fs < 12:
+				(stats["bad"] as Array).append("Rich(%s)=%d" % [key, fs])
+	elif node is HBoxContainer and node.get_child_count() == 2 and node.get_child(0) is Label and node.get_child(1) is Label:
+		var l0 := node.get_child(0) as Label
+		var l1 := node.get_child(1) as Label
+		if l0.text.length() <= 2 and l1.size_flags_horizontal == Control.SIZE_EXPAND_FILL:
+			stats["hdr_count"] = int(stats["hdr_count"]) + 1
+			var hfs := mini(l0.get_theme_font_size("font_size"), l1.get_theme_font_size("font_size"))
+			stats["min_hdr"] = mini(int(stats["min_hdr"]), hfs)
+	for child in node.get_children():
+		_audit_ui_fonts(child, stats)
+
+
+func _find_button_by_text(node: Node, target: String) -> Button:
+	if node is Button and (node as Button).text == target:
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button_by_text(child, target)
+		if found != null:
+			return found
+	return null
+
+
+func _collect_rich_texts(node: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	if node is RichTextLabel:
+		out.append((node as RichTextLabel).text)
+	for child in node.get_children():
+		out.append_array(_collect_rich_texts(child))
+	return out
+
+
+func _find_rich_containing(node: Node, needle: String) -> String:
+	for txt in _collect_rich_texts(node):
+		if txt.find(needle) != -1:
+			return txt
+	return ""
+
+
+func _find_desk_options_hbox(node: Node) -> HBoxContainer:
+	if node is HBoxContainer and node.get_child_count() == 3:
+		var ok := true
+		for child in node.get_children():
+			if not (child is PanelContainer):
+				ok = false
+				break
+		if ok:
+			return node as HBoxContainer
+	for child in node.get_children():
+		var found := _find_desk_options_hbox(child)
+		if found != null:
+			return found
+	return null
 
 
 func _check(cond: bool, tag: String, msg: String) -> void:

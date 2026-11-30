@@ -6,9 +6,9 @@ extends VBoxContainer
 signal command_requested(cmd_type: String, payload: Dictionary)
 signal focus_dweller_requested(dweller_id: int)
 
-var _flash_header: Label
+var _flash_title_lbl: Label
 var _flash_box: VBoxContainer
-var _inf_header: Label
+var _inf_title_lbl: Label
 var _inf_box: VBoxContainer
 
 var _last_sig: String = ""
@@ -21,30 +21,23 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	_flash_header = Label.new()
-	_flash_header.text = "EMERGENT AGITATORS & WHISTLEBLOWERS (0 / 5)"
-	_flash_header.add_theme_font_size_override("font_size", 11)
-	_flash_header.add_theme_color_override("font_color", Color(0.94, 0.36, 0.30, 1.0))
-	add_child(_flash_header)
+	var intro_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
+	add_child(intro_card)
+	var intro_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+	intro_rt.text = "[color=%s]Track emergent Agitators/Whistleblowers and direct your covert Informant network.[/color]" % SiloUITheme.HEX_PROSE
+	intro_card.add_child(intro_rt)
 
+	_flash_title_lbl = _add_framed_hdr(self, "⚠", "EMERGENT AGITATORS & WHISTLEBLOWERS (0 / 5)", SiloUITheme.COL_CRIT)
 	_flash_box = VBoxContainer.new()
 	_flash_box.add_theme_constant_override("separation", 6)
 	add_child(_flash_box)
 
 	add_child(HSeparator.new())
 
-	_inf_header = Label.new()
-	_inf_header.text = "COVERT INFORMANT NETWORK (0 / 8)"
-	_inf_header.add_theme_font_size_override("font_size", 11)
-	_inf_header.add_theme_color_override("font_color", Color(0.32, 0.86, 0.92, 1.0))
-	add_child(_inf_header)
-
-	var tip := Label.new()
-	tip.text = "Click any citizen on the cutaway -> INSPECT to recruit via Ration Perk, Favor, or Leverage."
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.add_theme_font_size_override("font_size", 10)
-	tip.add_theme_color_override("font_color", Color(0.62, 0.72, 0.76, 1.0))
-	add_child(tip)
+	_inf_title_lbl = _add_framed_hdr(self, "◈", "COVERT INFORMANT NETWORK (0 / 8)", SiloUITheme.COL_INTEL)
+	var tip_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
+	tip_rt.text = "[color=%s]Click any citizen on the cutaway -> INSPECT to recruit via Ration Perk, Favor, or Leverage.[/color]" % SiloUITheme.HEX_MUTED
+	add_child(tip_rt)
 
 	_inf_box = VBoxContainer.new()
 	_inf_box.add_theme_constant_override("separation", 6)
@@ -52,64 +45,73 @@ func _build_ui() -> void:
 
 
 func refresh(ws: WorldState) -> void:
+	if ws == null:
+		return
 	var sig := _compute_sig(ws)
 	if sig == _last_sig:
 		return
 	_last_sig = sig
 
-	var ags := ws.network.agitators
-	var infs := ws.network.informants
-	_flash_header.text = "EMERGENT AGITATORS & WHISTLEBLOWERS (%d / 5)" % ags.size()
-	_inf_header.text = "COVERT INFORMANT NETWORK (%d / 8)" % infs.size()
+	_flash_title_lbl.text = "EMERGENT AGITATORS & WHISTLEBLOWERS (%d / 5)" % ws.network.agitators.size()
+	_inf_title_lbl.text = "COVERT INFORMANT NETWORK (%d / 8)" % ws.network.informants.size()
 
-	_rebuild_flashpoints(ags)
-	_rebuild_informants(infs)
+	_rebuild_flashpoints(ws)
+	_rebuild_informants(ws)
 
 
 func _compute_sig(ws: WorldState) -> String:
-	var parts: PackedStringArray = PackedStringArray()
+	var parts: PackedStringArray = PackedStringArray(["sc%d" % int(round(ws.vault.smoke_cover_cycles * 10.0))])
 	for k in ws.network.agitators.keys():
+		var did := int(k)
 		var ag: Dictionary = ws.network.agitators[k]
-		parts.append("a%d:%d" % [int(k), int(round(float(ag["momentum"])))])
+		var rev := 1 if (did >= 0 and did < ws.dwellers.count and (ws.dwellers.badge_flags[did] & DwellerStore.BADGE_REVOKED) != 0) else 0
+		parts.append("a%d:%d:%d:%s:%s" % [
+			did, int(round(float(ag["momentum"]))), rev, str(ag.get("current_room", "")), str(ag.get("status", ""))
+		])
 	for k in ws.network.informants.keys():
+		var did := int(k)
 		var inf: Dictionary = ws.network.informants[k]
-		parts.append("i%d:%s:%s:%d" % [
-			int(k),
-			str(inf["order"]),
-			str(inf["watched_dept"]),
+		var cur_idx := ws.dwellers.current_room_idx[did] if (did >= 0 and did < ws.dwellers.count) else -1
+		var tgt_idx := ws.dwellers.target_room_idx[did] if (did >= 0 and did < ws.dwellers.count) else -1
+		var trust_i := int(round(ws.dwellers.trust_in_it[did])) if (did >= 0 and did < ws.dwellers.count) else 0
+		var cur_rid := ws.dwellers.room_ids[cur_idx] if (cur_idx >= 0 and cur_idx < ws.dwellers.room_ids.size()) else ""
+		var cctv_on := 1 if bool(ws.get_room(cur_rid).get("cctv_online", true)) else 0
+		parts.append("i%d:%s:%s:%d:%d:%d:%d:%d" % [
+			did, str(inf["order"]), str(inf["watched_dept"]),
 			1 if float(inf["cooldown_cycles"]) > 0.0 else 0,
+			cur_idx, tgt_idx, trust_i, cctv_on,
 		])
 	return "|".join(parts)
 
 
-func _rebuild_flashpoints(ags: Dictionary) -> void:
+func _rebuild_flashpoints(ws: WorldState) -> void:
 	for c in _flash_box.get_children():
+		_flash_box.remove_child(c)
 		c.queue_free()
 
+	var ags := ws.network.agitators
 	if ags.is_empty():
-		var empty := Label.new()
-		empty.text = "No active flashpoints. Severe tier grievance (>=68%) or high IT Suspicion (>=42%) organically spawns named Agitators & Whistleblowers."
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.add_theme_font_size_override("font_size", 10)
-		empty.add_theme_color_override("font_color", Color(0.64, 0.72, 0.76, 1.0))
-		_flash_box.add_child(empty)
+		var empty_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
+		_flash_box.add_child(empty_card)
+		var empty_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+		empty_rt.text = "[color=%s]No active flashpoints. Severe tier grievance (>=68%%) or high IT Suspicion (>=42%%) organically spawns named Agitators & Whistleblowers.[/color]" % SiloUITheme.HEX_MUTED
+		empty_card.add_child(empty_rt)
 		return
 
 	for k in ags.keys():
 		var did := int(k)
 		var ag: Dictionary = ags[k]
 		var is_wb := str(ag["kind"]) == "whistleblower"
-		var border := Color(0.90, 0.64, 0.24, 0.9) if is_wb else Color(0.92, 0.28, 0.26, 0.9)
+		var revoked := did >= 0 and did < ws.dwellers.count and (ws.dwellers.badge_flags[did] & DwellerStore.BADGE_REVOKED) != 0
+		var coopted := str(ag.get("status", "")) == "coopted"
+		var accent := SiloUITheme.COL_OK if coopted else (SiloUITheme.COL_WARN if (is_wb or revoked) else SiloUITheme.COL_CRIT)
+		var bg := SiloUITheme.COL_CRIT_BG if (not is_wb and not revoked and not coopted) else SiloUITheme.COL_BG_CARD
 
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _panel_style(Color(0.11, 0.075, 0.08, 0.96), border))
+		var card := SiloUITheme.make_card(accent, bg)
 		_flash_box.add_child(card)
-		var m := _margin(7, 5)
-		card.add_child(m)
-
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 5)
-		m.add_child(v)
+		v.add_theme_constant_override("separation", 6)
+		card.add_child(v)
 
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
@@ -124,85 +126,89 @@ func _rebuild_flashpoints(ags: Dictionary) -> void:
 
 		var tv := VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_theme_constant_override("separation", 2)
+		tv.add_theme_constant_override("separation", 3)
 		top.add_child(tv)
 
 		var hrow := HBoxContainer.new()
+		hrow.add_theme_constant_override("separation", 6)
 		tv.add_child(hrow)
-		var nm := Label.new()
-		nm.text = "%s [%s]" % [str(ag["name"]).to_upper(), "WHISTLEBLOWER" if is_wb else "AGITATOR"]
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm.add_theme_font_size_override("font_size", 10)
-		nm.add_theme_color_override("font_color", border.lightened(0.15))
-		hrow.add_child(nm)
+		var nm_rt := SiloUITheme.make_rich(SiloUITheme.FS_CARD)
+		nm_rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var kind_txt := "WHISTLEBLOWER" if is_wb else "AGITATOR"
+		var kind_hex := SiloUITheme.HEX_WARN if is_wb else SiloUITheme.HEX_CRIT
+		nm_rt.text = "[b][color=%s]%s[/color][/b] %s" % [SiloUITheme.HEX_PROSE, str(ag["name"]).to_upper(), SiloUITheme.bb_badge(kind_txt, kind_hex)]
+		hrow.add_child(nm_rt)
 
-		var loc := _make_btn("GO", Color(0.18, 0.22, 0.26, 1.0), "Fly camera directly to this flashpoint citizen on the cutaway.")
+		var loc := SiloUITheme.make_btn("GO", SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Fly camera directly to this flashpoint citizen on the cutaway.")
 		loc.pressed.connect(func() -> void: focus_dweller_requested.emit(did))
 		hrow.add_child(loc)
 
-		var meta := Label.new()
-		meta.text = "%s · MOMENTUM %d%%" % [str(ag["stratum"]), int(round(float(ag["momentum"])))]
-		meta.add_theme_font_size_override("font_size", 10)
-		meta.add_theme_color_override("font_color", Color(0.92, 0.80, 0.56, 1.0))
-		tv.add_child(meta)
-
-		var agenda := Label.new()
-		agenda.text = str(ag["agenda"])
-		agenda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		agenda.add_theme_font_size_override("font_size", 10)
-		agenda.add_theme_color_override("font_color", Color(0.76, 0.80, 0.84, 1.0))
-		tv.add_child(agenda)
+		var mom := float(ag["momentum"])
+		var st_badge := SiloUITheme.bb_badge("CO-OPTED", SiloUITheme.HEX_OK) if coopted else (SiloUITheme.bb_badge("SUPPRESSED", SiloUITheme.HEX_WARN) if revoked else SiloUITheme.bb_badge("ACTIVE", SiloUITheme.HEX_CRIT))
+		var cur_rid := str(ag.get("current_room", ""))
+		var rname := str(ws.get_room(cur_rid).get("name", cur_rid)) if not cur_rid.is_empty() else "Unknown"
+		var meta_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+		meta_rt.text = "%s  %s  %s\n%s\n[color=%s]%s[/color]" % [
+			st_badge,
+			SiloUITheme.bb_kv("MOMENTUM", "%d%%" % int(round(mom)), SiloUITheme.metric_hex(mom, false)),
+			SiloUITheme.bb_kv("STRATUM", str(ag["stratum"]), SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_kv("ROOM", rname, SiloUITheme.HEX_PROSE),
+			SiloUITheme.HEX_MUTED if revoked else SiloUITheme.HEX_PROSE, str(ag["agenda"]),
+		]
+		tv.add_child(meta_rt)
 
 		var acts := HBoxContainer.new()
-		acts.add_theme_constant_override("separation", 4)
+		acts.add_theme_constant_override("separation", 6)
 		v.add_child(acts)
 
-		var b_disc := _make_btn("DISCREDIT (18C)", Color(0.28, 0.20, 0.14, 1.0), "Leak fabricated dirt to slash Momentum by 55% (18 CMP · +4.0 Susp). Neutralized at 0%.")
+		var b_disc := SiloUITheme.make_btn("DISCREDIT (18C)", SiloUITheme.COL_AMBER_HDR, 28.0, SiloUITheme.FS_META, "Leak fabricated dirt to slash Momentum by 55% (18 CMP · +4.0 Susp). Neutralized at 0%.")
 		b_disc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_disc.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": did, "action": "discredit"})
 		)
 		acts.add_child(b_disc)
 
-		var b_coop := _make_btn("CO-OPT (20C)", Color(0.16, 0.28, 0.22, 1.0), "Quietly pacify and neutralize this Agitator/Whistleblower with covert perks (20 CMP · -2.0 Rations · +2.5 Susp).")
+		var b_coop := SiloUITheme.make_btn("CO-OPT (20C)", SiloUITheme.COL_OK, 28.0, SiloUITheme.FS_META, "Quietly pacify and neutralize this Agitator/Whistleblower with covert perks (20 CMP · -2.0 Rations · +2.5 Susp).")
 		b_coop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_coop.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": did, "action": "coopt"})
 		)
 		acts.add_child(b_coop)
 
-		var b_rev := _make_btn("REVOKE", Color(0.42, 0.14, 0.16, 1.0), "Hard Override: revoke Silo badge to suppress Momentum rapidly at higher Suspicion cost (12 CMP · +7.5 Susp).")
+		var b_rev := SiloUITheme.make_btn(
+			"RESTORE (12C)" if revoked else "REVOKE",
+			SiloUITheme.COL_INTEL if revoked else SiloUITheme.COL_CRIT, 28.0, SiloUITheme.FS_META,
+			"Reinstate this citizen's Silo badge clearance (12 CMP)." if revoked else "Hard Override: revoke Silo badge to suppress Momentum rapidly at higher Suspicion cost (12 CMP · +7.5 Susp)."
+		)
 		b_rev.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_TOGGLE_BADGE, {"dweller_id": did})
 		)
 		acts.add_child(b_rev)
 
 
-func _rebuild_informants(infs: Dictionary) -> void:
+func _rebuild_informants(ws: WorldState) -> void:
 	for c in _inf_box.get_children():
+		_inf_box.remove_child(c)
 		c.queue_free()
 
+	var infs := ws.network.informants
 	if infs.is_empty():
-		var empty := Label.new()
-		empty.text = "No covert assets active. Recruit citizens across Crown, Mids, or Deep to whisper counter-rumors and tail rival Department Heads."
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.add_theme_font_size_override("font_size", 10)
-		empty.add_theme_color_override("font_color", Color(0.64, 0.72, 0.76, 1.0))
-		_inf_box.add_child(empty)
+		var empty_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
+		_inf_box.add_child(empty_card)
+		var empty_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+		empty_rt.text = "[color=%s]No covert assets active. Recruit citizens across Crown, Mids, or Deep to whisper counter-rumors and tail rival Department Heads.[/color]" % SiloUITheme.HEX_MUTED
+		empty_card.add_child(empty_rt)
 		return
 
+	var smoke := ws.vault.smoke_cover_cycles
 	for k in infs.keys():
 		var did := int(k)
 		var inf: Dictionary = infs[k]
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _panel_style(Color(0.065, 0.105, 0.125, 0.96), Color(0.24, 0.72, 0.80, 0.85)))
+		var card := SiloUITheme.make_card(SiloUITheme.COL_INTEL, SiloUITheme.COL_BG_CARD)
 		_inf_box.add_child(card)
-		var m := _margin(7, 5)
-		card.add_child(m)
-
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 5)
-		m.add_child(v)
+		v.add_theme_constant_override("separation", 6)
+		card.add_child(v)
 
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
@@ -217,39 +223,50 @@ func _rebuild_informants(infs: Dictionary) -> void:
 
 		var tv := VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_theme_constant_override("separation", 2)
+		tv.add_theme_constant_override("separation", 3)
 		top.add_child(tv)
 
 		var hrow := HBoxContainer.new()
+		hrow.add_theme_constant_override("separation", 6)
 		tv.add_child(hrow)
-		var nm := Label.new()
-		nm.text = "%s · %s" % [str(inf["name"]).to_upper(), str(inf["stratum"])]
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm.add_theme_font_size_override("font_size", 10)
-		nm.add_theme_color_override("font_color", Color(0.36, 0.92, 0.98, 1.0))
-		hrow.add_child(nm)
+		var nm_rt := SiloUITheme.make_rich(SiloUITheme.FS_CARD)
+		nm_rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_rt.text = "[b][color=%s]%s[/color][/b] [color=%s]· %s (%s)[/color]" % [
+			SiloUITheme.HEX_INTEL, str(inf["name"]).to_upper(),
+			SiloUITheme.HEX_PROSE, str(inf["stratum"]), str(inf["department"]).to_upper(),
+		]
+		hrow.add_child(nm_rt)
 
-		var loc := _make_btn("GO", Color(0.14, 0.21, 0.25, 1.0), "Fly camera directly to this Informant on the cutaway.")
+		var loc := SiloUITheme.make_btn("GO", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Fly camera directly to this Informant on the cutaway.")
 		loc.pressed.connect(func() -> void: focus_dweller_requested.emit(did))
 		hrow.add_child(loc)
 
-		var status_txt := "WATCHING DECK (-0.35 Susp/Cyc)"
-		if str(inf["order"]) == ShadowNetwork.ORDER_WATCH_HEAD:
-			status_txt = "TAILING %s HEAD (-40%% Rig Cost)" % str(inf["watched_dept"]).to_upper()
-		var sub := Label.new()
-		sub.text = "%s · %s" % [str(inf["department"]).to_upper(), status_txt]
-		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sub.add_theme_font_size_override("font_size", 10)
-		sub.add_theme_color_override("font_color", Color(0.74, 0.84, 0.88, 1.0))
-		tv.add_child(sub)
+		var valid_d := did >= 0 and did < ws.dwellers.count
+		var cur_idx := ws.dwellers.current_room_idx[did] if valid_d else -1
+		var in_transit := valid_d and (cur_idx != ws.dwellers.target_room_idx[did])
+		var cur_rid := ws.dwellers.room_ids[cur_idx] if (cur_idx >= 0 and cur_idx < ws.dwellers.room_ids.size()) else str(inf.get("work_room", ""))
+		var rname := str(ws.get_room(cur_rid).get("name", cur_rid)) if not cur_rid.is_empty() else "Unknown"
+		var cctv_on := bool(ws.get_room(cur_rid).get("cctv_online", true)) if not cur_rid.is_empty() else true
+		var trust := float(ws.dwellers.trust_in_it[did]) if valid_d else 65.0
+		var is_tail := str(inf["order"]) == ShadowNetwork.ORDER_WATCH_HEAD
+		var order_txt := "TAILING %s (-40%% Rig)" % str(inf["watched_dept"]).to_upper() if is_tail else "WATCHING DECK (-0.35 Susp/Cyc)"
+
+		var sub_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+		sub_rt.text = "%s  %s\n%s  %s\n%s" % [
+			SiloUITheme.bb_kv("ROOM", rname + (" (TRANSIT)" if in_transit else ""), SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_kv("EYES", "CCTV COVERED" if cctv_on else "HUMAN EYES (BLIND SPOT)", SiloUITheme.HEX_OK if cctv_on else SiloUITheme.HEX_INTEL),
+			SiloUITheme.bb_kv("TRUST", "%d%%" % int(round(trust)), SiloUITheme.metric_hex(trust, true)),
+			SiloUITheme.bb_kv("SMOKE COVER", "%.1f cyc (2x Decay)" % smoke if smoke > 0.0 else "INACTIVE", SiloUITheme.HEX_INTEL if smoke > 0.0 else SiloUITheme.HEX_MUTED),
+			SiloUITheme.bb_kv("ORDER", order_txt, SiloUITheme.HEX_INTEL if is_tail else SiloUITheme.HEX_OK),
+		]
+		tv.add_child(sub_rt)
 
 		var acts := HBoxContainer.new()
-		acts.add_theme_constant_override("separation", 4)
+		acts.add_theme_constant_override("separation", 6)
 		v.add_child(acts)
 
-		var b_rum := _make_btn(
-			"WHISPER (10C)",
-			Color(0.14, 0.28, 0.28, 1.0),
+		var b_rum := SiloUITheme.make_btn(
+			"WHISPER (10C)", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META,
 			"Seed calming counter-rumors across %s (-4.8 Civil Unrest · -4.5 stratum grievance · 10 CMP · +1.5 Susp · 1.0 Cycle cooldown)." % str(inf["stratum"])
 		)
 		b_rum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -262,9 +279,16 @@ func _rebuild_informants(infs: Dictionary) -> void:
 		var target_dept := str(inf["department"])
 		if target_dept == "it":
 			target_dept = "security"
-		var b_tail := _make_btn(
-			"TAIL %s" % target_dept.left(3).to_upper(),
-			Color(0.20, 0.24, 0.32, 1.0),
+		var dept_codes := {
+			"deep_labor": "DEEP",
+			"engineering": "ENG",
+			"security": "SEC",
+			"council": "CNCL",
+			"medical": "MED",
+		}
+		var d_code := str(dept_codes.get(target_dept, target_dept.left(4).to_upper()))
+		var b_tail := SiloUITheme.make_btn(
+			"TAIL %s" % d_code, SiloUITheme.COL_AMBER_HDR, 28.0, SiloUITheme.FS_META,
 			"Assign informant to watch the %s Head (12 CMP · +2.0 Susp).\nCuts Aptitude Ledger rigging cost & Suspicion for %s by 40%% in HEADS [H]!" % [target_dept.to_upper(), target_dept.to_upper()]
 		)
 		b_tail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -273,7 +297,7 @@ func _rebuild_informants(infs: Dictionary) -> void:
 		)
 		acts.add_child(b_tail)
 
-		var b_cut := _make_btn("CUT", Color(0.32, 0.15, 0.16, 1.0), "Sever covert communications and dismiss this Informant cleanly.")
+		var b_cut := SiloUITheme.make_btn("CUT", SiloUITheme.COL_CRIT, 28.0, SiloUITheme.FS_META, "Sever covert communications and dismiss this Informant cleanly.")
 		b_cut.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_DISMISS_INFORMANT, {"dweller_id": did})
 		)
@@ -292,43 +316,12 @@ func _load_tex(path: String) -> Texture2D:
 	return null
 
 
-func _margin(h: int, v: int) -> MarginContainer:
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", h)
-	m.add_theme_constant_override("margin_right", h)
-	m.add_theme_constant_override("margin_top", v)
-	m.add_theme_constant_override("margin_bottom", v)
-	return m
-
-
-func _make_btn(text_label: String, bg_col: Color, tip: String = "") -> Button:
-	var btn := Button.new()
-	btn.text = text_label
-	btn.focus_mode = Control.FOCUS_NONE
-	if not tip.is_empty():
-		btn.tooltip_text = tip
-	btn.add_theme_font_size_override("font_size", 10)
-	btn.add_theme_color_override("font_color", Color(0.92, 0.95, 0.96, 1.0))
-	var sb := _panel_style(bg_col, bg_col.lightened(0.26))
-	sb.content_margin_left = 5
-	sb.content_margin_right = 5
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", _panel_style(bg_col.lightened(0.14), Color(0.91, 0.64, 0.29, 0.9)))
-	return btn
-
-
-func _panel_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_width_top = 1
-	sb.border_width_bottom = 1
-	sb.corner_radius_top_left = 2
-	sb.corner_radius_top_right = 2
-	sb.corner_radius_bottom_left = 2
-	sb.corner_radius_bottom_right = 2
-	return sb
+func _add_framed_hdr(parent: Control, icon: String, title: String, accent: Color) -> Label:
+	var panel := PanelContainer.new()
+	var sb := SiloUITheme.panel_style(SiloUITheme.COL_BG_INSET, Color(accent, 0.72), 1, 3, 8, 5)
+	sb.border_width_left = 3
+	panel.add_theme_stylebox_override("panel", sb)
+	parent.add_child(panel)
+	var row := SiloUITheme.make_section_header(icon, title, accent)
+	panel.add_child(row)
+	return row.get_child(1) as Label

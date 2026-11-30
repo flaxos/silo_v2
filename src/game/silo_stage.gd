@@ -12,6 +12,7 @@ const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
 const DEPT_CONFIG_PATH := "res://data/departments.json"
 const CHAINS_CONFIG_PATH := "res://data/event_chains.json"
 const CAMPAIGN_CONFIG_PATH := "res://data/campaign_config.json"
+const INCIDENTS_CONFIG_PATH := "res://data/it_incidents.json"
 
 var world_state: WorldState
 var sim_config: Dictionary = {}
@@ -20,6 +21,7 @@ var balance_config: Dictionary = {}
 var dept_config: Dictionary = {}
 var chains_config: Dictionary = {}
 var campaign_config: Dictionary = {}
+var incidents_config: Dictionary = {}
 
 var _backdrop_frame: SiloBackdropFrame
 var _spine_view: SpineShaftView
@@ -55,9 +57,10 @@ func _ready() -> void:
 	dept_config = _load_json(DEPT_CONFIG_PATH)
 	chains_config = _load_json(CHAINS_CONFIG_PATH)
 	campaign_config = _load_json(CAMPAIGN_CONFIG_PATH)
+	incidents_config = _load_json(INCIDENTS_CONFIG_PATH)
 
 	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false, incidents_config)
 
 	_light_tex = _create_radial_light_texture()
 	_unshaded_add_mat = CanvasItemMaterial.new()
@@ -178,19 +181,15 @@ func _build_scene_graph() -> void:
 
 	_backdrop_frame.configure(_shaft_rect, outer_rect, level_rows, slab_gap, spine_w, spine_levels)
 
-	# Camera setup — start cleanly framed slightly left-offset so right Ops Console doesn't crowd the Spine
+	# Camera setup — start cleanly framed in the unobstructed viewport left of the 560px Ops Console
 	_camera = CutawayCamera.new()
 	_camera.name = "CutawayCamera"
 	add_child(_camera)
 	_camera.make_current()
 
-	_overview_center = _shaft_rect.get_center() + Vector2(360.0, 0.0)
-	var vp_size := get_viewport_rect().size
-	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
-		vp_size = Vector2(1600.0, 900.0)
-	var zoom_x := (vp_size.x * 0.72) / maxf(total_shaft_w + 520.0, 1.0)
-	var zoom_y := (vp_size.y * 0.84) / maxf(total_shaft_h + 260.0, 1.0)
-	_overview_zoom = clampf(minf(zoom_x, zoom_y), 0.11, 0.55)
+	var ov := _compute_overview_target()
+	_overview_center = ov["center"]
+	_overview_zoom = ov["zoom"]
 	_camera.configure_bounds(outer_rect, _overview_center, _overview_zoom)
 
 	# Diegetic Tactical HUD
@@ -359,15 +358,22 @@ func _connect_hud() -> void:
 	_hud.level_jump_requested.connect(_fly_to_level)
 	_hud.focus_room_requested.connect(_focus_room)
 	_hud.focus_dweller_requested.connect(_focus_dweller)
+	_hud.open_desk_incident_requested.connect(_open_desk_incident)
 	_hud.mode_requested.connect(start_new_watch)
 	_hud.restart_requested.connect(_restart_watch)
+
+
+func _open_desk_incident(room_id: String) -> void:
+	if not room_id.is_empty():
+		_focus_room(room_id)
+	_hud.open_tab(InspectorPanel.TAB_DESK)
 
 
 func start_new_watch(mode: String = CampaignDirector.MODE_CAMPAIGN, unlock_all: bool = false, seed_val: int = 1337) -> void:
 	if world_state != null:
 		world_state.dispose()
 	world_state = WorldState.new(seed_val)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config)
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
 	_set_selected_room("l06_water_reservoir_tanks")
@@ -401,6 +407,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_I:
 				_hud.open_tab(InspectorPanel.TAB_INSPECT)
+				get_viewport().set_input_as_handled()
+			KEY_T:
+				_hud.open_tab(InspectorPanel.TAB_DESK)
 				get_viewport().set_input_as_handled()
 			KEY_H:
 				_hud.open_tab(InspectorPanel.TAB_HEADS)
@@ -461,7 +470,9 @@ func _refresh_visuals(_delta: float) -> void:
 		var state := world_state.get_room_power_state(room_id)
 		var cstate := str(rdata.get("crisis_state", VaultAndCrises.CRISIS_NONE))
 		var tapped := float(rdata.get("wiretap_cycles", 0.0)) > 0.0
-		view.update_lighting(state, _elapsed_time, cstate, tapped)
+		var cctv_on := bool(rdata.get("cctv_online", true))
+		var inf_eyes := world_state.it_ops.has_informant_in_room(world_state, room_id)
+		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes)
 
 	var interp_dt := 0.0 if world_state.clock.paused else world_state.sim_accumulator
 	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms, interp_dt)
@@ -506,6 +517,32 @@ func _set_selected_room(room_id: String) -> void:
 		(_room_views[_selected_room_id] as RoomBayView).set_selected(true)
 
 
+func _get_right_hud_width() -> float:
+	if _hud == null or _hud.inspector == null or _hud.inspector.visible:
+		return 622.0
+	return 54.0
+
+
+func _compute_overview_target() -> Dictionary:
+	var vp_size := get_viewport_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		vp_size = Vector2(1600.0, 900.0)
+	var right_hud_w := _get_right_hud_width()
+	var top_hud_h := 80.0
+	var usable_w := maxf(vp_size.x - right_hud_w, 320.0)
+	var usable_h := maxf(vp_size.y - top_hud_h, 300.0)
+	var zoom_x := (usable_w * 0.90) / maxf(_shaft_rect.size.x + 520.0, 1.0)
+	var zoom_y := (usable_h * 0.91) / maxf(_shaft_rect.size.y + 620.0, 1.0)
+	var z := clampf(minf(zoom_x, zoom_y), 0.11, 0.55)
+	var visual_center_x := _shaft_rect.get_center().x - 183.0
+	var pan_x := (right_hud_w * 0.5) / z
+	var pan_y := -(top_hud_h * 0.5) / z
+	return {
+		"center": Vector2(visual_center_x + pan_x, _shaft_rect.get_center().y + pan_y),
+		"zoom": z,
+	}
+
+
 func _focus_room(room_id: String) -> void:
 	if not _room_rect_map.has(room_id):
 		return
@@ -514,8 +551,10 @@ func _focus_room(room_id: String) -> void:
 	_set_selected_room(room_id)
 	_hud.open_tab(InspectorPanel.TAB_INSPECT)
 	var rect: Rect2 = _room_rect_map[room_id]
-	var z := 0.44 if rect.size.x > 1800.0 else 0.68
-	_camera.fly_to(rect.get_center() + Vector2(180.0, 0.0), z)
+	var z := 0.34 if rect.size.x > 2400.0 else (0.44 if rect.size.x > 1800.0 else 0.68)
+	var pan_x := (_get_right_hud_width() * 0.5) / z
+	var pan_y := -(80.0 * 0.5) / z
+	_camera.fly_to(rect.get_center() + Vector2(pan_x, pan_y), z)
 
 
 func _focus_dweller(dweller_id: int) -> void:
@@ -529,7 +568,10 @@ func _focus_dweller(dweller_id: int) -> void:
 		if _room_rect_map.has(rid):
 			pos = (_room_rect_map[rid] as Rect2).get_center()
 	_hud.open_tab(InspectorPanel.TAB_INSPECT)
-	_camera.fly_to(pos + Vector2(160.0, 0.0), 0.78)
+	var z := 0.78
+	var pan_x := (_get_right_hud_width() * 0.5) / z
+	var pan_y := -(80.0 * 0.5) / z
+	_camera.fly_to(pos + Vector2(pan_x, pan_y), z)
 
 
 func _pick_room_at_world(world_pos: Vector2) -> String:
@@ -541,6 +583,9 @@ func _pick_room_at_world(world_pos: Vector2) -> String:
 
 
 func _fly_to_overview() -> void:
+	var ov := _compute_overview_target()
+	_overview_center = ov["center"]
+	_overview_zoom = ov["zoom"]
 	_camera.fly_to(_overview_center, _overview_zoom)
 
 
@@ -550,7 +595,9 @@ func _fly_to_level(level_num: int) -> void:
 		var target_y := float(_level_centers_y[level_num])
 		if level_num == 9 and _level_centers_y.has(10):
 			target_y = (float(_level_centers_y[9]) + float(_level_centers_y[10])) * 0.5
-		_camera.fly_to(Vector2(240.0, target_y), target_z)
+		var pan_x := (_get_right_hud_width() * 0.5) / target_z
+		var pan_y := -(80.0 * 0.5) / target_z
+		_camera.fly_to(Vector2(pan_x, target_y + pan_y), target_z)
 
 
 func _create_radial_light_texture() -> GradientTexture2D:

@@ -11,7 +11,7 @@ const MAX_DWELLER_COUNT := 10000
 
 const REQUIRED_SECTIONS: Array[String] = [
 	"rng", "clock", "rooms", "dwellers", "habitat",
-	"heads", "shadow_ops", "network", "vault", "campaign",
+	"heads", "shadow_ops", "network", "vault", "campaign", "it_ops",
 ]
 
 const REQUIRED_DWELLER_ARRAYS: Array[String] = [
@@ -218,6 +218,10 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 	if mode_str != CampaignDirector.MODE_CAMPAIGN and mode_str != CampaignDirector.MODE_ENDLESS:
 		return "invalid_campaign_mode"
 
+	var itd: Dictionary = data["it_ops"]
+	if not (itd.get("active_incident", null) is Dictionary) or not (itd.get("completed_incidents", null) is Array) or not (itd.get("signed_reports", null) is Array):
+		return "invalid_it_ops"
+
 	return ""
 
 
@@ -334,6 +338,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 			"secret_cursor": v._secret_cursor,
 		},
 		"campaign": ws.campaign.to_dict(),
+		"it_ops": ws.it_ops.to_dict(),
 	}
 
 
@@ -482,8 +487,9 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	v._dilemma_cursor = int(vd.get("dilemma_cursor", 0))
 	v._secret_cursor = int(vd.get("secret_cursor", 0))
 
-	# 10. CampaignDirector
+	# 10. CampaignDirector & 11. ITOperations
 	ws.campaign.from_dict(data["campaign"])
+	ws.it_ops.from_dict(data["it_ops"])
 	return true
 
 

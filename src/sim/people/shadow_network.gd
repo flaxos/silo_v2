@@ -273,7 +273,7 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"suspicion_dropped": int(round(relief)),
 	}
 	vault_handover_log.push_front(record)
-	pending_handover = record
+	pending_handover = record.duplicate(true)
 	it_shadow.clear()
 
 	ws.shadow_ops.push_alert(
@@ -287,7 +287,7 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 
 
 func acknowledge_handover() -> void:
-	pending_handover.clear()
+	pending_handover = {}
 
 
 func execute_rig_rival_aptitude(
