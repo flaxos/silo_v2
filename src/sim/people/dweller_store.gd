@@ -18,6 +18,12 @@ const DEPT_DEEP_LABOR := 5
 const BADGE_REVOKED := 1
 const BADGE_WATCH := 2
 
+const ROLE_NONE := 0
+const ROLE_INFORMANT := 1
+const ROLE_IT_SHADOW := 2
+const ROLE_RIVAL_SHADOW := 4
+const ROLE_AGITATOR := 8
+
 const FIRST_NAMES: Array[String] = [
 	"Mara", "Kael", "Sera", "Jorin", "Tessa", "Dax", "Lina", "Orin", "Nora", "Vek",
 	"Hana", "Bram", "Yara", "Caleb", "Mina", "Soren", "Rhea", "Tovin", "Elara", "Milo",
@@ -64,6 +70,12 @@ var rumor_id: PackedInt32Array = PackedInt32Array()
 var badge_flags: PackedInt32Array = PackedInt32Array()
 var last_badge_room_idx: PackedInt32Array = PackedInt32Array()
 var last_badge_cycle: PackedInt32Array = PackedInt32Array()
+
+# Sprint 2 compact aptitude & covert-role columns (1 byte each -> zero tick bloat)
+var tech_skill: PackedByteArray = PackedByteArray()
+var discretion: PackedByteArray = PackedByteArray()
+var ambition: PackedByteArray = PackedByteArray()
+var role_flags: PackedByteArray = PackedByteArray()
 
 # Per-room aggregated counts updated each tick (no per-frame dictionary churn)
 var room_occupant_counts: PackedInt32Array = PackedInt32Array()
@@ -207,6 +219,16 @@ func generate(
 		badge_flags[i] = 0
 		last_badge_room_idx[i] = current_room_idx[i]
 		last_badge_cycle[i] = 0
+
+		# Deterministic aptitude traits aligned subtly with department & role
+		var dept_i := department[i]
+		var tech_base := 58 if dept_i == DEPT_IT else (50 if dept_i == DEPT_ENGINEERING else 34)
+		var disc_base := 52 if (dept_i == DEPT_IT or porter_flag == 1 or dept_i == DEPT_MEDICAL) else 40
+		var amb_base := 52 if (st == STRATUM_CROWN or dept_i == DEPT_SECURITY) else 42
+		tech_skill[i] = clampi(tech_base + rng.range_int(-22, 38), 15, 98)
+		discretion[i] = clampi(disc_base + rng.range_int(-24, 42), 15, 98)
+		ambition[i] = clampi(amb_base + rng.range_int(-26, 44), 15, 98)
+		role_flags[i] = ROLE_NONE
 
 	_recompute_aggregates()
 
@@ -461,7 +483,123 @@ func get_citizen_dossier(idx: int, rumor_lookup: Dictionary) -> Dictionary:
 		"badge_revoked": (badge_flags[idx] & BADGE_REVOKED) != 0,
 		"last_badge_room": room_ids[last_badge_room_idx[idx]],
 		"last_badge_cycle": last_badge_cycle[idx],
+		"tech_skill": int(tech_skill[idx]),
+		"discretion": int(discretion[idx]),
+		"ambition": int(ambition[idx]),
+		"role_flags": int(role_flags[idx]),
+		"is_informant": (role_flags[idx] & ROLE_INFORMANT) != 0,
+		"is_it_shadow": (role_flags[idx] & ROLE_IT_SHADOW) != 0,
+		"is_rival_shadow": (role_flags[idx] & ROLE_RIVAL_SHADOW) != 0,
+		"is_agitator": (role_flags[idx] & ROLE_AGITATOR) != 0,
 	}
+
+
+func set_role_flag(idx: int, flag: int, enabled: bool) -> void:
+	if idx < 0 or idx >= count:
+		return
+	if enabled:
+		role_flags[idx] = role_flags[idx] | flag
+	else:
+		role_flags[idx] = role_flags[idx] & (~flag)
+
+
+func has_role_flag(idx: int, flag: int) -> bool:
+	if idx < 0 or idx >= count:
+		return false
+	return (role_flags[idx] & flag) != 0
+
+
+func reassign_work_room(idx: int, room_id: String, new_dept: int = -1) -> void:
+	if idx < 0 or idx >= count or not room_id_to_idx.has(room_id):
+		return
+	work_room_idx[idx] = int(room_id_to_idx[room_id])
+	if new_dept >= 0 and new_dept < DEPT_NAMES.size():
+		department[idx] = new_dept
+
+
+func age_one_year() -> void:
+	for i in range(count):
+		ages[i] = mini(ages[i] + 1, 92)
+
+
+func seed_stratum_rumor(target_stratum: int, p_rumor_id: int, fraction: float, rng: SeededRandom) -> void:
+	for i in range(count):
+		if target_stratum >= 0 and stratum[i] != target_stratum:
+			continue
+		if rng.chance(fraction):
+			rumor_id[i] = p_rumor_id
+
+
+func find_shadow_candidates(filter_mode: String = "balanced", limit: int = 8) -> Array[Dictionary]:
+	## Filters the real 800-1,200 persistent population for IT Shadow candidates.
+	var scored: Array[Dictionary] = []
+	for i in range(count):
+		if ages[i] < 20 or ages[i] > 52:
+			continue
+		if (badge_flags[i] & BADGE_REVOKED) != 0:
+			continue
+		if (role_flags[i] & (ROLE_IT_SHADOW | ROLE_RIVAL_SHADOW | ROLE_AGITATOR)) != 0:
+			continue
+		var t := float(tech_skill[i])
+		var d := float(discretion[i])
+		var a := float(ambition[i])
+		var l := trust_in_it[i]
+		var score := 0.0
+		match filter_mode:
+			"tech":
+				score = t * 1.45 + d * 0.35 + l * 0.25
+			"discretion":
+				score = d * 1.50 + t * 0.30 + l * 0.30
+			"loyalty":
+				score = l * 1.50 + d * 0.35 + t * 0.25 - a * 0.20
+			_:
+				score = t * 0.72 + d * 0.68 + l * 0.50 + (8.0 if department[i] == DEPT_IT else 0.0)
+		scored.append({
+			"id": i,
+			"name": names[i],
+			"age": ages[i],
+			"stratum": STRATUM_NAMES[clampi(stratum[i], 0, 2)],
+			"department": DEPT_NAMES[clampi(department[i], 0, DEPT_NAMES.size() - 1)],
+			"work_room": room_ids[work_room_idx[i]],
+			"tech_skill": int(tech_skill[i]),
+			"discretion": int(discretion[i]),
+			"ambition": int(ambition[i]),
+			"trust_in_it": int(round(trust_in_it[i])),
+			"score": score,
+		})
+	scored.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["score"]) > float(y["score"]))
+	if scored.size() > limit:
+		scored.resize(limit)
+	return scored
+
+
+func find_department_candidates(dept_id_str: String, limit: int = 4, exclude_ids: Array[int] = []) -> Array[Dictionary]:
+	var d_int := _dept_from_str(dept_id_str)
+	var out: Array[Dictionary] = []
+	for i in range(count):
+		if department[i] != d_int or i in exclude_ids:
+			continue
+		if ages[i] < 24 or ages[i] > 50:
+			continue
+		if (badge_flags[i] & BADGE_REVOKED) != 0:
+			continue
+		if (role_flags[i] & (ROLE_IT_SHADOW | ROLE_RIVAL_SHADOW | ROLE_AGITATOR)) != 0:
+			continue
+		var score := float(tech_skill[i]) * 0.5 + float(ambition[i]) * 0.5 + float(discretion[i]) * 0.25
+		out.append({
+			"id": i,
+			"name": names[i],
+			"age": ages[i],
+			"tech_skill": int(tech_skill[i]),
+			"discretion": int(discretion[i]),
+			"ambition": int(ambition[i]),
+			"trust_in_it": trust_in_it[i],
+			"score": score,
+		})
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["score"]) > float(y["score"]))
+	if out.size() > limit:
+		out.resize(limit)
+	return out
 
 
 func toggle_badge_revoked(idx: int) -> bool:
@@ -506,6 +644,10 @@ func _allocate_arrays(n: int) -> void:
 	badge_flags.resize(n)
 	last_badge_room_idx.resize(n)
 	last_badge_cycle.resize(n)
+	tech_skill.resize(n)
+	discretion.resize(n)
+	ambition.resize(n)
+	role_flags.resize(n)
 
 
 func _build_porter_pools() -> void:

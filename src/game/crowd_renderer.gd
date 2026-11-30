@@ -6,7 +6,7 @@ extends Node2D
 ## Zero per-citizen scene nodes!
 
 const CITIZEN_SIZE := Vector2(26.0, 46.0)
-const PORTER_SIZE := Vector2(32.0, 50.0)
+const PORTER_SIZE := Vector2(32.0, 46.0)
 
 const DEPT_COLORS: Array[Color] = [
 	Color(0.84, 0.74, 0.52, 1.0), # 0: Council (warm gold-slate)
@@ -19,6 +19,10 @@ const DEPT_COLORS: Array[Color] = [
 const COL_PORTER := Color(0.96, 0.76, 0.34, 1.0)
 const COL_AGGRIEVED := Color(0.96, 0.32, 0.26, 1.0)
 const COL_REVOKED := Color(0.72, 0.28, 0.78, 1.0)
+const COL_IT_SHADOW := Color(0.30, 1.0, 0.68, 1.0)
+const COL_INFORMANT := Color(0.28, 0.92, 0.98, 1.0)
+const COL_RIVAL_SHADOW := Color(0.98, 0.78, 0.34, 1.0)
+const COL_AGITATOR_HI := Color(1.0, 0.78, 0.22, 1.0)
 const COL_BACK_TINT := Color(0.55, 0.58, 0.64, 0.92)
 
 var _back_citizens: MultiMeshInstance2D
@@ -114,6 +118,8 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float) -> void:
 
 	var spine_hw := _spine_view.spine_width * 0.5
 	var helix_r := spine_hw * 0.656
+	var pulse := 0.5 + 0.5 * sin(elapsed_time * 6.5)
+	var markers: Array[Dictionary] = []
 
 	for i in range(n):
 		var cur := dwellers.current_room_idx[i]
@@ -198,9 +204,21 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float) -> void:
 		var draw_pos := Vector2(pos.x, pos.y - half_h + 2.0)
 		_world_positions[i] = draw_pos
 
-		# Determine jumpsuit color + grievance / badge-revoked tint
+		# Determine jumpsuit color + covert role & grievance / badge-revoked tells
+		var rflag := int(dwellers.role_flags[i])
 		var base_col := COL_PORTER if porter else DEPT_COLORS[clampi(dwellers.department[i], 0, DEPT_COLORS.size() - 1)]
-		if (dwellers.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
+		if (rflag & DwellerStore.ROLE_AGITATOR) != 0:
+			base_col = COL_AGGRIEVED.lerp(COL_AGITATOR_HI, pulse)
+			markers.append({"pos": draw_pos, "col": base_col, "size": 7.0})
+		elif (rflag & DwellerStore.ROLE_IT_SHADOW) != 0:
+			base_col = COL_IT_SHADOW
+			markers.append({"pos": draw_pos, "col": COL_IT_SHADOW, "size": 6.5})
+		elif (rflag & DwellerStore.ROLE_INFORMANT) != 0:
+			base_col = COL_INFORMANT
+			markers.append({"pos": draw_pos, "col": COL_INFORMANT, "size": 5.0})
+		elif (rflag & DwellerStore.ROLE_RIVAL_SHADOW) != 0:
+			base_col = base_col.lerp(COL_RIVAL_SHADOW, 0.48)
+		elif (dwellers.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
 			base_col = base_col.lerp(COL_REVOKED, 0.65)
 		elif dwellers.grievance[i] > 65.0:
 			var heat := clampf((dwellers.grievance[i] - 65.0) / 35.0, 0.0, 0.85)
@@ -233,12 +251,13 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float) -> void:
 	bp_mm.visible_instance_count = bp_i
 	fp_mm.visible_instance_count = fp_i
 
+	_reticle_drawer.markers = markers
 	if _selected_dweller_id >= 0 and _selected_dweller_id < n:
 		_reticle_drawer.target_pos = _world_positions[_selected_dweller_id]
 		_reticle_drawer.active = true
-		_reticle_drawer.queue_redraw()
 	else:
 		_reticle_drawer.active = false
+	_reticle_drawer.queue_redraw()
 
 
 func pick_citizen_at(world_pos: Vector2, max_radius: float = 26.0) -> int:
@@ -282,7 +301,7 @@ func _build_silhouette_texture(with_pack: bool) -> ImageTexture:
 	## Creates a crisp hand-inked-style industrial worker/porter silhouette texture
 	## (light neutral body tinted per-instance + dark ink outline + cargo pack for Porters).
 	var w := 32 if with_pack else 26
-	var h := 50 if with_pack else 46
+	var h := 46
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 
@@ -323,14 +342,31 @@ func _build_silhouette_texture(with_pack: bool) -> ImageTexture:
 	fill_rect.call(cx - 4, 31, 3, 11, suit.darkened(0.18))
 	fill_rect.call(cx + 2, 31, 3, 11, suit.darkened(0.18))
 
+	# QuadMesh in Godot 2D MultiMeshInstance2D maps UV v=0 to +Y (bottom on screen)
+	# and v=1 to -Y (top on screen). Flip vertically so boots stand on the floor!
+	img.flip_y()
 	return ImageTexture.create_from_image(img)
 
 
 class _SelectionReticle extends Node2D:
 	var active: bool = false
 	var target_pos: Vector2 = Vector2.ZERO
+	var markers: Array[Dictionary] = []
 
 	func _draw() -> void:
+		for m in markers:
+			var p: Vector2 = m["pos"]
+			var c: Color = m["col"]
+			var sz: float = float(m["size"])
+			var top := p + Vector2(0.0, -34.0)
+			var pts := PackedVector2Array([
+				top + Vector2(0.0, -sz),
+				top + Vector2(sz * 0.78, 0.0),
+				top + Vector2(0.0, sz),
+				top + Vector2(-sz * 0.78, 0.0),
+			])
+			draw_colored_polygon(pts, c)
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.05, 0.07, 0.09, 0.9), 1.4)
 		if not active:
 			return
 		var col := Color(0.28, 0.92, 0.58, 0.96)

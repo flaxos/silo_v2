@@ -112,5 +112,30 @@ func run_tests(ctx: Variant) -> void:
 	stage._process(0.05)
 	ctx.assert_true(stage.world_state.is_room_door_locked("l02_security_hq"), "Hard Override locks room via CommandBus + _process")
 
+	# Verify Sprint 2 all 5 HUD tabs (INSPECT, OPS, SHADOW, NET, HEADS), tooltips & jump-to-citizen
+	for tab_idx in range(5):
+		stage._hud.open_tab(tab_idx)
+		stage._process(0.02)
+	stage._focus_dweller(0)
+	stage._process(0.02)
+	ctx.assert_eq(stage._selected_dweller_id, 0, "Focus dweller selects target citizen cleanly on SiloStage")
+
+	# Regression: Verify MultiMesh QuadMesh silhouette texture is flipped so boots stand on floor (v~0) and head is at top (v~1)
+	var cit_img: Image = stage._crowd_renderer._front_citizens.texture.get_image()
+	var cx: int = cit_img.get_width() / 2
+	var leg_left_opaque := cit_img.get_pixel(cx - 3, 6).a > 0.5
+	var leg_right_opaque := cit_img.get_pixel(cx + 3, 6).a > 0.5
+	var leg_gap_clear := cit_img.get_pixel(cx, 6).a < 0.1
+	var head_center_opaque := cit_img.get_pixel(cx, 38).a > 0.5
+	ctx.assert_true(leg_left_opaque and leg_right_opaque and leg_gap_clear and head_center_opaque, "Dweller QuadMesh silhouette places two legs at floor UV and head at top UV (upright)")
+
+	# Regression: Verify styled tooltips exist on core HUD controls & all 5 console tabs
+	var tabs_with_tips := 0
+	for tb in stage._hud.inspector._tab_buttons:
+		if not (tb as Button).tooltip_text.is_empty():
+			tabs_with_tips += 1
+	ctx.assert_eq(tabs_with_tips, 5, "All 5 console tab buttons carry explanatory tooltips")
+	ctx.assert_true(not stage._hud._pause_btn.tooltip_text.is_empty() and not stage._hud._hab_lbl.tooltip_text.is_empty(), "Top telemetry chips and speed controls carry helper tooltips")
+
 	tree.root.remove_child(stage)
 	stage.free()

@@ -128,7 +128,7 @@ Each room tracks lighting/power state, machine wear, active workers, crowd densi
 ## 7. Campaign & Multi-Generational Endless Mode
 
 ### Phase 1: "First Watch" Campaign (30 Watch Cycles / ~2.5 Silo Years)
-- **Opening Hook (Diegetic Tutorial):** Your predecessor — the dying Head of IT — hands you the physical key to the **Legacy Vault**. You *begin* the game stepping up from IT Shadow to Head of IT, immediately choosing your own Shadow while inheriting three quietly ticking problems.
+- **Opening Hook (Diegetic Guided Missions / UAT-as-Tutorial):** Your predecessor — the dying Head of IT — hands you the physical key to the **Legacy Vault**. You *begin* the game stepping up from IT Shadow to Head of IT through a crisp, skippable **Guided Watch Missions** track that teaches every core mechanic hands-on inside the live cutaway (inspecting faults, spoofing/framing, training your Shadow, recruiting Deep informants, rigging a rival Head's succession, and countering an emergent Agitator) — keeping simulation depth intact while avoiding UI overload.
 - **Act I (Cycles 1–10 — Inherited Decay):** Learn telemetry, brownout triage, Porter dispatch routing along The Spine, and subtle spoofing/framing while selecting your IT Shadow.
 - **Act II (Cycles 11–20 — Faction Fracture):** Rival Department Head succession struggle, emergent Deep-tier agitators, covert informant recruiting, contraband relic & blackmail chains.
 - **Act III (Cycles 21–30 — The Great Strain):** Compounding Deep infrastructure failure collides with a political crisis (Rebel Push vs. Council Crackdown vs. Topside Lens Anomaly).
