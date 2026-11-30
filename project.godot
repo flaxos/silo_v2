@@ -1,0 +1,36 @@
+; Engine configuration file.
+; SILO v2 — Subterranean Institutional Thriller & Cutaway Survival Management
+
+config_version=5
+
+[application]
+
+config/name="SILO v2"
+config/description="Subterranean institutional thriller and cutaway survival management game."
+config/version="0.1.0"
+run/main_scene="res://src/game/silo_stage.tscn"
+config/features=PackedStringArray("4.4", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+textures/canvas_textures/default_texture_filter=1
+environment/defaults/default_clear_color=Color(0.031, 0.039, 0.047, 1)
+2d/snap/snap_2d_transforms_to_pixel=false
+
+[debug]
+
+settings/stdout/verbose_stdout=false
+
+[filesystem]
+
+import/fbx/enabled=false

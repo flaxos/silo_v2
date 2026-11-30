@@ -4,8 +4,9 @@ SILO v2 — AI Art Asset Compiler & QA Preview Generator
 ======================================================
 Transforms raw AI-generated images (art/raw/) into cohesive, Godot 4-ready assets (assets/):
   - Exact grid scaling / cropping (room backdrops, portraits, prop sheets)
-  - Optional sheet slicing (NxM grids -> individual assets from 1 AI generation!)
-  - Chroma-key / solid-background alpha extraction + edge de-fringing for props
+  - Smart auto-gutter sheet slicing for chroma-key prop sheets (zero clipped sprites!)
+  - Configurable cell inset trimming for contact portrait sheets
+  - Chroma-excess background removal + JPEG halo despill for #FF00FF prop sheets
   - Style-Bible tonal & palette harmonization (kills the "pasted-together" AI look)
   - Multi-scale Sobel Normal Map generation (_n.png) for Godot 2D PointLight2D
   - Emission Mask generation (_e.png) for glowing lamps, CRT screens & LEDs
@@ -68,14 +69,15 @@ def harmonize_palette(img_rgba: Image.Image, bible: dict[str, Any], strength: fl
 
     luma = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2])[..., None]
 
-    # Build a smooth 3-stop tonal target curve from luminance
     w_shadow = np.clip(1.0 - luma * 2.2, 0.0, 1.0)
     w_high = np.clip((luma - 0.55) * 2.2, 0.0, 1.0)
     w_mid = np.clip(1.0 - w_shadow - w_high, 0.0, 1.0)
 
-    # Preserve strong cool/cyan/green CRT hues so we don't muddy glowing terminals
+    # Preserve cool CRT cyan/green glows and crimson emergency beacons
     is_cool_glow = np.clip((rgb[..., 1:2] + rgb[..., 2:3]) * 0.5 - rgb[..., 0:1], 0.0, 1.0)
-    effective_strength = strength * (1.0 - 0.75 * np.clip(is_cool_glow * 3.0, 0.0, 1.0))
+    is_red_glow = np.clip(rgb[..., 0:1] - np.maximum(rgb[..., 1:2], rgb[..., 2:3]), 0.0, 1.0)
+    protect = np.clip(np.maximum(is_cool_glow, is_red_glow) * 3.0, 0.0, 1.0)
+    effective_strength = strength * (1.0 - 0.75 * protect)
 
     graded = (
         rgb * (1.0 - effective_strength)
@@ -83,39 +85,98 @@ def harmonize_palette(img_rgba: Image.Image, bible: dict[str, Any], strength: fl
         * effective_strength
     )
 
-    # Gentle S-curve micro-contrast for gritty depth
     graded = np.clip(graded, 0.0, 1.0)
     out = np.concatenate([graded, alpha], axis=-1)
     return Image.fromarray((out * 255.0 + 0.5).astype(np.uint8), mode="RGBA")
 
 
-def remove_chroma_background(img_rgba: Image.Image, key_hex: str = "#FF00FF", tolerance: float = 0.28) -> Image.Image:
+def remove_chroma_background(
+    img_rgba: Image.Image,
+    key_hex: str = "#FF00FF",
+    tolerance: float = 0.28,
+) -> Image.Image:
     """
-    Removes a solid chroma-key backdrop (default #FF00FF) from isolated props with
-    smooth alpha feathering and magenta spill suppression along edges.
+    Studio-grade chroma-key extraction for JPEG/PNG sprite sheets.
+    For #FF00FF magenta keys, uses chroma-excess (min(R, B) - G) which cleanly
+    catches BOTH pure #FF00FF and dark JPEG-blended magenta outlines/mesh gaps
+    while preserving pure crimson lights, copper coils, amber lamps, and steel.
     """
     arr = np.asarray(img_rgba, dtype=np.float32) / 255.0
-    rgb = arr[..., :3]
-    key = hex_to_rgb01(key_hex)
+    rgb = arr[..., :3].copy()
 
-    # Color distance to chroma key
-    dist = np.linalg.norm(rgb - key[None, None, :], axis=-1)
-    # Soft transition band
-    low = tolerance * 0.65
-    high = tolerance * 1.35
-    alpha = np.clip((dist - low) / max(high - low, 1e-5), 0.0, 1.0)
-
-    # Spill suppression on semi-transparent boundary pixels (magenta has high R+B, low G)
     if key_hex.upper() == "#FF00FF":
-        spill = np.maximum(0.0, np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1])
-        edge_mask = np.clip((1.0 - alpha) * 1.5, 0.0, 1.0)
-        rgb = rgb.copy()
-        rgb[..., 0] = np.clip(rgb[..., 0] - spill * edge_mask * 0.85, 0.0, 1.0)
-        rgb[..., 2] = np.clip(rgb[..., 2] - spill * edge_mask * 0.85, 0.0, 1.0)
+        r = rgb[..., 0]
+        g = rgb[..., 1]
+        b = rgb[..., 2]
+        # Magenta excess is high wherever BOTH R and B dominate G (pure red has low B -> ~0!)
+        m_excess = np.minimum(r, b) - g
+        # Also catch very light pink/lavender JPEG artifacts near bright magenta
+        low = max(0.06, tolerance * 0.32)
+        high = max(low + 0.08, tolerance * 0.85)
+        alpha = 1.0 - np.clip((m_excess - low) / (high - low), 0.0, 1.0)
+
+        # Clean stray faint speckles below 8% alpha
+        alpha = np.where(alpha < 0.08, 0.0, alpha)
+
+        # Aggressive magenta spill neutralization across ALL pixels (zero pink fringes!)
+        spill = np.maximum(0.0, np.minimum(r, b) - g)
+        # Neutralize purple/pink tint toward local green/neutral luminance
+        rgb[..., 0] = np.clip(r - spill * 0.96, 0.0, 1.0)
+        rgb[..., 2] = np.clip(b - spill * 0.96, 0.0, 1.0)
+    else:
+        key = hex_to_rgb01(key_hex)
+        dist = np.linalg.norm(rgb - key[None, None, :], axis=-1)
+        low = tolerance * 0.65
+        high = tolerance * 1.35
+        alpha = np.clip((dist - low) / max(high - low, 1e-5), 0.0, 1.0)
 
     final_alpha = np.minimum(arr[..., 3], alpha)[..., None]
+    # Zero RGB on fully transparent pixels for clean filtering in Godot
+    rgb = np.where(final_alpha > 0.01, rgb, 0.0)
     out = np.concatenate([rgb, final_alpha], axis=-1)
     return Image.fromarray((out * 255.0 + 0.5).astype(np.uint8), mode="RGBA")
+
+
+def find_grid_splits(alpha_mask: np.ndarray, cols: int, rows: int) -> tuple[list[int], list[int]]:
+    """
+    Finds optimal X and Y gutter split coordinates for an NxM chroma-keyed prop sheet
+    by searching around nominal cell boundaries for minimum foreground pixel density.
+    Prevents tall props (like lift car pulleys) from being clipped by rigid H/2 cuts.
+    """
+    h, w = alpha_mask.shape
+    fg = (alpha_mask > 0.25).astype(np.float32)
+
+    col_density = fg.mean(axis=0)
+    row_density = fg.mean(axis=1)
+
+    xs = [0]
+    for c in range(1, cols):
+        nominal = int(round(w * c / cols))
+        band = int(w * 0.14)
+        lo = max(1, nominal - band)
+        hi = min(w - 1, nominal + band)
+        window = col_density[lo:hi]
+        min_val = float(window.min())
+        # Pick center of the cleanest empty gutter span
+        best_indices = np.where(window <= min_val + 0.002)[0]
+        split_x = lo + int(round(float(best_indices.mean())))
+        xs.append(split_x)
+    xs.append(w)
+
+    ys = [0]
+    for r in range(1, rows):
+        nominal = int(round(h * r / rows))
+        band = int(h * 0.16)
+        lo = max(1, nominal - band)
+        hi = min(h - 1, nominal + band)
+        window = row_density[lo:hi]
+        min_val = float(window.min())
+        best_indices = np.where(window <= min_val + 0.002)[0]
+        split_y = lo + int(round(float(best_indices.mean())))
+        ys.append(split_y)
+    ys.append(h)
+
+    return xs, ys
 
 
 def _sobel_gradients(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -140,22 +201,23 @@ def generate_normal_map(
     coarse_weight: float = 0.55,
 ) -> Image.Image:
     """
-    Generates a multi-scale tangent-space Normal Map (OpenGL / Godot Y-up or standard 2D convention)
-    by combining fine surface grain with blurred medium structural forms so pipes, beams, and
-    concrete ribs catch Godot 4 PointLight2D smoothly without noisy pixel static.
+    Generates a multi-scale tangent-space Normal Map blending fine surface grain with
+    coarse structural bevels so pipes, beams, and concrete ribs catch Godot 4 PointLight2D
+    smoothly. Transparent areas are flattened to neutral normal (0.5, 0.5, 1.0).
     """
-    rgb = img_rgba.convert("RGB")
-    fine_gray = np.asarray(rgb.convert("L"), dtype=np.float32) / 255.0
-    coarse_gray = np.asarray(rgb.convert("L").filter(ImageFilter.GaussianBlur(radius=3.5)), dtype=np.float32) / 255.0
+    arr = np.asarray(img_rgba, dtype=np.float32) / 255.0
+    alpha = arr[..., 3]
+    rgb_img = img_rgba.convert("RGB")
+    fine_gray = np.asarray(rgb_img.convert("L"), dtype=np.float32) / 255.0
+    coarse_gray = np.asarray(rgb_img.convert("L").filter(ImageFilter.GaussianBlur(radius=3.5)), dtype=np.float32) / 255.0
 
     fx, fy = _sobel_gradients(fine_gray)
     cx, cy = _sobel_gradients(coarse_gray)
 
-    dx = (fx * fine_weight + cx * coarse_weight) * strength
-    dy = (fy * fine_weight + cy * coarse_weight) * strength
+    dx = (fx * fine_weight + cx * coarse_weight) * strength * alpha
+    dy = (fy * fine_weight + cy * coarse_weight) * strength * alpha
     dz = np.ones_like(dx, dtype=np.float32)
 
-    # Godot 2D CanvasTexture normal convention: R = X (+right), G = Y (+down inverted to -dy), B = Z (+out)
     nx = -dx
     ny = -dy
     nz = dz
@@ -176,9 +238,8 @@ def generate_emission_mask(
     sat_boost: float = 1.25,
 ) -> Image.Image:
     """
-    Extracts self-illuminated elements (caged amber lamps, CRT screens, status LEDs)
-    into a clean additive emission mask (_e.png) so rooms glow authentically in dark
-    power-saving states and flicker cleanly during brownouts.
+    Extracts self-illuminated elements (caged amber lamps, CRT screens, status LEDs,
+    crimson beacons) into an additive emission mask (_e.png).
     """
     arr = np.asarray(img_rgba, dtype=np.float32) / 255.0
     rgb = arr[..., :3]
@@ -189,19 +250,26 @@ def generate_emission_mask(
     sat = np.where(cmax > 1e-5, (cmax - cmin) / np.maximum(cmax, 1e-5), 0.0)
     luma = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
 
-    # Bright highlights OR saturated bright glows (amber bulbs, cyan/green CRT displays)
     glow_score = np.maximum(luma, cmax * (0.72 + 0.28 * sat))
     mask = np.clip((glow_score - threshold) / max(1.0 - threshold, 0.08), 0.0, 1.0)
     mask = (mask ** 1.35) * alpha
 
-    # Boost saturation slightly so emissive colors pop cleanly under bloom
     mean_rgb = luma[..., None]
     boosted = np.clip(mean_rgb + (rgb - mean_rgb) * sat_boost, 0.0, 1.0)
     emissive = np.clip(boosted * mask[..., None], 0.0, 1.0)
 
-    # Soften tiny pixel sparkles slightly
     em_img = Image.fromarray((emissive * 255.0 + 0.5).astype(np.uint8), mode="RGB")
     return em_img.filter(ImageFilter.GaussianBlur(radius=0.8))
+
+
+def composite_on_checkerboard(img_rgba: Image.Image, tile: int = 12) -> Image.Image:
+    """Composites RGBA sprite on a dark neutral checkerboard for transparent edge QA."""
+    w, h = img_rgba.size
+    yy, xx = np.mgrid[0:h, 0:w]
+    checker = ((xx // tile) + (yy // tile)) % 2
+    bg = np.where(checker[..., None] == 0, 26, 40).astype(np.uint8)
+    bg_img = Image.fromarray(np.repeat(bg, 3, axis=-1), mode="RGB").convert("RGBA")
+    return Image.alpha_composite(bg_img, img_rgba).convert("RGB")
 
 
 def simulate_godot_lighting(
@@ -211,10 +279,11 @@ def simulate_godot_lighting(
 ) -> Image.Image:
     """
     Renders a virtual Godot 2D lighting pass (dark moody ambient + warm sodium PointLight2D
-    on the left + cyan/green CRT bounce light on the right + additive emission) so we can
-    verify normal-map depth & glow quality directly in the QA preview sheet!
+    + cyan/green CRT bounce light + additive emission) for QA preview verification.
     """
-    diff = np.asarray(diffuse_rgba.convert("RGB"), dtype=np.float32) / 255.0
+    arr_d = np.asarray(diffuse_rgba, dtype=np.float32) / 255.0
+    diff = arr_d[..., :3]
+    alpha = arr_d[..., 3:4]
     norm = (np.asarray(normal_rgb, dtype=np.float32) / 255.0) * 2.0 - 1.0
     emis = np.asarray(emission_rgb, dtype=np.float32) / 255.0
 
@@ -223,11 +292,9 @@ def simulate_godot_lighting(
     u = xx / max(w - 1, 1)
     v = yy / max(h - 1, 1)
 
-    # Dark subterranean ambient fill
     lit = diff * np.array([0.20, 0.23, 0.27], dtype=np.float32)[None, None, :]
 
     lights = [
-        # (ux, uy, height_z, radius, color_rgb, energy)
         (0.32, 0.28, 0.22, 0.65, np.array([1.0, 0.72, 0.36], dtype=np.float32), 1.45),
         (0.82, 0.52, 0.20, 0.45, np.array([0.32, 0.92, 0.70], dtype=np.float32), 0.95),
     ]
@@ -243,8 +310,7 @@ def simulate_godot_lighting(
         atten = np.clip(1.0 - (dist / radius), 0.0, 1.0) ** 1.6
         lit += diff * (ndotl * atten * energy)[..., None] * color[None, None, :]
 
-    # Add glowing emission layer
-    lit = np.clip(lit + emis * 1.15, 0.0, 1.0)
+    lit = np.clip((lit + emis * 1.15) * alpha + np.array([0.06, 0.07, 0.08], dtype=np.float32) * (1.0 - alpha), 0.0, 1.0)
     return Image.fromarray((lit * 255.0 + 0.5).astype(np.uint8), mode="RGB")
 
 
@@ -276,13 +342,15 @@ def save_qa_sheet(
     diffuse: Image.Image,
     normal: Image.Image | None,
     emission: Image.Image | None,
+    is_prop: bool = False,
 ) -> Path:
     """Writes a 2x2 QA inspection sheet: Diffuse | Normal | Emission | Simulated 2D Dynamic Light."""
     QA_DIR.mkdir(parents=True, exist_ok=True)
     pw = min(diffuse.width, 512)
     ph = max(128, int(diffuse.height * (pw / diffuse.width)))
 
-    panels: list[tuple[str, Image.Image]] = [("DIFFUSE (HARMONIZED)", diffuse.convert("RGB"))]
+    diff_preview = composite_on_checkerboard(diffuse) if is_prop else diffuse.convert("RGB")
+    panels: list[tuple[str, Image.Image]] = [("DIFFUSE (HARMONIZED)", diff_preview)]
     if normal is not None:
         panels.append(("NORMAL MAP (MULTI-SCALE SOBEL)", normal))
     if emission is not None:
@@ -290,7 +358,7 @@ def save_qa_sheet(
     if normal is not None and emission is not None:
         panels.append(("SIMULATED GODOT 2D DYNAMIC LIGHT", simulate_godot_lighting(diffuse, normal, emission)))
 
-    cols = 2
+    cols = 2 if len(panels) > 1 else 1
     rows = math.ceil(len(panels) / cols)
     header_h = 26
     pad = 10
@@ -319,17 +387,20 @@ def process_single_image(
     entry: dict[str, Any],
     bible: dict[str, Any],
     is_prop: bool = False,
+    already_keyed: bool = False,
 ) -> dict[str, str]:
     defaults = bible["processing_defaults"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
     work = img.convert("RGBA")
-    if is_prop and entry.get("chroma_key"):
+    if is_prop and entry.get("chroma_key") and not already_keyed:
         work = remove_chroma_background(
             work,
             key_hex=entry.get("chroma_key", "#FF00FF"),
             tolerance=float(entry.get("chroma_tolerance", 0.28)),
         )
+
+    if is_prop:
         bbox = work.getbbox()
         if bbox:
             work = work.crop(bbox)
@@ -337,9 +408,10 @@ def process_single_image(
     if "target_size" in entry and entry["target_size"]:
         tw, th = entry["target_size"]
         if is_prop:
-            work.thumbnail((tw, th), Image.Resampling.LANCZOS)
+            # Leave 4px clean transparent breathing room around prop silhouettes
+            work.thumbnail((tw - 8, th - 8), Image.Resampling.LANCZOS)
             framed = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-            framed.paste(work, ((tw - work.width) // 2, th - work.height))
+            framed.paste(work, ((tw - work.width) // 2, th - 4 - work.height))
             work = framed
         else:
             work = fit_and_crop(work, tw, th)
@@ -379,7 +451,7 @@ def process_single_image(
         tres_path = write_godot_canvas_texture(out_dir, asset_id, has_normal=normal_img is not None)
         outputs["tres"] = str(tres_path.relative_to(REPO_ROOT))
 
-    qa_path = save_qa_sheet(asset_id, work, normal_img, emission_img)
+    qa_path = save_qa_sheet(asset_id, work, normal_img, emission_img, is_prop=is_prop)
     outputs["qa"] = str(qa_path.relative_to(REPO_ROOT))
     return outputs
 
@@ -406,24 +478,58 @@ def compile_manifest(only_id: str | None = None) -> int:
         kind = entry["kind"]
         raw_img = Image.open(raw_path)
 
-        if kind in ("prop_sheet", "portrait_sheet"):
+        if kind == "prop_sheet":
             cols, rows = entry["grid"]
-            cw = raw_img.width // cols
-            ch = raw_img.height // rows
+            keyed_sheet = raw_img.convert("RGBA")
+            if entry.get("chroma_key"):
+                keyed_sheet = remove_chroma_background(
+                    keyed_sheet,
+                    key_hex=entry.get("chroma_key", "#FF00FF"),
+                    tolerance=float(entry.get("chroma_tolerance", 0.28)),
+                )
+            alpha_arr = np.asarray(keyed_sheet, dtype=np.float32)[..., 3] / 255.0
+            xs, ys = find_grid_splits(alpha_arr, cols, rows)
             cell_ids: list[str] = entry["cells"]
             for idx, cid in enumerate(cell_ids):
                 r = idx // cols
                 c = idx % cols
                 if r >= rows:
                     break
-                crop = raw_img.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
+                crop = keyed_sheet.crop((xs[c], ys[r], xs[c + 1], ys[r + 1]))
                 res = process_single_image(
                     crop,
                     cid,
                     out_dir,
                     entry,
                     bible,
-                    is_prop=(kind == "prop_sheet"),
+                    is_prop=True,
+                    already_keyed=True,
+                )
+                print(f"[OK] {cid} ({kind}, cell=[{xs[c]}:{xs[c+1]}, {ys[r]}:{ys[r+1]}]) -> {res}")
+                compiled_count += 1
+        elif kind == "portrait_sheet":
+            cols, rows = entry["grid"]
+            cw = raw_img.width / float(cols)
+            ch = raw_img.height / float(rows)
+            inset = int(entry.get("cell_inset_px", 0))
+            cell_ids = entry["cells"]
+            for idx, cid in enumerate(cell_ids):
+                r = idx // cols
+                c = idx % cols
+                if r >= rows:
+                    break
+                x0 = int(round(c * cw)) + inset
+                y0 = int(round(r * ch)) + inset
+                x1 = int(round((c + 1) * cw)) - inset
+                y1 = int(round((r + 1) * ch)) - inset
+                crop = raw_img.crop((x0, y0, x1, y1))
+                res = process_single_image(
+                    crop,
+                    cid,
+                    out_dir,
+                    entry,
+                    bible,
+                    is_prop=False,
                 )
                 print(f"[OK] {cid} ({kind}) -> {res}")
                 compiled_count += 1

@@ -17,7 +17,7 @@ Engineering holds the wrenches. Security holds the batons. Medical holds the cli
 
 ### Design Pillars
 1. **Shadow Power Over Brute Force:** You rarely solve a problem cleanly by brute authority. Your sharpest tools are deflection, conflation, telemetry spoofing, algorithmic bias, blackmail, and covert operatives — orchestrating chain reactions where rivals take the blame while IT keeps its hands clean.
-2. **The Spine Rules Space; IT Rules Speed:** A colossal central spiral staircase and heavily restricted freight lifts (**The Spine**) physically separate the Silo's tiers. Walking between Deep Mechanical and the Crown takes hours; IT signals cross the entire habitat in milliseconds.
+2. **The Spine Rules Space; IT Rules Speed:** A colossal central double-helix spiral staircase with broad tier landing platforms (**The Spine**) physically separates the Silo's tiers. There are **no elevators or goods lifts** — every citizen, crate, spare part, and dispatch moves up and down on foot via **Porter Brigades**. Climbing between Deep Mechanical and the Crown takes hours; IT signals cross the entire habitat in milliseconds.
 3. **Thin People, Thick Rooms, Emergent Heroes:** Every dweller in the Silo is a persistent simulated entity — searchable in IT terminals, trackable via badge swipes, capable of believing rumors, striking, or being recruited — without drowning the codebase in invisible biology or over-engineered micro-simulation.
 4. **Generational Succession ("Shadows"):** Power passes from mentor to apprentice. You choose, train, and test your own **IT Shadow** — and when you die, retire, or are forced out, **you become your Shadow**. Rival Department Heads pick their Shadows too, turning succession planning into a multi-generational chess game.
 5. **Gameplay Truth (3–4 Link Causality):** Crises emerge from real, readable infrastructure and social chains (`Pump Wear → Water Pressure Drop → Lower-Tier Rationing → Unrest & Agitators`), never arbitrary magic stat drops — and never 10-step metallurgical spreadsheets.
@@ -33,7 +33,7 @@ Engineering holds the wrenches. Security holds the batons. Medical holds the cli
   - **The Crown (Upper Tiers):** Council chambers, administration, civic plazas, clean air, privileged apartments, and the Topside Sensor Hub.
   - **The Mid-Decks (Middle Tiers):** Dense residential blocks, clinics, canteens, hydroponics, Security headquarters, and the **IT Core**.
   - **The Deep (Lower Tiers):** Water pumps, generators, workshops, recycling/scrubbers, ore/scrap reclamation, and sweltering worker dorms.
-- **The Spine (Critical Spatial & Political Pillar):** The central vertical shaft housing a steep spiral stairwell and tightly regulated mechanical freight lifts. No passenger elevators exist for common citizens. Vertical movement is slow, tiring, and choke-pointed — creating natural social stratification, delayed physical responses during emergencies, and massive strategic value for lift priority overrides and stairwell lock-gates.
+- **The Spine (Critical Spatial & Political Pillar):** The colossal central cylindrical shaft housing a **monumental double-helix spiral staircase** (intertwined ascending/descending iron flights) with **wide tier landing platforms** serving as social hubs, rest stations, and security chokepoints. **There are zero lifts or goods lifts in the Silo** — all physical cargo, rations, spare parts, and physical messages are hauled up and down the stairs by **Porters** (hardy foot-couriers with pack-frames). Vertical movement is exhausting, slow, and choke-pointed — creating natural class stratification, delayed physical responses during emergencies, and massive strategic value for **Porter dispatch routing**, stair checkpoint lock-gates, and IT communications.
 - **The Legacy Vault:** A concealed, air-gapped server vault accessible only to the Head of IT and their designated Shadow. It holds generational audit ledgers, unredacted sensor archives, blackmail dossiers, emergency override keys, and the accumulated secrets of every past IT Director.
 - **The Topside Feed (Surface Lenses):** Public civic screens display live telemetry from external atmospheric cameras at the Silo crown. Maintaining, filtering, or doctoring external sensor telemetry is an IT-exclusive leverage point tied to existential citizen anxiety.
 - **Pre-Silo Relics (Light Systemic Flavor):** Occasional unsanctioned pre-Silo hardware or artifacts circulate in the underground economy. They are not the sole plot axis, but serve as high-value contraband for blackmail, framing rivals, or covert bargaining.
@@ -77,7 +77,7 @@ MANAGE FALLOUT (Habitat Integrity vs. Civil Unrest vs. IT Suspicion + Shadow Gro
 ### Five Tight Core Resources (3–4 Link Causality Max)
 | Resource | Source | Consumers / Impact |
 |---|---|---|
-| **Power (MW)** | Deep Generators / Turbines | Lights, Pumps, Scrubbers, Lifts, IT Servers. Deficit triggers localized tier brownouts/blackouts. |
+| **Power (MW)** | Deep Generators / Turbines | Lights, Pumps, Scrubbers, Landing Beacons, IT Servers. Deficit triggers localized tier brownouts/blackouts. |
 | **Water & Air (%)** | Deep Pumps + Scrubbers | Required by all tiers. Drops trigger sickness, productivity loss, and rapid unrest. |
 | **Rations** | Hydroponics + Canteens | Feeds dwellers by tier priority. Shortages fuel resentment, theft, and riots. |
 | **Spare Parts** | Deep Workshop + Reclamation | Consumed by Engineering to repair machine wear. Bottlenecks force triage choices. |
@@ -93,9 +93,9 @@ The player does **not** directly command Engineering crews or Security squads. I
 |---|---|---|---|
 | **1. Telemetry Spoofing** | Mask a failing pump; trigger a fake gas/radiation alert in Sector 4; delay warning beacons | Low–Med (high if caught!) | Redirects Engineering/Security physically via The Spine; clears protesting crowds without ordering a crackdown. |
 | **2. Framing & Conflation** | Doctor a maintenance audit; merge two unrelated incidents into one memo; spin a blackout as Deep-tier sabotage | Low–Med | Shifts blame onto a rival Department Head or faction; turns workers against Engineering or Council instead of IT. |
-| **3. Algorithmic Bias** | Quietly tilt ration weights, clinic triage queues, freight lift schedules, or aptitude exam scores | Very Low (stacks if greedy) | Gradually starves or rewards specific tiers; rigs who gets promoted to a rival's Shadow! |
+| **3. Algorithmic Bias** | Quietly tilt ration weights, clinic triage queues, Porter dispatch schedules, or aptitude exam scores | Very Low (stacks if greedy) | Gradually starves or rewards specific tiers; delays rival deliveries; rigs who gets promoted to a rival's Shadow! |
 | **4. Surveillance & Leverage** | Tap room CCTV/comms; pull citizen badge logs; recruit informants; open a Blackmail Dossier | Low (costs Compute) | Uncovers real secrets (hoarding, contraband relics, negligence, covert meetings) to coerce Heads or drop as public distractions. |
-| **5. Hard Overrides** | Lock blast doors; cut tier lighting/comms; halt freight lifts; revoke individual badges | **High** | Instant physical control during emergencies — leaves obvious IT fingerprints and spikes Suspicion. |
+| **5. Hard Overrides** | Lock Spine landing blast doors; cut tier lighting/comms; seal stairwell checkpoints; revoke individual badges | **High** | Instant physical control during emergencies — leaves obvious IT fingerprints and spikes Suspicion. |
 
 ### Signature "Smoke & Mirrors" Combo Examples
 - **The Phantom Leak:** Deep mechanics plan a strike in Pump Room B. Instead of calling Security (spiking Unrest + IT Suspicion), you spoof a *coolant leak alarm* on their floor → automatic evacuation clears the strike meeting → while Engineering scrambles, you quietly slip a ration boost to the loudest shift foreman to fracture the union.
@@ -129,7 +129,7 @@ Each room tracks lighting/power state, machine wear, active workers, crowd densi
 
 ### Phase 1: "First Watch" Campaign (30 Watch Cycles / ~2.5 Silo Years)
 - **Opening Hook (Diegetic Tutorial):** Your predecessor — the dying Head of IT — hands you the physical key to the **Legacy Vault**. You *begin* the game stepping up from IT Shadow to Head of IT, immediately choosing your own Shadow while inheriting three quietly ticking problems.
-- **Act I (Cycles 1–10 — Inherited Decay):** Learn telemetry, brownout triage, Spine lift routing, and subtle spoofing/framing while selecting your IT Shadow.
+- **Act I (Cycles 1–10 — Inherited Decay):** Learn telemetry, brownout triage, Porter dispatch routing along The Spine, and subtle spoofing/framing while selecting your IT Shadow.
 - **Act II (Cycles 11–20 — Faction Fracture):** Rival Department Head succession struggle, emergent Deep-tier agitators, covert informant recruiting, contraband relic & blackmail chains.
 - **Act III (Cycles 21–30 — The Great Strain):** Compounding Deep infrastructure failure collides with a political crisis (Rebel Push vs. Council Crackdown vs. Topside Lens Anomaly).
 - **Endings:** *The Unseen Hand* (Shadow Puppetmaster), *The Glass Silo* (Reformer / Transparent Survival), *Iron Spine* (Authoritarian Security State), *Purged From the Vault* (Exposed & Deposed), or *Dark Silo* (Habitat Collapse).
@@ -139,6 +139,7 @@ Upon completing First Watch (or launching directly into Endless), the campaign u
 - Years roll across decades; Heads and players retire or die and hand over power to groomed Shadows.
 - The **Legacy Vault** accumulates generational history — buried cover-ups from 20 years ago can resurface to haunt your successor!
 - Aging habitat entropy escalates across generations, demanding ever sharper shadowcraft.
+- *Future Post-1.0 Chapter Expansion (see `ROADMAP.md`):* Post-revolt/fire room retagging & in-Godot Silo Map Editor, mutable Silo Law Codes rewritten via revolutionary compromise, and institutional memory loss requiring lost know-how to be researched unless archived in the Legacy Vault.
 
 ---
 
