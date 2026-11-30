@@ -1,7 +1,9 @@
 class_name WorldState
 extends RefCounted
 ## Authoritative root state container for SILO v2 (SceneTree-independent).
-## Sprint 0 scope: deterministic RNG, Watch Cycles clock, CommandBus, and room lighting/power state.
+## Sprint 1 scope: deterministic RNG, Watch Cycles clock, CommandBus, 10-level rooms,
+## flat-array DwellerStore (500-1,200 citizens), 5 Department Heads, 5-resource HabitatSim,
+## and the first 4 Shadow-Ops levers.
 
 const POWER_POWERED := "powered"
 const POWER_BROWNOUT := "brownout"
@@ -15,26 +17,101 @@ const POWER_ORDER: Array[String] = [
 	POWER_EMERGENCY,
 ]
 
+# Core Commands
 const CMD_SET_ROOM_POWER := "set_room_power"
 const CMD_CYCLE_ROOM_POWER := "cycle_room_power"
 const CMD_SET_ALL_ROOMS_POWER := "set_all_rooms_power"
 const CMD_SET_CLOCK_SPEED := "set_clock_speed"
 const CMD_TOGGLE_PAUSE := "toggle_pause"
 
+# Sprint 1 Shadow-Ops Commands
+const CMD_SPOOF_MASK_FAULT := "spoof_mask_fault"
+const CMD_SPOOF_FAKE_HAZARD := "spoof_fake_hazard"
+const CMD_FRAME_DEPARTMENT := "frame_department"
+const CMD_SET_ALGO_BIAS := "set_algo_bias"
+const CMD_TOGGLE_DOOR_LOCK := "toggle_door_lock"
+const CMD_TOGGLE_BREAKER := "toggle_breaker"
+const CMD_TOGGLE_BADGE := "toggle_badge"
+
+# Sprint 2 Shadows, Succession, Informants & Agitators Commands
+const CMD_DESIGNATE_IT_SHADOW := "designate_it_shadow"
+const CMD_SET_SHADOW_TASK := "set_shadow_task"
+const CMD_GRANT_VAULT_ACCESS := "grant_vault_access"
+const CMD_TRIGGER_SUCCESSION := "trigger_succession"
+const CMD_ACK_HANDOVER := "ack_handover"
+const CMD_RIG_RIVAL_APTITUDE := "rig_rival_aptitude"
+const CMD_RECRUIT_INFORMANT := "recruit_informant"
+const CMD_ORDER_INFORMANT := "order_informant"
+const CMD_DISMISS_INFORMANT := "dismiss_informant"
+const CMD_COUNTER_AGITATOR := "counter_agitator"
+
+# Sprint 3 Smoke & Mirrors Chains, Legacy Vault, Relics & Topside Feed Commands
+const CMD_WIRETAP_ROOM := "wiretap_room"
+const CMD_VAULT_DOSSIER_ACTION := "vault_dossier_action"
+const CMD_RELIC_ACTION := "relic_action"
+const CMD_RESOLVE_TOPSIDE := "resolve_topside"
+
+# Sprint 4 Campaign, Protocol Decryption, Endless Handoff & Save/Load Commands
+const CMD_DECRYPT_PROTOCOL := "decrypt_protocol"
+const CMD_CONTINUE_ENDLESS := "continue_endless"
+const CMD_SAVE_SNAPSHOT := "save_snapshot"
+const CMD_LOAD_SNAPSHOT := "load_snapshot"
+
+# Sprint 5 Vertical Slice: Mediated Surveillance & Contested Shipment Commands
+const CMD_REPAIR_CCTV_RELAY := "repair_cctv_relay"
+const CMD_INCIDENT_CHECK_EVIDENCE := "incident_check_evidence"
+const CMD_INCIDENT_FILE_REPORT := "incident_file_report"
+const CMD_INCIDENT_HOLD := "incident_hold"
+const CMD_DISMISS_OPENING_PROMPT := "dismiss_opening_prompt"
+
+# Sprint 5B: Logistics, Tier Breakers, IT Overclock & Counter-Espionage Commands
+const CMD_TOGGLE_TIER_BREAKER := "toggle_tier_breaker"
+const CMD_TOGGLE_IT_OVERCLOCK := "toggle_it_overclock"
+const CMD_COUNTER_AUDIT_PROBE := "counter_audit_probe"
+const CMD_CANCEL_WIRETAP := "cancel_wiretap"
+
+const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
+const MAX_FIXED_STEPS_PER_CALL := 256
+
 var rng: SeededRandom
 var clock: SimClock
 var command_bus: CommandBus
+var dwellers: DwellerStore
+var heads: DepartmentHeads
+var habitat: HabitatSim
+var shadow_ops: ShadowOps
+var network: ShadowNetwork
+var vault: VaultAndCrises
+var campaign: CampaignDirector
+var it_ops: ITOperations
+var counter_esp: CounterEspionage
 
 var silo_name: String = "SILO-09"
-var rooms: Dictionary = {} # room_id -> Dictionary{id, name, level, wing, tier, department, power_state}
+var rooms: Dictionary = {} # room_id -> Dictionary
 var room_order: Array[String] = []
 var tick_count: int = 0
+var live_sim_enabled: bool = false
+var sim_accumulator: float = 0.0
+
+# Reusable scratch packed arrays for zero-allocation hot-loop calls into DwellerStore
+var _room_locked_buf: PackedByteArray = PackedByteArray()
+var _room_hazard_buf: PackedByteArray = PackedByteArray()
+var _room_power_buf: PackedByteArray = PackedByteArray()
 
 
 func _init(seed_value: int = 1337) -> void:
 	rng = SeededRandom.new(seed_value)
 	clock = SimClock.new()
 	command_bus = CommandBus.new()
+	dwellers = DwellerStore.new()
+	heads = DepartmentHeads.new()
+	habitat = HabitatSim.new()
+	shadow_ops = ShadowOps.new()
+	network = ShadowNetwork.new()
+	vault = VaultAndCrises.new()
+	campaign = CampaignDirector.new()
+	it_ops = ITOperations.new()
+	counter_esp = CounterEspionage.new()
 	_register_default_handlers()
 
 
@@ -44,9 +121,55 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_SET_ALL_ROOMS_POWER, _handle_set_all_rooms_power)
 	command_bus.register_handler(CMD_SET_CLOCK_SPEED, _handle_set_clock_speed)
 	command_bus.register_handler(CMD_TOGGLE_PAUSE, _handle_toggle_pause)
+	command_bus.register_handler(CMD_SPOOF_MASK_FAULT, _handle_spoof_mask_fault)
+	command_bus.register_handler(CMD_SPOOF_FAKE_HAZARD, _handle_spoof_fake_hazard)
+	command_bus.register_handler(CMD_FRAME_DEPARTMENT, _handle_frame_department)
+	command_bus.register_handler(CMD_SET_ALGO_BIAS, _handle_set_algo_bias)
+	command_bus.register_handler(CMD_TOGGLE_DOOR_LOCK, _handle_toggle_door_lock)
+	command_bus.register_handler(CMD_TOGGLE_BREAKER, _handle_toggle_breaker)
+	command_bus.register_handler(CMD_TOGGLE_BADGE, _handle_toggle_badge)
+	command_bus.register_handler(CMD_DESIGNATE_IT_SHADOW, _handle_designate_it_shadow)
+	command_bus.register_handler(CMD_SET_SHADOW_TASK, _handle_set_shadow_task)
+	command_bus.register_handler(CMD_GRANT_VAULT_ACCESS, _handle_grant_vault_access)
+	command_bus.register_handler(CMD_TRIGGER_SUCCESSION, _handle_trigger_succession)
+	command_bus.register_handler(CMD_ACK_HANDOVER, _handle_ack_handover)
+	command_bus.register_handler(CMD_RIG_RIVAL_APTITUDE, _handle_rig_rival_aptitude)
+	command_bus.register_handler(CMD_RECRUIT_INFORMANT, _handle_recruit_informant)
+	command_bus.register_handler(CMD_ORDER_INFORMANT, _handle_order_informant)
+	command_bus.register_handler(CMD_DISMISS_INFORMANT, _handle_dismiss_informant)
+	command_bus.register_handler(CMD_COUNTER_AGITATOR, _handle_counter_agitator)
+	command_bus.register_handler(CMD_WIRETAP_ROOM, _handle_wiretap_room)
+	command_bus.register_handler(CMD_VAULT_DOSSIER_ACTION, _handle_vault_dossier_action)
+	command_bus.register_handler(CMD_RELIC_ACTION, _handle_relic_action)
+	command_bus.register_handler(CMD_RESOLVE_TOPSIDE, _handle_resolve_topside)
+	command_bus.register_handler(CMD_DECRYPT_PROTOCOL, _handle_decrypt_protocol)
+	command_bus.register_handler(CMD_CONTINUE_ENDLESS, _handle_continue_endless)
+	command_bus.register_handler(CMD_SAVE_SNAPSHOT, _handle_save_snapshot)
+	command_bus.register_handler(CMD_LOAD_SNAPSHOT, _handle_load_snapshot)
+	command_bus.register_handler(CMD_REPAIR_CCTV_RELAY, _handle_repair_cctv_relay)
+	command_bus.register_handler(CMD_INCIDENT_CHECK_EVIDENCE, _handle_incident_check_evidence)
+	command_bus.register_handler(CMD_INCIDENT_FILE_REPORT, _handle_incident_file_report)
+	command_bus.register_handler(CMD_INCIDENT_HOLD, _handle_incident_hold)
+	command_bus.register_handler(CMD_DISMISS_OPENING_PROMPT, _handle_dismiss_opening_prompt)
+	command_bus.register_handler(CMD_TOGGLE_TIER_BREAKER, _handle_toggle_tier_breaker)
+	command_bus.register_handler(CMD_TOGGLE_IT_OVERCLOCK, _handle_toggle_it_overclock)
+	command_bus.register_handler(CMD_COUNTER_AUDIT_PROBE, _handle_counter_audit_probe)
+	command_bus.register_handler(CMD_CANCEL_WIRETAP, _handle_cancel_wiretap)
 
 
-func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
+func load_configs(
+	sim_cfg: Dictionary,
+	layout_cfg: Dictionary,
+	balance_cfg: Dictionary = {},
+	dept_cfg: Dictionary = {},
+	chains_cfg: Dictionary = {},
+	campaign_cfg: Dictionary = {},
+	mode: String = CampaignDirector.MODE_CAMPAIGN,
+	unlock_all: bool = true,
+	incidents_cfg: Dictionary = {}
+) -> void:
+	tick_count = 0
+	sim_accumulator = 0.0
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
 
@@ -54,7 +177,6 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 	rooms.clear()
 	room_order.clear()
 
-	# Supports v0.2 multi-bay / multi-story rooms array cleanly
 	if layout_cfg.has("rooms"):
 		for r in layout_cfg.get("rooms", []):
 			var room_id := str(r.get("id", ""))
@@ -63,6 +185,7 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 			var initial_power := str(r.get("initial_power", POWER_POWERED))
 			if initial_power not in POWER_ORDER:
 				initial_power = POWER_POWERED
+			var locked_init := room_id in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]
 			rooms[room_id] = {
 				"id": room_id,
 				"name": str(r.get("name", room_id)),
@@ -74,37 +197,43 @@ func load_configs(sim_cfg: Dictionary, layout_cfg: Dictionary) -> void:
 				"tier": str(r.get("tier", "mid_deck")),
 				"department": str(r.get("department", "neutral")),
 				"power_state": initial_power,
+				"door_locked": locked_init,
+				"breaker_cut": (initial_power == POWER_BLACKOUT),
+				"spoof_mask_cycles": 0.0,
+				"fake_hazard_cycles": 0.0,
+				"wiretap_cycles": 0.0,
+				"crisis_state": VaultAndCrises.CRISIS_NONE,
+				"cctv_online": true,
+				"repair_hold_cycles": 0.0,
 			}
 			room_order.append(room_id)
-		return
 
-	# Backwards fallback for legacy left_room/right_room level list
-	for lvl_data in layout_cfg.get("levels", []):
-		var level_num := int(lvl_data.get("level", 1))
-		var tier := str(lvl_data.get("tier", "mid_deck"))
-		for wing_key in ["left_room", "right_room"]:
-			if not lvl_data.has(wing_key):
-				continue
-			var r: Dictionary = lvl_data[wing_key]
-			var room_id := str(r.get("id", ""))
-			if room_id.is_empty():
-				continue
-			var initial_power := str(r.get("initial_power", POWER_POWERED))
-			if initial_power not in POWER_ORDER:
-				initial_power = POWER_POWERED
-			rooms[room_id] = {
-				"id": room_id,
-				"name": str(r.get("name", room_id)),
-				"level": level_num,
-				"wing": "left" if wing_key == "left_room" else "right",
-				"slot": 0,
-				"col_span": 1,
-				"row_span": 1,
-				"tier": tier,
-				"department": str(r.get("department", "neutral")),
-				"power_state": initial_power,
-			}
-			room_order.append(room_id)
+	var n_rooms := room_order.size()
+	_room_locked_buf.resize(n_rooms)
+	_room_hazard_buf.resize(n_rooms)
+	_room_power_buf.resize(n_rooms)
+
+	# Activate full live simulation when balance & department configs are supplied
+	live_sim_enabled = not balance_cfg.is_empty()
+	if live_sim_enabled:
+		heads.load_from_config(dept_cfg, balance_cfg)
+		habitat.configure(balance_cfg, rooms)
+		shadow_ops.configure(balance_cfg)
+		network.configure(balance_cfg)
+		vault.configure(balance_cfg, chains_cfg)
+		campaign.configure(campaign_cfg, mode, unlock_all)
+		dwellers.generate(rng, room_order, rooms, balance_cfg)
+		heads.initialize_rival_shadows(dwellers, rng)
+		it_ops.configure(incidents_cfg, self)
+		counter_esp.configure(incidents_cfg)
+		var mode_note := "First Watch 30-Cycle Campaign: decrypt Vault protocols in VAULT [V] & groom an IT Shadow." if (mode == CampaignDirector.MODE_CAMPAIGN and not campaign.unlock_all_protocols) else "Multi-Generational Endless / Sandbox Mode: all Legacy Vault protocols unlocked."
+		shadow_ops.push_alert(
+			clock.format_label(),
+			"info",
+			"WATCH HANDOVER COMPLETE (%s)" % ("CAMPAIGN" if mode == CampaignDirector.MODE_CAMPAIGN else "ENDLESS"),
+			"%d citizens tracked (%d Porters). %s" % [dwellers.count, dwellers.porter_count, mode_note],
+			"l03_it_core"
+		)
 
 
 func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
@@ -112,26 +241,122 @@ func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
 
 
 func step(real_delta_seconds: float) -> Dictionary:
-	## Executes queued commands and advances Watch Cycle clock deterministically.
-	var cmd_results := command_bus.process_all()
+	## Executes queued commands and advances Watch Cycle clock + live simulation by real_delta_seconds.
+	var cmd_results := _drain_commands()
+	var prev_elapsed := clock.sim_elapsed_seconds
 	var cycles_completed := clock.advance(real_delta_seconds)
-	tick_count += 1
+	var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+	_advance_live_sim(sim_dt)
 	return {
 		"commands": cmd_results,
 		"cycles_completed": cycles_completed,
 	}
 
 
+func step_fixed(real_delta_seconds: float) -> Dictionary:
+	## Fixed-timestep simulation driver: executes exact FIXED_STEP_SECONDS simulated increments
+	## so identical seeds produce identical RNG & state across 30/60/120 FPS and 1x/2x/4x speeds.
+	var cmd_results := _drain_commands()
+	var cycles_completed := 0
+	var steps_run := 0
+
+	if not clock.paused and real_delta_seconds > 0.0 and clock.speed_multiplier > 0.0:
+		sim_accumulator += real_delta_seconds * clock.speed_multiplier
+		while not clock.paused and sim_accumulator >= FIXED_STEP_SECONDS - 0.000001 and steps_run < MAX_FIXED_STEPS_PER_CALL:
+			sim_accumulator = maxf(0.0, sim_accumulator - FIXED_STEP_SECONDS)
+			var prev_elapsed := clock.sim_elapsed_seconds
+			cycles_completed += clock.advance_sim_seconds(FIXED_STEP_SECONDS)
+			var sim_dt := clock.sim_elapsed_seconds - prev_elapsed
+			_advance_live_sim(sim_dt)
+			steps_run += 1
+	elif live_sim_enabled and not cmd_results.is_empty():
+		campaign.step(self)
+
+	return {
+		"commands": cmd_results,
+		"cycles_completed": cycles_completed,
+		"fixed_steps": steps_run,
+	}
+
+
+func _drain_commands() -> Array[Dictionary]:
+	var cmd_results := command_bus.process_all()
+	if live_sim_enabled:
+		for res in cmd_results:
+			if not bool(res.get("ok", true)):
+				var ctype := str(res.get("type", "action")).to_upper()
+				shadow_ops.push_alert(
+					clock.format_label(),
+					"warn",
+					"ACTION BLOCKED: %s" % ctype,
+					"Insufficient IT Compute (%d CMP available), locked protocol, active cooldown, or target unavailable." % int(round(habitat.it_compute)),
+					"l03_it_core"
+				)
+	return cmd_results
+
+
+func _advance_live_sim(sim_dt: float) -> void:
+	if live_sim_enabled and sim_dt > 0.0 and habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+		var cycle_dt := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
+		shadow_ops.step_timers(cycle_dt)
+		_fill_room_buffers()
+		var porter_stats := dwellers.step_simulation(
+			cycle_dt,
+			clock.phase,
+			clock.total_cycles,
+			rng,
+			_room_locked_buf,
+			_room_hazard_buf,
+			_room_power_buf,
+			habitat.water_air_pct,
+			habitat.rations_pct,
+			habitat.ration_bias,
+			habitat.porter_bias,
+			habitat.it_suspicion,
+			shadow_ops.active_frame_rumor
+		)
+		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+		habitat.step(
+			cycle_dt,
+			rooms,
+			room_order,
+			dwellers,
+			heads,
+			porter_stats,
+			alert_cb,
+			campaign.get_wear_multiplier(self),
+			campaign.get_unrest_multiplier()
+		)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			network.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			vault.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			it_ops.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			counter_esp.step(self, cycle_dt)
+
+	if live_sim_enabled:
+		campaign.step(self)
+
+	tick_count += 1
+
+
 func get_room(room_id: String) -> Dictionary:
-	if not rooms.has(room_id):
-		return {}
-	return rooms[room_id]
+	return rooms.get(room_id, {})
 
 
 func get_room_power_state(room_id: String) -> String:
 	if not rooms.has(room_id):
 		return POWER_POWERED
 	return str(rooms[room_id].get("power_state", POWER_POWERED))
+
+
+func is_room_door_locked(room_id: String) -> bool:
+	if not rooms.has(room_id):
+		return false
+	return bool(rooms[room_id].get("door_locked", false))
 
 
 func count_rooms_by_power() -> Dictionary:
@@ -145,6 +370,64 @@ func count_rooms_by_power() -> Dictionary:
 		var state := get_room_power_state(room_id)
 		counts[state] = int(counts.get(state, 0)) + 1
 	return counts
+
+
+func compute_state_signature() -> String:
+	## Compact deterministic checksum string for replay verification tests.
+	var acc := "y%d.c%02d|%d|%.4f|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f|%d" % [
+		clock.year,
+		clock.cycle_in_year,
+		clock.total_cycles,
+		clock.phase,
+		habitat.power_output_mw,
+		habitat.water_air_pct,
+		habitat.rations_pct,
+		habitat.spare_parts,
+		habitat.civil_unrest,
+		habitat.it_suspicion,
+		dwellers.count,
+	]
+	if dwellers.count > 0:
+		var sample_sum := 0.0
+		for i in range(0, dwellers.count, 17):
+			sample_sum += dwellers.grievance[i] + float(dwellers.current_room_idx[i]) * 0.1 + dwellers.travel_progress[i]
+		acc += "|%.4f" % sample_sum
+	acc += "|g%d|r%.2f|i%d|a%d|d%d|rel%d|aud%.1f|act%d|pr%d|it%s|sr%d" % [
+		int(heads.player_director.get("generation", 1)),
+		float(network.it_shadow.get("readiness", 0.0)),
+		network.informants.size(),
+		network.agitators.size(),
+		vault.dossiers.size(),
+		vault.relics.size(),
+		vault.audit_progress,
+		campaign.current_act,
+		campaign.unlocked_protocols.size(),
+		str(it_ops.active_incident.get("state", "none")),
+		it_ops.signed_reports.size(),
+	]
+	acc += "|pf%.0f|tb%d|oc%d|prb%s" % [
+		habitat.porter_fatigue_pct,
+		habitat.tier_breakers_cut.size(),
+		1 if habitat.it_overclock_enabled else 0,
+		"none" if counter_esp.active_probe.is_empty() else str(int(counter_esp.active_probe.get("id", 0))),
+	]
+	return acc
+
+
+func _fill_room_buffers() -> void:
+	for i in range(room_order.size()):
+		var r: Dictionary = rooms[room_order[i]]
+		_room_locked_buf[i] = 1 if bool(r.get("door_locked", false)) else 0
+		_room_hazard_buf[i] = 1 if float(r.get("fake_hazard_cycles", 0.0)) > 0.0 else 0
+		var st := str(r.get("power_state", POWER_POWERED))
+		var code := 0
+		if st == POWER_BROWNOUT:
+			code = 1
+		elif st == POWER_BLACKOUT:
+			code = 2
+		elif st == POWER_EMERGENCY:
+			code = 3
+		_room_power_buf[i] = code
 
 
 func _handle_set_room_power(payload: Dictionary) -> bool:
@@ -185,3 +468,168 @@ func _handle_set_clock_speed(payload: Dictionary) -> bool:
 func _handle_toggle_pause(_payload: Dictionary) -> bool:
 	clock.toggle_pause()
 	return true
+
+
+func _handle_spoof_mask_fault(p: Dictionary) -> bool:
+	return shadow_ops.execute_spoof_mask_fault(self, str(p.get("room_id", "")))
+
+
+func _handle_spoof_fake_hazard(p: Dictionary) -> bool:
+	return shadow_ops.execute_spoof_fake_hazard(self, str(p.get("room_id", "")))
+
+
+func _handle_frame_department(p: Dictionary) -> bool:
+	return shadow_ops.execute_frame_department(self, str(p.get("department", "")))
+
+
+func _handle_set_algo_bias(p: Dictionary) -> bool:
+	return shadow_ops.execute_set_bias(self, str(p.get("axis", "")), int(p.get("mode", 0)))
+
+
+func _handle_toggle_door_lock(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_door_lock(self, str(p.get("room_id", "")))
+
+
+func _handle_toggle_breaker(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_breaker(self, str(p.get("room_id", "")))
+
+
+func _handle_toggle_badge(p: Dictionary) -> bool:
+	return shadow_ops.execute_toggle_badge(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_designate_it_shadow(p: Dictionary) -> bool:
+	return network.designate_it_shadow(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_set_shadow_task(p: Dictionary) -> bool:
+	return network.set_shadow_task(self, str(p.get("task", ShadowNetwork.TASK_IDLE)))
+
+
+func _handle_grant_vault_access(_p: Dictionary) -> bool:
+	return network.grant_vault_access(self)
+
+
+func _handle_trigger_succession(p: Dictionary) -> bool:
+	return network.execute_player_succession(self, str(p.get("reason", "voluntary")))
+
+
+func _handle_ack_handover(_p: Dictionary) -> bool:
+	network.acknowledge_handover()
+	return true
+
+
+func _handle_rig_rival_aptitude(p: Dictionary) -> bool:
+	return network.execute_rig_rival_aptitude(
+		self,
+		str(p.get("department", "")),
+		int(p.get("candidate_idx", 0)),
+		bool(p.get("boost", true))
+	)
+
+
+func _handle_recruit_informant(p: Dictionary) -> bool:
+	return network.recruit_informant(self, int(p.get("dweller_id", -1)), str(p.get("method", ShadowNetwork.RECRUIT_RATION)))
+
+
+func _handle_order_informant(p: Dictionary) -> bool:
+	return network.order_informant(
+		self,
+		int(p.get("dweller_id", -1)),
+		str(p.get("order", ShadowNetwork.ORDER_WATCH)),
+		str(p.get("target_dept", ""))
+	)
+
+
+func _handle_dismiss_informant(p: Dictionary) -> bool:
+	return network.dismiss_informant(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_counter_agitator(p: Dictionary) -> bool:
+	return network.counter_agitator(self, int(p.get("dweller_id", -1)), str(p.get("action", "discredit")))
+
+
+func _handle_wiretap_room(p: Dictionary) -> bool:
+	return vault.execute_wiretap_room(self, str(p.get("room_id", "")))
+
+
+func _handle_vault_dossier_action(p: Dictionary) -> bool:
+	return vault.execute_dossier_action(self, int(p.get("dossier_id", -1)), str(p.get("action", "")))
+
+
+func _handle_relic_action(p: Dictionary) -> bool:
+	return vault.execute_relic_action(self, int(p.get("relic_id", -1)), str(p.get("action", "")), str(p.get("target_dept", "security")))
+
+
+func _handle_resolve_topside(p: Dictionary) -> bool:
+	return vault.execute_topside_choice(self, str(p.get("choice", "")))
+
+
+func _handle_decrypt_protocol(p: Dictionary) -> bool:
+	return campaign.decrypt_protocol(self, str(p.get("protocol_id", "")))
+
+
+func _handle_continue_endless(_p: Dictionary) -> bool:
+	return campaign.continue_into_endless(self)
+
+
+func _handle_save_snapshot(p: Dictionary) -> bool:
+	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var ok := SaveManager.save_to_file(self, path)
+	if ok:
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT SAVED", "Saved full Silo state to %s." % path.get_file(), "l03_legacy_vault")
+	return ok
+
+
+func _handle_load_snapshot(p: Dictionary) -> bool:
+	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var ok := SaveManager.load_from_file(self, path)
+	if ok:
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT LOADED", "Restored full Silo state from %s (%s)." % [path.get_file(), clock.format_label()], "l03_legacy_vault")
+	else:
+		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, "l03_legacy_vault")
+	return ok
+
+
+func _handle_repair_cctv_relay(p: Dictionary) -> bool:
+	return it_ops.repair_cctv_relay(self, str(p.get("room_id", "")))
+
+
+func _handle_incident_check_evidence(p: Dictionary) -> bool:
+	return it_ops.check_evidence(self, str(p.get("channel", "")))
+
+
+func _handle_incident_file_report(p: Dictionary) -> bool:
+	return it_ops.file_report(self, str(p.get("choice", "")))
+
+
+func _handle_incident_hold(p: Dictionary) -> bool:
+	return it_ops.hold_report(self, bool(p.get("extend", false)))
+
+
+func _handle_dismiss_opening_prompt(_p: Dictionary) -> bool:
+	return it_ops.dismiss_opening_prompt()
+
+
+func _handle_toggle_tier_breaker(p: Dictionary) -> bool:
+	var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+		shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+	return habitat.toggle_tier_breaker(str(p.get("tier_key", "")), rooms, alert_cb)
+
+
+func _handle_toggle_it_overclock(_p: Dictionary) -> bool:
+	var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
+		shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
+	return habitat.toggle_it_overclock(alert_cb)
+
+
+func _handle_counter_audit_probe(p: Dictionary) -> bool:
+	return counter_esp.resolve_probe(self, str(p.get("action", "")))
+
+
+func _handle_cancel_wiretap(p: Dictionary) -> bool:
+	return counter_esp.cancel_wiretap(self, str(p.get("room_id", "")))
+
+
+func dispose() -> void:
+	command_bus.clear_handlers()

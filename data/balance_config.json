@@ -1,0 +1,320 @@
+{
+  "version": "0.1.0",
+  "population": {
+    "default_count": 800,
+    "crown_ratio": 0.18,
+    "mids_ratio": 0.46,
+    "deep_ratio": 0.36,
+    "porter_ratio": 0.11,
+    "base_commute_speed_cycles": 0.16,
+    "porter_commute_speed_cycles": 0.24
+  },
+  "resources": {
+    "starting_parts": 18.0,
+    "max_parts": 60.0,
+    "starting_water_air": 92.0,
+    "starting_rations": 88.0,
+    "starting_compute": 82.0,
+    "max_compute": 100.0,
+    "compute_regen_per_cycle": 34.0,
+    "base_power_demand_mw": 76.0,
+    "power_demand_per_room_mw": 1.05,
+    "parts_per_repair": 3.4,
+    "repair_wear_amount": 22.0,
+    "repair_cadence_cycles": 0.62,
+    "repair_cadence_parts_bias_cycles": 0.40
+  },
+  "pressures": {
+    "starting_habitat": 94.0,
+    "starting_unrest": 16.0,
+    "starting_suspicion": 10.0,
+    "suspicion_passive_decay_per_cycle": 2.4,
+    "unrest_passive_decay_per_cycle": 1.8
+  },
+  "machines": {
+    "l09_main_generator_cavern": {
+      "role": "power",
+      "max_output": 118.0,
+      "initial_wear": 28.0,
+      "wear_per_cycle": 4.0,
+      "staff_needed": 12
+    },
+    "l06_water_reservoir_tanks": {
+      "role": "water",
+      "max_output": 70.0,
+      "initial_wear": 44.0,
+      "wear_per_cycle": 4.6,
+      "staff_needed": 10
+    },
+    "l05_water_filtration": {
+      "role": "water",
+      "max_output": 42.0,
+      "initial_wear": 24.0,
+      "wear_per_cycle": 3.2,
+      "staff_needed": 8
+    },
+    "l08_air_scrubbers": {
+      "role": "air",
+      "max_output": 106.0,
+      "initial_wear": 36.0,
+      "wear_per_cycle": 4.2,
+      "staff_needed": 10
+    },
+    "l05_agro_farm_atrium": {
+      "role": "rations",
+      "max_output": 110.0,
+      "initial_wear": 22.0,
+      "wear_per_cycle": 3.0,
+      "staff_needed": 14
+    },
+    "l08_engineering_shop": {
+      "role": "parts",
+      "max_output": 3.4,
+      "initial_wear": 28.0,
+      "wear_per_cycle": 3.1,
+      "staff_needed": 10
+    },
+    "l08_foundry_reclamation": {
+      "role": "parts",
+      "max_output": 2.8,
+      "initial_wear": 42.0,
+      "wear_per_cycle": 3.8,
+      "staff_needed": 10
+    },
+    "l03_it_core": {
+      "role": "compute",
+      "max_output": 100.0,
+      "initial_wear": 12.0,
+      "wear_per_cycle": 1.8,
+      "staff_needed": 8
+    }
+  },
+  "shadow_ops": {
+    "spoof_mask_fault": {
+      "compute_cost": 18.0,
+      "suspicion_delta": 5.0,
+      "duration_cycles": 2.5
+    },
+    "spoof_fake_hazard": {
+      "compute_cost": 22.0,
+      "suspicion_delta": 7.0,
+      "duration_cycles": 2.0,
+      "unrest_relief": 6.5
+    },
+    "frame_department": {
+      "compute_cost": 24.0,
+      "suspicion_delta": 6.0,
+      "unrest_relief": 11.5,
+      "target_loyalty_delta": -14.0,
+      "target_suspicion_delta": 9.0,
+      "cooldown_cycles": 1.25
+    },
+    "bias_update": {
+      "compute_cost": 10.0,
+      "suspicion_delta": 2.5,
+      "skewed_suspicion_per_cycle": 1.1
+    },
+    "override_lock_door": {
+      "compute_cost": 14.0,
+      "suspicion_delta": 11.5
+    },
+    "override_cut_breaker": {
+      "compute_cost": 10.0,
+      "suspicion_delta": 8.5
+    },
+    "override_revoke_badge": {
+      "compute_cost": 12.0,
+      "suspicion_delta": 7.5
+    }
+  },
+  "sprint2": {
+    "player_retirement_age": 62,
+    "min_voluntary_succession_readiness": 50.0,
+    "emergency_succession_readiness": 60.0,
+    "succession_suspicion_relief_base": 28.0,
+    "it_shadow": {
+      "designate_compute_cost": 14.0,
+      "vault_grant_compute_cost": 16.0,
+      "vault_grant_suspicion": 3.5,
+      "task_readiness_per_cycle": {
+        "idle": 3.5,
+        "telemetry": 12.0,
+        "vault": 16.0,
+        "field": 10.5
+      },
+      "task_trust_per_cycle": {
+        "idle": 1.0,
+        "telemetry": 3.5,
+        "vault": 8.5,
+        "field": 4.0
+      },
+      "task_compute_drain_per_cycle": {
+        "idle": 0.0,
+        "telemetry": 5.0,
+        "vault": 4.0,
+        "field": 6.0
+      },
+      "field_suspicion_relief_per_cycle": 1.4
+    },
+    "rival_shadows": {
+      "rig_compute_cost": 16.0,
+      "rig_suspicion_delta": 4.5,
+      "rig_score_delta": 24.0,
+      "informant_watch_discount": 0.60,
+      "head_retirement_age": 65
+    },
+    "informants": {
+      "max_informants": 8,
+      "recruit_ration": {
+        "compute_cost": 14.0,
+        "suspicion_delta": 2.5,
+        "ration_cost": 1.5
+      },
+      "recruit_favor": {
+        "compute_cost": 18.0,
+        "suspicion_delta": 3.0,
+        "ration_cost": 0.0
+      },
+      "recruit_leverage": {
+        "compute_cost": 12.0,
+        "suspicion_delta": 5.5,
+        "ration_cost": 0.0
+      },
+      "passive_suspicion_dampen_per_watcher": 0.35,
+      "counter_rumor_compute": 10.0,
+      "counter_rumor_suspicion": 1.5,
+      "counter_rumor_unrest_relief": 4.8,
+      "counter_rumor_cooldown_cycles": 1.0,
+      "watch_head_compute": 12.0,
+      "watch_head_suspicion": 2.0
+    },
+    "agitators": {
+      "max_active": 5,
+      "grievance_threshold": 68.0,
+      "whistleblower_suspicion_threshold": 42.0,
+      "whistleblower_trust_max": 44.0,
+      "emergence_cooldown_cycles": 0.85,
+      "agitator_unrest_per_cycle": 1.8,
+      "whistleblower_suspicion_per_cycle": 2.2,
+      "discredit_compute": 18.0,
+      "discredit_suspicion": 4.0,
+      "discredit_momentum_hit": 55.0,
+      "coopt_compute": 20.0,
+      "coopt_suspicion": 2.5,
+      "coopt_ration_cost": 2.0
+    }
+  },
+  "sprint3": {
+    "wiretap": {
+      "compute_cost": 14.0,
+      "suspicion_delta": 2.5,
+      "duration_cycles": 3.0,
+      "uncover_delay_cycles": 0.55
+    },
+    "vault": {
+      "coerce_compute": 12.0,
+      "coerce_suspicion": 3.5,
+      "coerce_loyalty_boost": 26.0,
+      "coerce_head_suspicion_drop": 24.0,
+      "leak_compute": 14.0,
+      "leak_suspicion": 2.5,
+      "leak_unrest_relief": 14.0,
+      "leak_smoke_cover_cycles": 2.5,
+      "bury_compute": 4.0,
+      "bury_suspicion_relief": 2.5
+    },
+    "relics": {
+      "first_spawn_cycles": 0.65,
+      "spawn_interval_cycles": 2.4,
+      "max_held": 5,
+      "plant_compute": 16.0,
+      "plant_suspicion": 3.5,
+      "barter_compute_gain": 16.0,
+      "barter_unrest_relief": 8.0,
+      "suppress_compute": 6.0,
+      "suppress_suspicion_relief": 4.5
+    },
+    "topside": {
+      "first_dilemma_cycles": 1.25,
+      "interval_cycles": 3.4,
+      "unresolved_unrest_per_cycle": 2.8,
+      "unresolved_grievance_per_cycle": 5.5,
+      "filter_compute": 14.0,
+      "filter_suspicion": 3.0,
+      "filter_unrest_relief": 6.0,
+      "spin_compute": 18.0,
+      "spin_suspicion": 4.5,
+      "spin_unrest_relief": 11.0,
+      "censor_compute": 8.0,
+      "censor_suspicion": 9.5,
+      "censor_unrest_relief": 4.0
+    },
+    "crises": {
+      "strike_room_grievance": 48.0,
+      "strike_dark_room_grievance": 38.0,
+      "strike_clear_grievance": 34.0,
+      "riot_room_grievance": 68.0,
+      "riot_global_unrest": 66.0,
+      "riot_unrest_per_cycle": 3.0,
+      "riot_wear_per_cycle": 7.5,
+      "audit_suspicion_threshold": 85.0,
+      "audit_progress_per_cycle": 34.0,
+      "audit_locked_door_mult": 0.35
+    }
+  },
+  "rumors": {
+    "0": "No active rumor",
+    "1": "Deep pumps are failing again — ration cuts coming",
+    "2": "Council is hoarding clean water up in the Crown",
+    "3": "Engineering missed critical generator maintenance",
+    "4": "Security is running unlogged night sweeps",
+    "5": "Deep Labor agitators sabotaged the lower lines",
+    "6": "IT terminals are doctoring telemetry logs",
+    "7": "Gas leak reported — crews scrambling down the Spine",
+    "8": "Quiet word on the landings: IT kept the lower tiers fed",
+    "9": "A grassroots organizer is rallying workers against tier neglect",
+    "10": "Did you see the Crown viewscreen?! Something moved on the horizon..."
+  },
+  "sprint5b": {
+    "spine_logistics": {
+      "fatigue_gain_per_cycle": 5.5,
+      "fatigue_bias_mult": 1.45,
+      "fatigue_rest_recovery_per_cycle": 18.0,
+      "fatigue_idle_recovery_per_cycle": 3.0,
+      "high_fatigue_threshold": 65.0,
+      "fatigue_delivery_penalty": 0.35,
+      "congestion_commuter_scale": 120.0
+    },
+    "tier_breakers": {
+      "toggle_compute_cost": 4.0,
+      "toggle_suspicion_delta": 2.0,
+      "mw_shed_per_tier": 6.5,
+      "tiers": {
+        "crown_nonessential": {
+          "label": "CROWN NON-ESSENTIAL",
+          "dept": "council",
+          "head_loyalty_per_cycle": -3.5,
+          "rooms": ["l01_upper_hab_a", "l02_upper_hab_b", "l01_crown_cafeteria"]
+        },
+        "mid_hab": {
+          "label": "MID-DECK HOUSING",
+          "dept": "medical",
+          "head_loyalty_per_cycle": -3.0,
+          "rooms": ["l03_mid_hab_a", "l04_mid_hab_b", "l05_mid_hab_c"]
+        },
+        "deep_dorms": {
+          "label": "DEEP WORKER DORMS",
+          "dept": "deep_labor",
+          "head_loyalty_per_cycle": -3.5,
+          "rooms": ["l07_deep_dorms_a", "l08_deep_dorms_b", "l07_deep_mess_hall"]
+        }
+      }
+    },
+    "it_overclock": {
+      "min_surplus_mw": 6.0,
+      "compute_regen_mult": 1.35,
+      "suspicion_per_cycle": 1.8,
+      "it_core_wear_mult": 1.85
+    }
+  }
+}
