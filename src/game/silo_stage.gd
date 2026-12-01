@@ -1,30 +1,45 @@
 class_name SiloStage
 extends Node2D
-## Main Sprint 0 playable 10-level subterranean cutaway scene.
-## Renders the multi-bay, asymmetric, multi-story Silo blueprint (Crown, Mids, Deep Mechanical,
-## 2-story Agro-Farm Atrium, 2-story Water Reservoir Tanks, Colossal Main Generator Cavern),
-## plus the continuous walkable Double-Helix Central Spine (zero lifts — Porters only).
-## All state changes route through WorldState.enqueue_command().
+## Main playable 10-level subterranean cutaway scene (Sprint 1 Vertical Slice).
+## Renders the normal-mapped Silo cutaway, continuous walkable Curved Double-Helix Spine,
+## MultiMesh2D crowd & Porter Brigades, dynamic room power/brownout/blackout lighting,
+## live lockable side-on cutaway blast doors, and the Diegetic Tactical HUD & Shadow-Ops Console.
+## All state mutations route strictly through WorldState.enqueue_command().
 
 const SIM_CONFIG_PATH := "res://data/sim_config.json"
 const LAYOUT_CONFIG_PATH := "res://data/silo_layout.json"
+const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
+const DEPT_CONFIG_PATH := "res://data/departments.json"
+const CHAINS_CONFIG_PATH := "res://data/event_chains.json"
+const CAMPAIGN_CONFIG_PATH := "res://data/campaign_config.json"
+const INCIDENTS_CONFIG_PATH := "res://data/it_incidents.json"
 
 var world_state: WorldState
 var sim_config: Dictionary = {}
 var layout_config: Dictionary = {}
+var balance_config: Dictionary = {}
+var dept_config: Dictionary = {}
+var chains_config: Dictionary = {}
+var campaign_config: Dictionary = {}
+var incidents_config: Dictionary = {}
 
 var _backdrop_frame: SiloBackdropFrame
 var _spine_view: SpineShaftView
 var _rooms_root: Node2D
+var _crowd_renderer: CrowdRenderer
 var _doors_overlay: CutawayDoorsOverlay
 var _ambient_modulate: CanvasModulate
 var _camera: CutawayCamera
-var _hud: StageHUD
+var _hud: TacticalHUD
 
 var _room_views: Dictionary = {} # room_id -> RoomBayView
+var _room_rect_map: Dictionary = {} # room_id -> Rect2
+var _door_records: Array[Dictionary] = [] # {x_left, x_right, floor_y, room_a, room_b}
 var _level_centers_y: Dictionary = {} # level_num (int) -> float
+
 var _hovered_room_id: String = ""
-var _selected_room_id: String = ""
+var _selected_room_id: String = "l06_water_reservoir_tanks"
+var _selected_dweller_id: int = -1
 
 var _shaft_rect: Rect2 = Rect2()
 var _overview_center: Vector2 = Vector2.ZERO
@@ -38,9 +53,14 @@ var _unshaded_add_mat: CanvasItemMaterial
 func _ready() -> void:
 	sim_config = _load_json(SIM_CONFIG_PATH)
 	layout_config = _load_json(LAYOUT_CONFIG_PATH)
+	balance_config = _load_json(BALANCE_CONFIG_PATH)
+	dept_config = _load_json(DEPT_CONFIG_PATH)
+	chains_config = _load_json(CHAINS_CONFIG_PATH)
+	campaign_config = _load_json(CAMPAIGN_CONFIG_PATH)
+	incidents_config = _load_json(INCIDENTS_CONFIG_PATH)
 
 	world_state = WorldState.new(1337)
-	world_state.load_configs(sim_config, layout_config)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false, incidents_config)
 
 	_light_tex = _create_radial_light_texture()
 	_unshaded_add_mat = CanvasItemMaterial.new()
@@ -49,6 +69,7 @@ func _ready() -> void:
 
 	_build_scene_graph()
 	_connect_hud()
+	_set_selected_room(_selected_room_id)
 	_refresh_visuals(0.0)
 
 
@@ -59,11 +80,13 @@ func _build_scene_graph() -> void:
 
 	_backdrop_frame = SiloBackdropFrame.new()
 	_backdrop_frame.name = "BackdropFrame"
+	_backdrop_frame.z_as_relative = false
 	_backdrop_frame.z_index = -10
 	add_child(_backdrop_frame)
 
 	_rooms_root = Node2D.new()
 	_rooms_root.name = "Rooms"
+	_rooms_root.z_as_relative = false
 	_rooms_root.z_index = 1
 	add_child(_rooms_root)
 
@@ -105,13 +128,12 @@ func _build_scene_graph() -> void:
 			"label": lbl,
 		})
 
-	# Mount continuous walkable Double-Helix Spine across L01..L08 + L09/L10 Engineering access
+	# Mount continuous walkable Double-Helix Spine + Engineering Cavern access
 	var spine_cfg: Dictionary = layout_config.get("spine", {})
 	var spine_levels := int(spine_cfg.get("spine_levels", 8))
 	var gen_half_w := (bay_w * 2.0 + spine_w) * 0.5
 	_spine_view = SpineShaftView.new()
 	_spine_view.name = "CentralSpine"
-	_spine_view.z_index = 2
 	add_child(_spine_view)
 	_spine_view.setup(
 		spine_w,
@@ -126,43 +148,53 @@ func _build_scene_graph() -> void:
 		_unshaded_add_mat
 	)
 
-	# Mount all multi-bay & multi-story room bays
+	# Mount all 31 multi-bay & multi-story rooms
 	var room_rects: Dictionary = {}
+	_room_rect_map.clear()
 	for room_cfg in layout_config.get("rooms", []):
+		var rid := str(room_cfg.get("id", ""))
 		var rect := _compute_room_rect(room_cfg, bay_w, bay_gap, spine_w, level_h, slab_gap)
 		_spawn_room(room_cfg, rect)
-		room_rects[str(room_cfg.get("id", ""))] = {
-			"rect": rect,
-			"cfg": room_cfg,
-		}
+		_room_rect_map[rid] = rect
+		room_rects[rid] = {"rect": rect, "cfg": room_cfg}
 
-	# Mount side-on cutaway bulkhead doorway passages between adjacent rooms & Spine portals
+	# Mount single-draw-call MultiMesh2D Crowd & Porter Brigade renderer
+	_crowd_renderer = CrowdRenderer.new()
+	_crowd_renderer.name = "CrowdRenderer"
+	add_child(_crowd_renderer)
+	_crowd_renderer.setup(
+		world_state.room_order,
+		_room_rect_map,
+		world_state.rooms,
+		_spine_view,
+		maxi(world_state.dwellers.count, 800)
+	)
+
+	# Mount side-on cutaway bulkhead doorways (synced live with room door_locked state!)
 	_doors_overlay = CutawayDoorsOverlay.new()
 	_doors_overlay.name = "CutawayDoors"
+	_doors_overlay.z_as_relative = false
 	_doors_overlay.z_index = 8
 	add_child(_doors_overlay)
-	_doors_overlay.set_doorways(_build_cutaway_doorways(room_rects, spine_w, spine_levels, level_h, slab_gap))
+	_door_records = _build_cutaway_doorways(room_rects, spine_w, spine_levels, level_h, slab_gap)
+	_sync_door_locks()
 
 	_backdrop_frame.configure(_shaft_rect, outer_rect, level_rows, slab_gap, spine_w, spine_levels)
 
-	# Camera setup — start cleanly framed on full 10-level Silo overview
+	# Camera setup — start cleanly framed in the unobstructed viewport left of the 560px Ops Console
 	_camera = CutawayCamera.new()
 	_camera.name = "CutawayCamera"
 	add_child(_camera)
 	_camera.make_current()
 
-	_overview_center = _shaft_rect.get_center()
-	var vp_size := get_viewport_rect().size
-	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
-		vp_size = Vector2(1600.0, 900.0)
-	var zoom_x := (vp_size.x * 0.90) / maxf(total_shaft_w + 560.0, 1.0)
-	var zoom_y := (vp_size.y * 0.84) / maxf(total_shaft_h + 260.0, 1.0)
-	_overview_zoom = clampf(minf(zoom_x, zoom_y), 0.11, 0.55)
+	var ov := _compute_overview_target()
+	_overview_center = ov["center"]
+	_overview_zoom = ov["zoom"]
 	_camera.configure_bounds(outer_rect, _overview_center, _overview_zoom)
 
-	# Stage HUD
-	_hud = StageHUD.new()
-	_hud.name = "StageHUD"
+	# Diegetic Tactical HUD
+	_hud = TacticalHUD.new()
+	_hud.name = "TacticalHUD"
 	add_child(_hud)
 
 
@@ -184,19 +216,15 @@ func _compute_room_rect(
 	var h := float(row_span) * level_h + float(row_span - 1) * slab_gap
 
 	if wing == "center_mega":
-		# Spans inner left bay + central Spine width + inner right bay cleanly!
 		var w := bay_w * 2.0 + spine_w
 		return Rect2(-w * 0.5, y_top, w, h)
 
 	var w := float(col_span) * bay_w + float(col_span - 1) * bay_gap
 	if wing == "left":
-		# slot 0 sits directly adjacent to left Spine landing (-spine_w/2)
 		var right_edge := -spine_w * 0.5 - float(slot) * (bay_w + bay_gap)
 		return Rect2(right_edge - w, y_top, w, h)
-	else:
-		# slot 0 sits directly adjacent to right Spine landing (+spine_w/2)
-		var left_edge := spine_w * 0.5 + float(slot) * (bay_w + bay_gap)
-		return Rect2(left_edge, y_top, w, h)
+	var left_edge := spine_w * 0.5 + float(slot) * (bay_w + bay_gap)
+	return Rect2(left_edge, y_top, w, h)
 
 
 func _spawn_room(room_cfg: Dictionary, world_rect: Rect2) -> void:
@@ -215,32 +243,33 @@ func _build_cutaway_doorways(
 	level_h: float,
 	slab_gap: float
 ) -> Array[Dictionary]:
-	## Computes full-wall-width side-on cutaway bulkhead doorways along every room-to-room
-	## dividing wall (cutting completely across both rooms' 52px painted side bulkheads + bay_gap)
-	## and every room-to-Spine threshold, 100% flush with measured painted floor surface (48px inset).
 	var list: Array[Dictionary] = []
 	var seen_keys: Dictionary = {}
 	var floor_inset := _spine_view.floor_inset_from_bottom
-	var locked_rooms := ["l03_legacy_vault", "l10_sealed_bedrock_vault"]
 
 	# 1. Room-to-Spine landing doorways on L01..L08
-	#    Spans cleanly across the full 57px room side bulkhead AND the 34px Spine outer column!
 	for lvl in range(1, spine_levels + 1):
 		var fy := float(lvl - 1) * (level_h + slab_gap) + level_h - floor_inset
+		var left_rid := _find_room_touching_spine(room_rects, lvl, "left")
+		var right_rid := _find_room_touching_spine(room_rects, lvl, "right")
 		list.append({
 			"x_left": -spine_w * 0.5 - 57.0,
 			"x_right": -spine_w * 0.5 + 34.0,
 			"floor_y": fy,
+			"room_a": left_rid,
+			"room_b": "",
 			"locked": false,
 		})
 		list.append({
 			"x_left": spine_w * 0.5 - 34.0,
 			"x_right": spine_w * 0.5 + 57.0,
 			"floor_y": fy,
+			"room_a": right_rid,
+			"room_b": "",
 			"locked": false,
 		})
 
-	# 2. Horizontal dividing walls between any two rooms sharing an adjacent vertical seam
+	# 2. Horizontal dividing walls between any two rooms sharing a vertical seam
 	var ids := room_rects.keys()
 	for i in range(ids.size()):
 		var id_a: String = ids[i]
@@ -255,28 +284,20 @@ func _build_cutaway_doorways(
 			var gap_ba := ra.position.x - rb.end.x
 			var left_r: Rect2
 			var right_r: Rect2
-			var left_cfg: Dictionary
-			var right_cfg: Dictionary
 			if gap_ab >= -2.0 and gap_ab <= 24.0:
 				left_r = ra
 				right_r = rb
-				left_cfg = cfga
-				right_cfg = cfgb
 			elif gap_ba >= -2.0 and gap_ba <= 24.0:
 				left_r = rb
 				right_r = ra
-				left_cfg = cfgb
-				right_cfg = cfga
 			else:
 				continue
 
-			# Painted bulkhead thickness scales with room width (~57px on 1024px bay, ~158px on 2816px Generator)
 			var wall_l := clampf(left_r.size.x * 0.056, 56.0, 158.0)
 			var wall_r := clampf(right_r.size.x * 0.056, 56.0, 158.0)
 			var x_left := left_r.end.x - wall_l
 			var x_right := right_r.position.x + wall_r
 
-			# Connect EVERY overlapping level floor (so L09 Turbine Control & L10 Deep Sump BOTH connect into L09-L10 Generator!)
 			var lvl_a0 := int(cfga.get("level", 1))
 			var lvl_a1 := lvl_a0 + maxi(int(cfga.get("row_span", 1)), 1) - 1
 			var lvl_b0 := int(cfgb.get("level", 1))
@@ -292,30 +313,93 @@ func _build_cutaway_doorways(
 				if seen_keys.has(key):
 					continue
 				seen_keys[key] = true
-
-				var is_locked := (id_a in locked_rooms) or (id_b in locked_rooms)
 				list.append({
 					"x_left": x_left,
 					"x_right": x_right,
 					"floor_y": fy,
-					"locked": is_locked,
+					"room_a": id_a,
+					"room_b": id_b,
+					"locked": false,
 				})
 
 	return list
 
 
+func _find_room_touching_spine(room_rects: Dictionary, lvl: int, wing: String) -> String:
+	for rid in room_rects.keys():
+		var cfg: Dictionary = room_rects[rid]["cfg"]
+		if str(cfg.get("wing", "")) != wing or int(cfg.get("slot", 0)) != 0:
+			continue
+		var l0 := int(cfg.get("level", 1))
+		var l1 := l0 + maxi(int(cfg.get("row_span", 1)), 1) - 1
+		if lvl >= l0 and lvl <= l1:
+			return rid
+	return ""
+
+
+func _sync_door_locks() -> void:
+	var changed := false
+	for d in _door_records:
+		var ra := str(d.get("room_a", ""))
+		var rb := str(d.get("room_b", ""))
+		var should_lock := world_state.is_room_door_locked(ra) or world_state.is_room_door_locked(rb)
+		if bool(d.get("locked", false)) != should_lock:
+			d["locked"] = should_lock
+			changed = true
+	if changed or _doors_overlay.doorways.is_empty():
+		_doors_overlay.set_doorways(_door_records)
+
+
 func _connect_hud() -> void:
-	_hud.pause_toggled.connect(func() -> void:
-		world_state.enqueue_command(WorldState.CMD_TOGGLE_PAUSE)
-	)
-	_hud.speed_requested.connect(func(spd: float) -> void:
-		world_state.enqueue_command(WorldState.CMD_SET_CLOCK_SPEED, {"speed": spd})
-	)
-	_hud.bulk_power_requested.connect(func(state: String) -> void:
-		world_state.enqueue_command(WorldState.CMD_SET_ALL_ROOMS_POWER, {"power_state": state})
+	_hud.command_requested.connect(func(cmd_type: String, payload: Dictionary) -> void:
+		world_state.enqueue_command(cmd_type, payload)
 	)
 	_hud.full_silo_view_requested.connect(_fly_to_overview)
 	_hud.level_jump_requested.connect(_fly_to_level)
+	_hud.focus_room_requested.connect(_focus_room)
+	_hud.focus_dweller_requested.connect(_focus_dweller)
+	_hud.open_desk_incident_requested.connect(_open_desk_incident)
+	_hud.mode_requested.connect(start_new_watch)
+	_hud.scenario_launch_requested.connect(start_new_watch)
+	_hud.restart_requested.connect(_restart_watch)
+
+
+func _open_desk_incident(room_id: String) -> void:
+	if not room_id.is_empty():
+		_focus_room(room_id)
+	_hud.open_tab(InspectorPanel.TAB_DESK)
+
+
+func start_new_watch(
+	mode: String = CampaignDirector.MODE_CAMPAIGN,
+	unlock_all: bool = false,
+	seed_val: int = 1337,
+	difficulty_id: String = "director",
+	population: int = 0
+) -> void:
+	if world_state != null:
+		world_state.dispose()
+	world_state = WorldState.new(seed_val)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config, difficulty_id, population)
+	_selected_dweller_id = -1
+	_crowd_renderer.set_selected_dweller(-1)
+	_set_selected_room("l06_water_reservoir_tanks")
+	_sync_door_locks()
+	_refresh_visuals(0.0)
+
+
+func _restart_watch() -> void:
+	var prev_mode := world_state.campaign.mode if world_state != null else CampaignDirector.MODE_CAMPAIGN
+	var prev_unlock := world_state.campaign.unlock_all_protocols if world_state != null else false
+	var prev_seed := world_state.scenario_seed if world_state != null else 1337
+	var prev_diff := world_state.difficulty_id if world_state != null else "director"
+	var prev_pop := world_state.population_target if world_state != null else 0
+	start_new_watch(prev_mode, prev_unlock, prev_seed, prev_diff, prev_pop)
+
+
+func _exit_tree() -> void:
+	if world_state != null:
+		world_state.dispose()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -328,8 +412,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_0, KEY_HOME:
 				_fly_to_overview()
 				get_viewport().set_input_as_handled()
-			KEY_P:
-				_hud.toggle_portraits()
+			KEY_TAB:
+				_hud.toggle_inspector()
+				get_viewport().set_input_as_handled()
+			KEY_I:
+				_hud.open_tab(InspectorPanel.TAB_INSPECT)
+				get_viewport().set_input_as_handled()
+			KEY_T:
+				_hud.open_tab(InspectorPanel.TAB_DESK)
+				get_viewport().set_input_as_handled()
+			KEY_H:
+				_hud.open_tab(InspectorPanel.TAB_HEADS)
+				get_viewport().set_input_as_handled()
+			KEY_O:
+				_hud.open_tab(InspectorPanel.TAB_OPS)
+				get_viewport().set_input_as_handled()
+			KEY_V:
+				_hud.open_tab(InspectorPanel.TAB_VAULT)
+				get_viewport().set_input_as_handled()
+			KEY_U:
+				_hud.open_tab(InspectorPanel.TAB_SHADOW)
+				get_viewport().set_input_as_handled()
+			KEY_N:
+				_hud.open_tab(InspectorPanel.TAB_NETWORK)
 				get_viewport().set_input_as_handled()
 			KEY_G:
 				_fly_to_level(9)
@@ -340,18 +445,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			var picked := _pick_room_at_world(get_global_mouse_position())
-			if not picked.is_empty():
-				_set_selected_room(picked)
-				world_state.enqueue_command(WorldState.CMD_CYCLE_ROOM_POWER, {"room_id": picked})
+			var wpos := get_global_mouse_position()
+			var picked_cit := _crowd_renderer.pick_citizen_at(wpos, 16.0 / maxf(_camera.zoom.x, 0.50))
+			if picked_cit >= 0:
+				_selected_dweller_id = picked_cit
+				_crowd_renderer.set_selected_dweller(picked_cit)
+				_hud.open_tab(InspectorPanel.TAB_INSPECT)
+				get_viewport().set_input_as_handled()
+				return
+			var picked_room := _pick_room_at_world(wpos)
+			if not picked_room.is_empty():
+				_selected_dweller_id = -1
+				_crowd_renderer.set_selected_dweller(-1)
+				_set_selected_room(picked_room)
+				_hud.open_tab(InspectorPanel.TAB_INSPECT)
 				get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
-	_elapsed_time += delta
-	world_state.step(delta)
+	var step_delta := minf(delta, 0.25) if DisplayServer.get_name() != "headless" else delta
+	_elapsed_time += step_delta
+	world_state.step_fixed(step_delta)
 	_update_hover()
-	_refresh_visuals(delta)
+	_sync_door_locks()
+	_refresh_visuals(step_delta)
 
 
 func _refresh_visuals(_delta: float) -> void:
@@ -359,11 +476,17 @@ func _refresh_visuals(_delta: float) -> void:
 
 	for room_id in _room_views.keys():
 		var view: RoomBayView = _room_views[room_id]
+		var rdata := world_state.get_room(room_id)
 		var state := world_state.get_room_power_state(room_id)
-		view.update_lighting(state, _elapsed_time)
+		var cstate := str(rdata.get("crisis_state", VaultAndCrises.CRISIS_NONE))
+		var tapped := float(rdata.get("wiretap_cycles", 0.0)) > 0.0
+		var cctv_on := bool(rdata.get("cctv_online", true))
+		var inf_eyes := world_state.it_ops.has_informant_in_room(world_state, room_id)
+		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes)
 
-	var hovered_info: Dictionary = world_state.get_room(_hovered_room_id) if not _hovered_room_id.is_empty() else world_state.get_room(_selected_room_id)
-	_hud.update_telemetry(world_state, hovered_info, int(Engine.get_frames_per_second()))
+	var interp_dt := 0.0 if world_state.clock.paused else world_state.sim_accumulator
+	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms, interp_dt)
+	_hud.update_hud(world_state, _selected_room_id, _selected_dweller_id, int(Engine.get_frames_per_second()))
 
 
 func _compute_shift_ambient(phase: float) -> Color:
@@ -404,6 +527,63 @@ func _set_selected_room(room_id: String) -> void:
 		(_room_views[_selected_room_id] as RoomBayView).set_selected(true)
 
 
+func _get_right_hud_width() -> float:
+	if _hud == null or _hud.inspector == null or _hud.inspector.visible:
+		return 622.0
+	return 54.0
+
+
+func _compute_overview_target() -> Dictionary:
+	var vp_size := get_viewport_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		vp_size = Vector2(1600.0, 900.0)
+	var right_hud_w := _get_right_hud_width()
+	var top_hud_h := 80.0
+	var usable_w := maxf(vp_size.x - right_hud_w, 320.0)
+	var usable_h := maxf(vp_size.y - top_hud_h, 300.0)
+	var zoom_x := (usable_w * 0.90) / maxf(_shaft_rect.size.x + 520.0, 1.0)
+	var zoom_y := (usable_h * 0.91) / maxf(_shaft_rect.size.y + 620.0, 1.0)
+	var z := clampf(minf(zoom_x, zoom_y), 0.11, 0.55)
+	var visual_center_x := _shaft_rect.get_center().x - 183.0
+	var pan_x := (right_hud_w * 0.5) / z
+	var pan_y := -(top_hud_h * 0.5) / z
+	return {
+		"center": Vector2(visual_center_x + pan_x, _shaft_rect.get_center().y + pan_y),
+		"zoom": z,
+	}
+
+
+func _focus_room(room_id: String) -> void:
+	if not _room_rect_map.has(room_id):
+		return
+	_selected_dweller_id = -1
+	_crowd_renderer.set_selected_dweller(-1)
+	_set_selected_room(room_id)
+	_hud.open_tab(InspectorPanel.TAB_INSPECT)
+	var rect: Rect2 = _room_rect_map[room_id]
+	var z := 0.34 if rect.size.x > 2400.0 else (0.44 if rect.size.x > 1800.0 else 0.68)
+	var pan_x := (_get_right_hud_width() * 0.5) / z
+	var pan_y := -(80.0 * 0.5) / z
+	_camera.fly_to(rect.get_center() + Vector2(pan_x, pan_y), z)
+
+
+func _focus_dweller(dweller_id: int) -> void:
+	if dweller_id < 0 or dweller_id >= world_state.dwellers.count:
+		return
+	_selected_dweller_id = dweller_id
+	_crowd_renderer.set_selected_dweller(dweller_id)
+	var pos := _crowd_renderer.get_citizen_world_pos(dweller_id)
+	if pos == Vector2.ZERO:
+		var rid := world_state.dwellers.room_ids[world_state.dwellers.current_room_idx[dweller_id]]
+		if _room_rect_map.has(rid):
+			pos = (_room_rect_map[rid] as Rect2).get_center()
+	_hud.open_tab(InspectorPanel.TAB_INSPECT)
+	var z := 0.78
+	var pan_x := (_get_right_hud_width() * 0.5) / z
+	var pan_y := -(80.0 * 0.5) / z
+	_camera.fly_to(pos + Vector2(pan_x, pan_y), z)
+
+
 func _pick_room_at_world(world_pos: Vector2) -> String:
 	for room_id in _room_views.keys():
 		var view: RoomBayView = _room_views[room_id]
@@ -413,16 +593,21 @@ func _pick_room_at_world(world_pos: Vector2) -> String:
 
 
 func _fly_to_overview() -> void:
+	var ov := _compute_overview_target()
+	_overview_center = ov["center"]
+	_overview_zoom = ov["zoom"]
 	_camera.fly_to(_overview_center, _overview_zoom)
 
 
 func _fly_to_level(level_num: int) -> void:
 	if _level_centers_y.has(level_num):
-		var target_z := 0.34 if level_num >= 9 else 0.42
+		var target_z := 0.34 if level_num >= 9 else 0.44
 		var target_y := float(_level_centers_y[level_num])
 		if level_num == 9 and _level_centers_y.has(10):
 			target_y = (float(_level_centers_y[9]) + float(_level_centers_y[10])) * 0.5
-		_camera.fly_to(Vector2(0.0, target_y), target_z)
+		var pan_x := (_get_right_hud_width() * 0.5) / target_z
+		var pan_y := -(80.0 * 0.5) / target_z
+		_camera.fly_to(Vector2(pan_x, target_y + pan_y), target_z)
 
 
 func _create_radial_light_texture() -> GradientTexture2D:

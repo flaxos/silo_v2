@@ -94,11 +94,168 @@ func run_tests(ctx: Variant) -> void:
 			loaded_portraits += 1
 	ctx.assert_eq(loaded_portraits, 9, "All 9 Art Pack 1 dossier portraits load cleanly")
 
-	# Verify CommandBus room cycle works through stage loop
-	var before: String = stage.world_state.get_room_power_state("l03_it_core")
-	stage.world_state.enqueue_command(WorldState.CMD_CYCLE_ROOM_POWER, {"room_id": "l03_it_core"})
+	# Verify Sprint 1 MultiMesh2D CrowdRenderer, 800 live dwellers, and live door lock sync
+	ctx.assert_true(stage._crowd_renderer != null, "MultiMesh2D CrowdRenderer mounted on stage")
+	ctx.assert_eq(stage.world_state.dwellers.count, 800, "Stage boots with 800 live thin persistent dwellers")
 	stage._process(0.1)
-	var after: String = stage.world_state.get_room_power_state("l03_it_core")
-	ctx.assert_true(before != after, "Room power state cycles cleanly via CommandBus + _process")
+	var visible_total := (
+		stage._crowd_renderer._front_citizens.multimesh.visible_instance_count
+		+ stage._crowd_renderer._back_citizens.multimesh.visible_instance_count
+		+ stage._crowd_renderer._front_porters.multimesh.visible_instance_count
+		+ stage._crowd_renderer._back_porters.multimesh.visible_instance_count
+	)
+	ctx.assert_eq(visible_total, 800, "All 800 dwellers & Porters rendered across Front/Back MultiMesh2D batches")
 
-	stage.queue_free()
+	# Verify Hard Override Door Lock updates both WorldState and CutawayDoorsOverlay live
+	stage.world_state.habitat.it_compute = 100.0
+	stage.world_state.enqueue_command(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l02_security_hq"})
+	stage._process(0.05)
+	ctx.assert_true(stage.world_state.is_room_door_locked("l02_security_hq"), "Hard Override locks room via CommandBus + _process")
+
+	# Verify all 7 HUD tabs (INSP, OPS, VAULT, SHAD, NET, HEADS, DESK), tooltips & jump-to-citizen
+	for tab_idx in range(7):
+		stage._hud.open_tab(tab_idx)
+		stage._process(0.02)
+	stage._focus_dweller(0)
+	stage._process(0.02)
+	ctx.assert_eq(stage._selected_dweller_id, 0, "Focus dweller selects target citizen cleanly on SiloStage")
+
+	# Regression: Verify MultiMesh QuadMesh silhouette texture is flipped so boots stand on floor (v~0) and head is at top (v~1)
+	var cit_img: Image = stage._crowd_renderer._front_citizens.texture.get_image()
+	var cx: int = cit_img.get_width() / 2
+	var leg_left_opaque := cit_img.get_pixel(cx - 3, 6).a > 0.5
+	var leg_right_opaque := cit_img.get_pixel(cx + 3, 6).a > 0.5
+	var leg_gap_clear := cit_img.get_pixel(cx, 6).a < 0.1
+	var head_center_opaque := cit_img.get_pixel(cx, 38).a > 0.5
+	ctx.assert_true(leg_left_opaque and leg_right_opaque and leg_gap_clear and head_center_opaque, "Dweller QuadMesh silhouette places two legs at floor UV and head at top UV (upright)")
+
+	# Regression: Verify styled tooltips exist on core HUD controls & all 7 console tabs
+	var tabs_with_tips := 0
+	for tb in stage._hud.inspector._tab_buttons:
+		if not (tb as Button).tooltip_text.is_empty():
+			tabs_with_tips += 1
+	ctx.assert_eq(tabs_with_tips, 7, "All 7 console tab buttons carry explanatory tooltips")
+	ctx.assert_true(not stage._hud._pause_btn.tooltip_text.is_empty() and not stage._hud._hab_lbl.tooltip_text.is_empty(), "Top telemetry chips and speed controls carry helper tooltips")
+
+	# Sprint 5 M3 UI/Theme, Typography Floor, Semantic Palette, Cutaway Blind Spot & Zoom Regressions
+	var ui_theme: Theme = SiloUITheme.build_theme()
+	ctx.assert_true(SiloUITheme.FS_META >= 12 and SiloUITheme.FS_H2 >= 14 and ui_theme.default_font_size >= 12, "SiloUITheme enforces >=12px base floor and >=14px section headers")
+	ctx.assert_true(
+		SiloUITheme.COL_CUTAWAY_CRIT.r > 0.9 and SiloUITheme.COL_CUTAWAY_CRIT.g < 0.3 and SiloUITheme.COL_CUTAWAY_CRIT.b < 0.3,
+		"Cutaway CCTV OFFLINE uses high-contrast crimson red (COL_CUTAWAY_CRIT)"
+	)
+	ctx.assert_true(
+		SiloUITheme.HEX_CRIT != SiloUITheme.HEX_OK and SiloUITheme.HEX_CRIT != SiloUITheme.HEX_WARN and SiloUITheme.HEX_CRIT != SiloUITheme.HEX_PROSE and SiloUITheme.HEX_OK != SiloUITheme.HEX_PROSE,
+		"Semantic hex palette cleanly distinguishes critical, ok, warning, and neutral prose"
+	)
+
+	var top_panel: PanelContainer = stage._hud.get_child(0).get_child(0) as PanelContainer
+	ctx.assert_true(top_panel != null and top_panel.get_combined_minimum_size().x <= 1600.0, "Top 2-row telemetry bar minimum width fits within 1600px viewport")
+
+	var font_audit := {"min_font": 999, "min_hdr": 999, "hdr_count": 0, "bad": []}
+	stage._focus_room("l06_water_reservoir_tanks")
+	for tab_idx in range(7):
+		stage._hud.open_tab(tab_idx)
+		stage._process(0.02)
+		_audit_ui_fonts(stage._hud, font_audit)
+	ctx.assert_true(font_audit["bad"].is_empty() and int(font_audit["min_font"]) >= 12, "HUD and all 7 console tabs enforce >=12px font size (min=%d, bad=%s)" % [int(font_audit["min_font"]), str(font_audit["bad"])])
+	ctx.assert_true(int(font_audit["hdr_count"]) >= 10 and int(font_audit["min_hdr"]) >= 14, "Section headers across HUD and console tabs enforce >=14px (count=%d, min=%d)" % [int(font_audit["hdr_count"]), int(font_audit["min_hdr"])])
+
+	# Verify L06 RoomBayView blind spot -> Informant human eyes -> repaired CCTV transitions
+	var l06_rv: RoomBayView = stage._room_views["l06_water_reservoir_tanks"]
+	ctx.assert_true(not l06_rv._cctv_online and not l06_rv._informant_eyes, "L06 RoomBayView starts in blind-spot CCTV OFFLINE state")
+	var inf_id := -1
+	var l06_idx := int(stage.world_state.dwellers.room_id_to_idx["l06_water_reservoir_tanks"])
+	for di in range(stage.world_state.dwellers.count):
+		if stage.world_state.dwellers.role_flags[di] == DwellerStore.ROLE_NONE:
+			inf_id = di
+			stage.world_state.dwellers.set_role_flag(di, DwellerStore.ROLE_INFORMANT, true)
+			stage.world_state.network.informants[di] = {"dweller_id": di, "name": stage.world_state.dwellers.names[di], "order": ShadowNetwork.ORDER_WATCH, "target_dept": "", "cooldown_cycles": 0.0}
+			stage.world_state.dwellers.current_room_idx[di] = l06_idx
+			break
+	stage._refresh_visuals(0.0)
+	ctx.assert_true(inf_id >= 0 and not l06_rv._cctv_online and l06_rv._informant_eyes, "L06 RoomBayView transitions to HUMAN EYES · INF when an Informant enters")
+	stage.world_state.network.informants.erase(inf_id)
+	stage.world_state.dwellers.set_role_flag(inf_id, DwellerStore.ROLE_INFORMANT, false)
+	stage.world_state.habitat.it_compute = 100.0
+	stage.world_state.enqueue_command(WorldState.CMD_REPAIR_CCTV_RELAY, {"room_id": "l06_water_reservoir_tanks"})
+	stage._process(0.20)
+	ctx.assert_true(l06_rv._cctv_online, "L06 RoomBayView transitions to CCTV LIVE after CMD_REPAIR_CCTV_RELAY")
+
+	# Verify L09 mega-cavern focus zoom <= 0.35 & narrow-room [POWERED] tag non-truncation
+	stage._focus_room("l09_main_generator_cavern")
+	ctx.assert_true(stage._camera.target_zoom <= 0.35, "Focusing L09 Main Generator Cavern uses zoom <= 0.35 so it clears the right console")
+
+	var l05_rv: RoomBayView = stage._room_views["l05_water_filtration"]
+	var l05_tag: Dictionary = l05_rv.compute_title_tag(SiloUITheme.sans_bold(), 0.0)
+	ctx.assert_true(str(l05_tag["text"]).ends_with("[POWERED]") and float(l05_tag["measured_w"]) <= float(l05_tag["max_text_w"]), "1x1 room l05_water_filtration renders full [POWERED] state without truncation")
+	var l06_tag: Dictionary = l06_rv.compute_title_tag(SiloUITheme.sans_bold(), 230.0)
+	ctx.assert_true(str(l06_tag["text"]).ends_with("[POWERED]") and float(l06_tag["measured_w"]) <= float(l06_tag["max_text_w"]), "2x2 room l06_water_reservoir_tanks renders full [POWERED] state without truncation")
+
+	# Regression: Equal-size vault_handover_log swap refreshes ShadowTabView._log_box synchronously
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	stage.world_state.network.vault_handover_log = [
+		{"outgoing_gen": 1, "outgoing_name": "SaveA_Out0", "incoming_gen": 2, "incoming_name": "SaveA_In0", "cycle": "Y01 C05"},
+		{"outgoing_gen": 2, "outgoing_name": "SaveA_Out1", "incoming_gen": 3, "incoming_name": "SaveA_In1", "cycle": "Y02 C10"},
+	]
+	stage._hud.inspector._shadow_tab.refresh(stage.world_state)
+	var log_box: VBoxContainer = stage._hud.inspector._shadow_tab._log_box
+	var before_txt := ((log_box.get_child(1) as PanelContainer).get_child(0) as RichTextLabel).text
+	stage.world_state.network.vault_handover_log = [
+		{"outgoing_gen": 1, "outgoing_name": "SaveB_Out0", "incoming_gen": 2, "incoming_name": "SaveB_In0", "cycle": "Y01 C05"},
+		{"outgoing_gen": 2, "outgoing_name": "SaveB_Out1", "incoming_gen": 3, "incoming_name": "SaveB_In1", "cycle": "Y02 C10"},
+	]
+	stage._hud.inspector._shadow_tab.refresh(stage.world_state)
+	var after_txt := ((log_box.get_child(1) as PanelContainer).get_child(0) as RichTextLabel).text
+	ctx.assert_true(
+		before_txt.contains("SaveA_In1") and after_txt.contains("SaveB_In1") and not after_txt.contains("SaveA_In1"),
+		"Equal-size vault_handover_log swap refreshes ShadowTabView._log_box to new save names"
+	)
+
+	# Regression: Repeated TacticalHUD._refresh_alerts(ws) keeps _alert_box.get_child_count() <= MAX_VISIBLE_ALERTS synchronously
+	for ai in range(5):
+		stage.world_state.shadow_ops.push_alert("Y01 C01", "warn", "ALERT_A_%d" % ai, "Detail %d" % ai, "l06_water_reservoir_tanks")
+	stage._hud._refresh_alerts(stage.world_state)
+	var alert_c1: int = stage._hud._alert_box.get_child_count()
+	for ai in range(2):
+		stage.world_state.shadow_ops.push_alert("Y01 C02", "critical", "ALERT_B_%d" % ai, "Detail B %d" % ai, "l06_water_reservoir_tanks")
+	stage._hud._refresh_alerts(stage.world_state)
+	var alert_c2: int = stage._hud._alert_box.get_child_count()
+	ctx.assert_true(
+		alert_c1 <= TacticalHUD.MAX_VISIBLE_ALERTS and alert_c2 <= TacticalHUD.MAX_VISIBLE_ALERTS and alert_c2 == TacticalHUD.MAX_VISIBLE_ALERTS,
+		"Repeated TacticalHUD._refresh_alerts(ws) keeps _alert_box child count <= %d synchronously (c1=%d, c2=%d)" % [TacticalHUD.MAX_VISIBLE_ALERTS, alert_c1, alert_c2]
+	)
+
+	tree.root.remove_child(stage)
+	stage.free()
+
+
+func _audit_ui_fonts(node: Node, stats: Dictionary) -> void:
+	if node is Label:
+		var lbl := node as Label
+		var fs := lbl.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Label(%s)=%d" % [lbl.text.left(20), fs])
+	elif node is Button:
+		var btn := node as Button
+		var fs := btn.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Button(%s)=%d" % [btn.text.left(20), fs])
+	elif node is RichTextLabel:
+		var rt := node as RichTextLabel
+		for key in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+			var fs := rt.get_theme_font_size(key)
+			stats["min_font"] = mini(int(stats["min_font"]), fs)
+			if fs < 12:
+				(stats["bad"] as Array).append("Rich(%s)=%d" % [key, fs])
+	elif node is HBoxContainer and node.get_child_count() == 2 and node.get_child(0) is Label and node.get_child(1) is Label:
+		var l0 := node.get_child(0) as Label
+		var l1 := node.get_child(1) as Label
+		if l0.text.length() <= 2 and l1.size_flags_horizontal == Control.SIZE_EXPAND_FILL:
+			stats["hdr_count"] = int(stats["hdr_count"]) + 1
+			var hfs := mini(l0.get_theme_font_size("font_size"), l1.get_theme_font_size("font_size"))
+			stats["min_hdr"] = mini(int(stats["min_hdr"]), hfs)
+	for child in node.get_children():
+		_audit_ui_fonts(child, stats)

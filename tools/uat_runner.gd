@@ -1,0 +1,924 @@
+extends SceneTree
+## Automated End-to-End Live-Scene UAT Runner for SILO v2.
+## Instantiates the real playable `silo_stage.tscn` scene and executes every Sprint 0-3
+## human UAT workflow end-to-end via live HUD signals, tabs, camera jumps, and `_process()` frames.
+## Run: godot --headless -s tools/uat_runner.gd -- --report builds/uat_report.txt
+
+var _passed: int = 0
+var _failed: int = 0
+var _lines: PackedStringArray = PackedStringArray()
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	call_deferred("_run_uat")
+
+
+func _run_uat() -> void:
+	await process_frame
+	var report_path := _parse_report_path()
+	_log("============================================================")
+	_log("SILO v2 Automated Live-Scene End-to-End UAT Harness")
+	_log("============================================================")
+
+	var packed: PackedScene = load("res://src/game/silo_stage.tscn")
+	_check(packed != null, "BOOT", "silo_stage.tscn loads cleanly")
+	if packed == null:
+		_finish(report_path)
+		return
+
+	var stage: SiloStage = packed.instantiate() as SiloStage
+	_check(stage != null, "BOOT", "SiloStage instantiates cleanly")
+	if stage == null:
+		_finish(report_path)
+		return
+
+	root.add_child(stage)
+	_step_stage(stage, 6, 0.05)
+
+	# S0-S3 UAT suites run with all Vault protocols unlocked (Sandbox/UAT mode)
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 1337)
+	_step_stage(stage, 3, 0.05)
+	_run_uat_sprint0(stage)
+	_run_uat_sprint1(stage)
+	_run_uat_sprint2(stage)
+	_run_uat_sprint3(stage)
+	# S4 UAT suite tests locked First Watch Campaign -> Vault Decryption -> Save/Load -> Victory -> Endless!
+	_run_uat_sprint4(stage)
+	# S5 UAT suite tests Sprint 5 Vertical Slice (Contested Spare-Parts Shipment, Blind Spots & Multi-Channel Evidence)!
+	await _run_uat_sprint5(stage)
+	# S5B UAT suite tests Sprint 5B Multi-Front Day Job, Spine Logistics, Tier Breakers & Counter-Espionage!
+	await _run_uat_sprint5b(stage)
+	# S6 UAT suite tests Sprint 6 Scenario Presets/Seed, Shadow Perks/Betrayal, Baggage Cold Cases, Coalitions & Mole Stings!
+	await _run_uat_sprint6(stage)
+
+	root.remove_child(stage)
+	stage.free()
+	_finish(report_path)
+
+
+func _run_uat_sprint0(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S0: Cutaway Stage, Double-Helix Spine & Upright Silhouettes ---")
+	_check(stage._room_views.size() == 31, "S0-Rooms", "31 multi-bay rooms mounted across 10 levels")
+	_check(stage._doors_overlay.doorways.size() >= 26, "S0-Doors", "Floor-flush side-on cutaway doorways mounted")
+	var cit_img: Image = stage._crowd_renderer._front_citizens.texture.get_image()
+	var cx: int = cit_img.get_width() / 2
+	var upright := (
+		cit_img.get_pixel(cx - 3, 6).a > 0.5
+		and cit_img.get_pixel(cx + 3, 6).a > 0.5
+		and cit_img.get_pixel(cx, 6).a < 0.1
+		and cit_img.get_pixel(cx, 38).a > 0.5
+	)
+	_check(upright, "S0-Upright", "MultiMesh2D dweller silhouettes stand feet-first on floors")
+	stage._hud.level_jump_requested.emit(9)
+	_step_stage(stage, 3, 0.05)
+	_check(stage._camera.target_zoom <= 0.40, "S0-Camera", "Level jump flies camera cleanly to Generator Cavern")
+
+
+func _run_uat_sprint1(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S1: 800-Dweller Core Loop & First 4 Shadow-Ops ---")
+	var ws := stage.world_state
+	_check(ws.dwellers.count == 800 and ws.dwellers.porter_count >= 50, "S1-Crowd", "800 citizens & Porter Brigades active")
+
+	# Pick citizen via stage focus & revoke/restore badge via HUD command signal
+	stage._focus_dweller(12)
+	_step_stage(stage, 2, 0.05)
+	_check(stage._selected_dweller_id == 12, "S1-PickCit", "Citizen dossier opened and reticle locked on #12")
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_BADGE, {"dweller_id": 12})
+	_step_stage(stage, 2, 0.05)
+	_check((ws.dwellers.badge_flags[12] & DwellerStore.BADGE_REVOKED) != 0, "S1-Revoke", "Badge Revoke applied via HUD signal")
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_BADGE, {"dweller_id": 12})
+	_step_stage(stage, 2, 0.05)
+
+	# Room lock syncs directly to CutawayDoorsOverlay
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l08_engineering_shop"})
+	_step_stage(stage, 2, 0.05)
+	var locked_door_visible := false
+	for d in stage._doors_overlay.doorways:
+		if bool(d.get("locked", false)) and (str(d.get("room_a", "")) == "l08_engineering_shop" or str(d.get("room_b", "")) == "l08_engineering_shop"):
+			locked_door_visible = true
+			break
+	_check(locked_door_visible, "S1-DoorSync", "Hard Override Lock visibly seals side-on cutaway steel door")
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l08_engineering_shop"})
+
+	# Frame Council & Algorithmic Bias via OPS tab
+	stage._hud.open_tab(InspectorPanel.TAB_OPS)
+	ws.habitat.it_compute = 100.0
+	ws.habitat.civil_unrest = 42.0
+	stage._hud.command_requested.emit(WorldState.CMD_FRAME_DEPARTMENT, {"department": "council"})
+	stage._hud.command_requested.emit(WorldState.CMD_SET_ALGO_BIAS, {"axis": "porter", "mode": HabitatSim.BIAS_A})
+	_step_stage(stage, 3, 0.05)
+	_check(ws.habitat.civil_unrest < 35.0 and ws.habitat.porter_bias == HabitatSim.BIAS_A, "S1-Ops", "Frame Department & Porter Bias work via OPS tab")
+
+
+func _run_uat_sprint2(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S2: IT Shadow, Succession Modal, Rival Rigging, Informants & Agitators ---")
+	var ws := stage.world_state
+	ws.habitat.it_compute = 100.0
+
+	# 1. Designate IT Shadow -> Grant Vault Access -> Train -> Trigger Succession -> Verify Modal!
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	_step_stage(stage, 2, 0.05)
+	var cands := ws.dwellers.find_shadow_candidates("tech", 3)
+	var sh_id := int(cands[0]["id"])
+	var sh_name := str(cands[0]["name"])
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_id})
+	stage._hud.command_requested.emit(WorldState.CMD_GRANT_VAULT_ACCESS, {})
+	_step_stage(stage, 2, 0.05)
+	_check(int(ws.network.it_shadow.get("dweller_id", -1)) == sh_id and bool(ws.network.it_shadow.get("vault_access", false)), "S2-Shadow", "IT Shadow designated & Legacy Vault access granted")
+
+	# Train readiness cleanly past 50%
+	ws.clock.set_speed(4.0)
+	for _k in range(18):
+		ws.habitat.it_compute = 100.0
+		_step_stage(stage, 4, 1.0)
+	_check(ws.network.can_voluntary_succession(), "S2-Ready", "IT Shadow reached voluntary succession readiness (>=50%)")
+
+	stage._hud.command_requested.emit(WorldState.CMD_TRIGGER_SUCCESSION, {"reason": "voluntary"})
+	_step_stage(stage, 2, 0.05)
+	_check(stage._hud._handover_overlay.visible, "S2-Modal", "Legacy Vault Succession Handover modal opens on screen")
+	_check(int(ws.heads.player_director.get("generation", 0)) == 2 and str(ws.heads.player_director.get("name", "")) == sh_name, "S2-Gen2", "Player transitioned cleanly to Generation 2 as their Shadow")
+	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
+	_step_stage(stage, 2, 0.05)
+	_check(not stage._hud._handover_overlay.visible, "S2-ModalAck", "Acknowledging handover closes modal cleanly")
+
+	# 2. Recruit 2 Deep-tier Informants -> Whisper + Tail Engineering -> Rig Engineering Shadow!
+	stage._hud.open_tab(InspectorPanel.TAB_NETWORK)
+	var deep_ids: Array[int] = []
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.stratum[i] == DwellerStore.STRATUM_DEEP and ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			deep_ids.append(i)
+			if deep_ids.size() == 2:
+				break
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": deep_ids[0], "method": ShadowNetwork.RECRUIT_RATION})
+	stage._hud.command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": deep_ids[1], "method": ShadowNetwork.RECRUIT_LEVERAGE})
+	stage._hud.command_requested.emit(WorldState.CMD_ORDER_INFORMANT, {"dweller_id": deep_ids[0], "order": ShadowNetwork.ORDER_WATCH_HEAD, "target_dept": "engineering"})
+	stage._hud.command_requested.emit(WorldState.CMD_ORDER_INFORMANT, {"dweller_id": deep_ids[1], "order": ShadowNetwork.ORDER_COUNTER_RUMOR})
+	_step_stage(stage, 3, 0.05)
+	_check(ws.network.informants.size() == 2 and ws.network.has_informant_watching_dept("engineering"), "S2-Informants", "2 Deep Informants recruited; Whisper & Tail Engineering active")
+
+	# Rig Engineering's Shadow shortlist via HEADS tab
+	stage._hud.open_tab(InspectorPanel.TAB_HEADS)
+	var pliant_eng_id := int(ws.heads.get_head("engineering")["shadow_candidates"][1]["dweller_id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_RIG_RIVAL_APTITUDE, {"department": "engineering", "candidate_idx": 1, "boost": true})
+	_step_stage(stage, 2, 0.05)
+	_check(int(ws.heads.get_head("engineering")["shadow_dweller_id"]) == pliant_eng_id, "S2-RigShadow", "Engineering's leading Shadow flipped to Pliant runner-up")
+
+	# 3. Emergent Agitator -> Counterplay via NET tab
+	var angry_id := -1
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.stratum[i] == DwellerStore.STRATUM_DEEP and ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			angry_id = i
+			ws.dwellers.grievance[i] = 88.0
+			break
+	_step_stage(stage, 6, 4.0)
+	_check(ws.network.agitators.has(angry_id), "S2-Agitator", "Aggrieved Deep citizen organically emerged as named Agitator")
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": angry_id, "action": "coopt"})
+	_step_stage(stage, 2, 0.05)
+	_check(not ws.network.agitators.has(angry_id), "S2-Neutralize", "Emergent Agitator neutralized cleanly via Co-opt")
+
+
+func _run_uat_sprint3(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S3: Smoke & Mirrors Chains, Legacy Vault, Relics, Topside & Security Raid ---")
+	stage._restart_watch()
+	var ws := stage.world_state
+	ws.clock.set_speed(4.0)
+	ws.habitat.it_compute = 100.0
+
+	# Play #1: The Scapegoat Cascade (Wiretap Council -> Decode Dossier -> Leak -> Smoke Cover!)
+	stage._focus_room("l01_council_gallery")
+	stage._hud.command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": "l01_council_gallery"})
+	_step_stage(stage, 2, 0.05)
+	_check(float(ws.get_room("l01_council_gallery").get("wiretap_cycles", 0.0)) > 0.0, "S3-Wiretap", "Council Gallery wiretapped with active cutaway LED")
+	for _k in range(12):
+		_step_stage(stage, 2, 1.0)
+	_check(ws.vault.get_active_dossier_count() >= 1, "S3-Dossier", "Wiretap decoded Blackmail Dossier into Legacy Vault [V]")
+	stage._hud.open_tab(InspectorPanel.TAB_VAULT)
+	var dos_id := int(ws.vault.dossiers[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": dos_id, "action": "leak"})
+	_step_stage(stage, 2, 0.05)
+	_check(ws.vault.has_completed_play("scapegoat_cascade") and ws.vault.smoke_cover_cycles > 1.5, "S3-Play1", "Play #1 (Scapegoat Cascade) completed with Smoke Cover")
+
+	# Play #2: The Phantom Leak (Dark-Room Strike -> Fake Hazard Alarm -> Strike Broken!)
+	var target_rid := "l08_engineering_shop"
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.room_ids[ws.dwellers.current_room_idx[i]] == target_rid:
+			ws.dwellers.grievance[i] = 56.0
+	_step_stage(stage, 3, 0.5)
+	_check(ws.vault.strike_rooms.has(target_rid), "S3-Strike", "Restless Deep room entered visible cutaway STRIKE state")
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_SPOOF_FAKE_HAZARD, {"room_id": target_rid})
+	_step_stage(stage, 2, 0.05)
+	_check(not ws.vault.strike_rooms.has(target_rid) and ws.vault.has_completed_play("phantom_leak"), "S3-Play2", "Play #2 (Phantom Leak) cleared Strike cleanly without Security")
+
+	# Play #3: Contraband Relic -> Plant on Security -> Hold for Raid Climax (and test Topside Dilemma!)
+	for _k in range(18):
+		if not ws.vault.relics.is_empty() and not ws.vault.active_topside_dilemma.is_empty():
+			break
+		_step_stage(stage, 2, 1.5)
+	_check(not ws.vault.relics.is_empty(), "S3-Relic", "Pre-Silo Contraband Relic surfaced in Vault Locker")
+	_check(not ws.vault.active_topside_dilemma.is_empty(), "S3-Topside", "Topside Feed viewscreen dilemma surfaced cleanly")
+
+	# Resolve Topside Feed via Spin Storm
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_RESOLVE_TOPSIDE, {"choice": "spin"})
+	_step_stage(stage, 2, 0.05)
+	_check(ws.vault.active_topside_dilemma.is_empty(), "S3-TopsideRes", "Topside Feed Dilemma resolved cleanly via Spin Storm")
+
+	# Plant Relic on Security -> creates Security Blackmail Dossier
+	var rel_id := int(ws.vault.relics[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "plant", "target_dept": "security"})
+	_step_stage(stage, 2, 0.05)
+	var sec_dos_id := int(ws.vault.dossiers[0]["id"])
+	_check(str(ws.vault.dossiers[0]["target_dept"]) == "security", "S3-Plant", "Planted Contraband Relic forged Security Blackmail Dossier")
+
+	# 85%+ Security Audit Raid Climax -> Seal IT Core Doors (stalls, no instant purge!) -> Coerce Graves (aborts Raid!)
+	ws.habitat.it_suspicion = 89.0
+	_step_stage(stage, 3, 0.25)
+	_check(ws.vault.audit_active and stage._hud.inspector._tab_buttons[InspectorPanel.TAB_VAULT].text == "VAULT!", "S3-RaidStart", "85%+ Suspicion triggers Security Audit Raid & VAULT! badge")
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l03_it_core"})
+	_step_stage(stage, 3, 0.25)
+	_check(ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.vault.audit_active, "S3-RaidStall", "Sealing IT Core doors stalls Raid cleanly without instant purge")
+	stage._hud.command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": sec_dos_id, "action": "coerce"})
+	_step_stage(stage, 2, 0.05)
+	_check(not ws.vault.audit_active and ws.vault.has_completed_play("contraband_frame"), "S3-Play3RaidAbort", "Play #3 (Contraband Frame-Up) coerced Graves & aborted Security Raid!")
+
+	# Verify all 7 tabs render cleanly with non-empty tooltips
+	var tip_ok := 0
+	for t_i in range(7):
+		stage._hud.open_tab(t_i)
+		_step_stage(stage, 1, 0.02)
+		if not stage._hud.inspector._tab_buttons[t_i].tooltip_text.is_empty():
+			tip_ok += 1
+	_check(tip_ok == 7, "S3-UI", "All 7 tactical HUD tabs render & carry helper tooltips cleanly")
+
+
+func _run_uat_sprint4(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S4: First Watch Campaign, Vault Decryption, Save/Load, Endings & Endless Handoff ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	_step_stage(stage, 3, 0.05)
+	var ws := stage.world_state
+	_check(ws.campaign.mode == CampaignDirector.MODE_CAMPAIGN and not ws.campaign.unlock_all_protocols, "S4-Campaign", "First Watch Campaign starts with Vault Decryption Tree locked")
+
+	# Decrypt Layer 1 protocol via VAULT [V] command
+	stage._hud.open_tab(InspectorPanel.TAB_VAULT)
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DECRYPT_PROTOCOL, {"protocol_id": CampaignDirector.PROTO_SPOOF})
+	_step_stage(stage, 2, 0.05)
+	_check(ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF), "S4-Decrypt", "Legacy Vault Layer 1 protocol decrypted cleanly via HUD")
+
+	# Live Atomic Save & Load Snapshot across Silo Year boundary + Damaged Save Rejection!
+	var uat_save := "user://saves/uat_s4_slot.json"
+	var uat_bad := "user://saves/uat_s4_bad.json"
+	ws.clock.advance_sim_seconds(13.0 * ws.clock.seconds_per_cycle) # Cross into Year 143, Cycle 02
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {"path": uat_save})
+	_step_stage(stage, 1, 0.02)
+	ws.habitat.civil_unrest = 77.0 # Mutate state before reload
+	ws.clock.year = 142
+	ws.clock.cycle_in_year = 1
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": uat_save})
+	_step_stage(stage, 1, 0.0)
+	_check(ws.habitat.civil_unrest < 60.0 and ws.clock.year == 143 and ws.clock.cycle_in_year == 2 and ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF), "S4-SaveLoad", "Atomic JSON Snapshot saves & restores mid-campaign state + Year 143 Cycle 02 calendar cleanly")
+
+	# Reject damaged version-1 save without corrupting live world
+	var bad_f := FileAccess.open(uat_bad, FileAccess.WRITE)
+	bad_f.store_string("{\"save_version\": 1, \"dwellers\": {\"count\": 800}}")
+	bad_f.close()
+	var sig_intact := ws.compute_state_signature()
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": uat_bad})
+	_step_stage(stage, 1, 0.0)
+	_check(ws.compute_state_signature() == sig_intact and ws.dwellers.names.size() == 800, "S4-BadSaveReject", "Damaged incomplete save is rejected cleanly with live Silo & 800 dwellers untouched")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_save))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_save + ".bak"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(uat_bad))
+
+	# Groom IT Shadow, verify Emergency Purge Recovery clears ending_id -> Cycle 30 Victory -> Endless Gen 3!
+	var sh_id := int(ws.dwellers.find_shadow_candidates("tech", 1)[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_id})
+	stage._hud.command_requested.emit(WorldState.CMD_GRANT_VAULT_ACCESS, {})
+	_step_stage(stage, 1, 0.20)
+	ws.network.it_shadow["readiness"] = 64.0
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_CONTRABAND] = true
+	ws.habitat.outcome = HabitatSim.OUTCOME_PURGED
+	_step_stage(stage, 1, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_TRIGGER_SUCCESSION, {"reason": "purge_escape"})
+	_step_stage(stage, 1, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
+	_step_stage(stage, 1, 0.05)
+	_check(ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.campaign.ending_id.is_empty() and int(ws.heads.player_director.get("generation", 0)) == 2, "S4-PurgeRecover", "Emergency Purge Handover resumes Gen 2 & clears stale defeat ending cleanly")
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	_step_stage(stage, 2, 0.05)
+	var sh_log_box := stage._hud.inspector._shadow_tab._log_box
+	_check(
+		ws.network.vault_handover_log.size() >= 1
+		and not ws.network.vault_handover_log[0].is_empty()
+		and sh_log_box.get_child_count() >= 2,
+		"S4-HandoverLog",
+		"SHAD tab renders populated Vault Handover Archive cleanly after CMD_ACK_HANDOVER"
+	)
+
+	# Groom Gen-2 Shadow, reach Cycle 30 Victory -> verify Post-Mortem Modal -> Continue Into Endless Gen 3!
+	var sh2_id := int(ws.dwellers.find_shadow_candidates("discretion", 1)[0]["id"])
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh2_id})
+	_step_stage(stage, 1, 0.20)
+	ws.network.it_shadow["readiness"] = 62.0
+	ws.vault.completed_plays.append({"id": "scapegoat_cascade", "name": "The Scapegoat Cascade", "detail": "uat", "cycle": "C12"})
+	ws.habitat.it_suspicion = 26.0
+	ws.clock.total_cycles = 30
+	_step_stage(stage, 2, 0.20)
+	_check(ws.habitat.outcome == HabitatSim.OUTCOME_VICTORY and stage._hud._outcome_overlay.visible and stage._hud._continue_endless_btn.visible, "S4-VictoryModal", "Cycle 30 after purge recovery triggers Victory Ending Post-Mortem Modal with Endless Handoff button")
+	_check(ws.campaign.ending_id == CampaignDirector.ENDING_UNSEEN_HAND, "S4-Ending", "Shadow run cleanly awards THE UNSEEN HAND ending")
+
+	stage._hud.command_requested.emit(WorldState.CMD_CONTINUE_ENDLESS, {})
+	_step_stage(stage, 2, 0.20)
+	_check(ws.campaign.mode == CampaignDirector.MODE_ENDLESS and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and int(ws.heads.player_director.get("generation", 0)) == 3, "S4-EndlessGen3", "Seamless Endless Handoff transitions to Generation 3 with all protocols unlocked")
+
+
+func _run_uat_sprint5(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S5: Contested Spare-Parts Vertical Slice, Blind Spots & Multi-Channel Evidence ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var ws := stage.world_state
+
+	_check(stage._hud._opening_prompt_panel.visible and str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_ACTIVE, "S5-OpenPrompt", "Cycle-1 Opening Prompt & Ticket #01 surface immediately on Campaign start")
+	_check(not ws.it_ops.has_room_visual_feed(ws, "l06_water_reservoir_tanks") and stage._hud.inspector._ins_stats.text.find("UNVERIFIED") != -1, "S5-BlindSpot", "L06 starts in readable CCTV blind spot with redacted telemetry & sensor trend")
+
+	# S5-Typography: >=12px body/buttons/tabs, >=14px section headers across HUD + all 7 tabs, and 1600px top-bar bounds
+	var font_audit := {"min_font": 999, "min_hdr": 999, "hdr_count": 0, "bad": []}
+	for tab_idx in range(7):
+		stage._hud.open_tab(tab_idx)
+		_step_stage(stage, 1, 0.02)
+		_audit_ui_fonts(stage._hud, font_audit)
+	await process_frame
+	var top_panel: PanelContainer = stage._hud.get_child(0).get_child(0) as PanelContainer
+	var console_btn: Button = _find_button_by_text(top_panel, "CONSOLE [Tab]")
+	var fps_lbl: Label = stage._hud._fps_label
+	_check(
+		font_audit["bad"].is_empty()
+		and int(font_audit["min_font"]) >= 12
+		and int(font_audit["hdr_count"]) >= 10
+		and int(font_audit["min_hdr"]) >= 14
+		and top_panel.size.x <= 1600.0
+		and fps_lbl.get_global_rect().end.x <= 1600.0
+		and console_btn != null
+		and console_btn.get_global_rect().end.x <= 1600.0,
+		"S5-Typography",
+		"HUD & all 7 tabs enforce >=12px body / >=14px headers with top bar, CONSOLE [Tab] & FPS inside 1600px"
+	)
+
+	# S5-SemanticColors (L06 cutaway + INSP blind spot)
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	_step_stage(stage, 1, 0.02)
+	var insp_status_txt := stage._hud.inspector._inspect_tab._ins_status_rt.text
+	var insp_stats_txt := stage._hud.inspector._ins_stats.text
+	var l06_rv: RoomBayView = stage._room_views["l06_water_reservoir_tanks"]
+	var l06_cutaway_red: bool = (
+		l06_rv != null
+		and not l06_rv._cctv_online
+		and SiloUITheme.COL_CUTAWAY_CRIT.r > 0.9
+		and SiloUITheme.COL_CUTAWAY_CRIT.g < 0.3
+	)
+	var insp_semantic_ok := (
+		insp_status_txt.find(SiloUITheme.HEX_CRIT) != -1 and insp_status_txt.find("BLIND SPOT (CCTV OFFLINE)") != -1
+		and insp_status_txt.find(SiloUITheme.HEX_OK) != -1 and insp_status_txt.find("POWERED") != -1 and insp_status_txt.find("OPEN") != -1
+		and insp_stats_txt.find(SiloUITheme.HEX_CRIT) != -1 and insp_stats_txt.find("[NO CCTV SIGNAL]") != -1 and insp_stats_txt.find("[REDACTED]") != -1
+		and insp_stats_txt.find(SiloUITheme.HEX_MUTED) != -1
+	)
+
+	# Open Desk [T]: verify pre-check Provenance, 3-Column Comparison, Plain Copy, then Evidence Check -> post-check Provenance!
+	stage._open_desk_incident("l06_water_reservoir_tanks")
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var desk_tab := stage._hud.inspector._desk_tab
+	var pre_joined := "\n".join(_collect_rich_texts(desk_tab))
+	var pre_prov_l06 := _find_rich_containing(desk_tab, "[ROOM L06]")
+	var prov_pre_ok := (
+		pre_joined.find("ROOM L06") != -1 and pre_joined.find("ROOM L09") != -1
+		and pre_joined.find("TOP BAR") != -1 and pre_joined.find("DEPT") != -1
+		and pre_joined.find("Vance") != -1 and pre_joined.find("Thorne") != -1 and pre_joined.find("Korv") != -1
+		and not pre_prov_l06.is_empty() and pre_prov_l06.find("UNVERIFIED") != -1
+	)
+
+	var cols_hbox := _find_desk_options_hbox(desk_tab)
+	var desk_cols_ok := false
+	if cols_hbox != null and cols_hbox.get_child_count() == 3:
+		var c0 := cols_hbox.get_child(0) as Control
+		var c1 := cols_hbox.get_child(1) as Control
+		var c2 := cols_hbox.get_child(2) as Control
+		var c0_txt := "\n".join(_collect_rich_texts(c0))
+		var c1_txt := "\n".join(_collect_rich_texts(c1))
+		var c2_txt := "\n".join(_collect_rich_texts(c2))
+		desk_cols_ok = (
+			c0.visible and c1.visible and c2.visible
+			and c0.global_position.x < c1.global_position.x and c1.global_position.x < c2.global_position.x
+			and c0.size.x > 100.0 and c1.size.x > 100.0 and c2.size.x > 100.0
+			and c0_txt.find("CASE FOR") != -1 and c0_txt.find("RISKS") != -1
+			and c1_txt.find("CASE FOR") != -1 and c1_txt.find("RISKS") != -1
+			and c2_txt.find("CASE FOR") != -1 and c2_txt.find("RISKS") != -1
+		)
+	_check(desk_cols_ok, "S5-DeskComparison", "DESK Ticket #01 renders 3 side-by-side option cards with visible CASE FOR / RISKS without hover")
+
+	var prompt_txt := stage._hud._overlays._opening_prompt_body.text
+	var plain_copy_ok := (
+		prompt_txt.find("CCTV") != -1 and prompt_txt.find("badge") != -1 and prompt_txt.find("Deep") != -1
+		and pre_joined.find("CCTV") != -1 and pre_joined.find("door swipes") != -1 and pre_joined.find("Deep") != -1
+	)
+	_check(plain_copy_ok, "S5-PlainCopy", "Cycle-1 prompt & Ticket #01 explain CCTV, Badge Logs & Deep Word in plain language")
+
+	var desk_pre_semantic := pre_joined.find("%s][CCTV OFFLINE]" % SiloUITheme.HEX_CRIT) != -1
+
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_CHECK_EVIDENCE, {"channel": ITOperations.CHANNEL_CAMERA_BADGES})
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_CHECK_EVIDENCE, {"channel": ITOperations.CHANNEL_INFORMANT})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(ws.it_ops.has_room_visual_feed(ws, "l06_water_reservoir_tanks") and bool(ws.it_ops.active_incident.get("informant_checked", false)), "S5-Evidence", "Repairing CCTV & checking Deep Word verify both multi-channel evidence streams")
+
+	var post_joined := "\n".join(_collect_rich_texts(desk_tab))
+	var post_prov_l06 := _find_rich_containing(desk_tab, "[ROOM L06]")
+	_check(
+		prov_pre_ok and post_prov_l06.find("66%") != -1 and post_prov_l06.find("CCTV LIVE") != -1 and post_prov_l06.find("UNVERIFIED") == -1,
+		"S5-Provenance",
+		"DESK provenance tags L06/L09/TOP BAR/DEPT & updates L06 UNVERIFIED -> 66% + CCTV LIVE after check"
+	)
+	var desk_post_live := post_joined.find("%s][CCTV LIVE]" % SiloUITheme.HEX_OK) != -1
+
+	var wat_before := ws.habitat.water_air_pct
+	var eng_loy0 := float(ws.heads.get_head("engineering")["loyalty"])
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	_step_stage(stage, 2, 0.20)
+	_check(str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_AWAITING_FALLOUT and bool(ws.it_ops.signed_reports[0]["falsified"]), "S5-AlterReport", "Altering Ticket #01 routes parts to L09 & logs falsified IT signature")
+	var alter_ledger_ok := "\n".join(_collect_rich_texts(desk_tab)).find("%s][FALSIFIED]" % SiloUITheme.HEX_CRIT) != -1
+
+	ws.clock.set_speed(4.0)
+	_step_stage(stage, 80, 0.20)
+	_check(str(ws.it_ops.active_incident.get("state", "")) == ITOperations.STATE_RESOLVED and ws.habitat.water_air_pct < wat_before - 8.0 and float(ws.heads.get_head("engineering")["loyalty"]) < eng_loy0 - 10.0, "S5-Fallout", "Delayed L06 water crash & Engineering signature audit trigger visibly within 1 Cycle")
+
+	# Fresh start -> File Honestly -> L06 repaired cleanly + Council backlash
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	stage._open_desk_incident("l06_water_reservoir_tanks")
+	_step_stage(stage, 2, 0.05)
+	ws = stage.world_state
+	ws.habitat.it_compute = 100.0
+	var cn0 := float(ws.heads.get_head("council")["loyalty"])
+	var l06_w0 := float(ws.habitat.machines["l06_water_reservoir_tanks"]["wear"])
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	var honest_ledger_ok := "\n".join(_collect_rich_texts(desk_tab)).find("%s][VERIFIED]" % SiloUITheme.HEX_OK) != -1
+	_check(float(ws.habitat.machines["l06_water_reservoir_tanks"]["wear"]) < l06_w0 - 25.0 and float(ws.heads.get_head("council")["loyalty"]) < cn0 - 8.0, "S5-HonestBranch", "Filing Honestly delivers parts to L06, stabilizes water & triggers Council shortage backlash")
+	_check(
+		l06_cutaway_red and insp_semantic_ok and desk_pre_semantic and desk_post_live and alter_ledger_ok and honest_ledger_ok,
+		"S5-SemanticColors",
+		"Red CCTV OFFLINE, INSP blind/powered/open, DESK live/offline & FALSIFIED/VERIFIED use distinct semantic colors"
+	)
+
+
+func _run_uat_sprint5b(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S5B: Multi-Front Day Job, Spine Logistics, Tier Breakers & Counter-Espionage ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 1337)
+	_step_stage(stage, 3, 0.20)
+	await process_frame
+	var ws := stage.world_state
+	ws.habitat.it_compute = 100.0
+
+	# 1. OPS Tier Breakers + 2. IT Core Overclock (cutting crown_nonessential frees >=12 MW margin!)
+	stage._hud.open_tab(InspectorPanel.TAB_OPS)
+	_step_stage(stage, 1, 0.20)
+	var dem0 := ws.habitat.power_demand_mw
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var ops_tab := stage._hud.inspector._ops_tab
+	var blackout_ok := (
+		ws.get_room_power_state("l01_crown_cafeteria") == WorldState.POWER_BLACKOUT
+		and ws.habitat.power_demand_mw < dem0 - 2.0
+		and (ops_tab._tier_buttons["crown_nonessential"] as Button).text.find("[BLACKOUT] RESTORE") != -1
+	)
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(blackout_ok and ws.get_room_power_state("l01_crown_cafeteria") == WorldState.POWER_POWERED, "S5B-TierBreakers", "OPS sub-sector tier breaker cuts & restores L01–L02 power demand cleanly")
+
+	# Couple Tier Breakers + repaired Gen + Work Shift crew + Overclock -> disengages cleanly before step 3
+	ws.clock.set_speed(4.0)
+	for _w in range(100):
+		_step_stage(stage, 1, 0.20)
+		if ws.habitat.power_output_mw >= 100.0:
+			break
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 0.0
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "mid_hab"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_IT_OVERCLOCK, {})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var oc_ok := ws.habitat.overclock_active_now and ops_tab._overclock_btn.text.find("DISENGAGE") != -1 and ops_tab._power_grid_rt.text.find("OC ACTIVE") != -1
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_IT_OVERCLOCK, {})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "mid_hab"})
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_TIER_BREAKER, {"tier_key": "crown_nonessential"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(oc_ok, "S5B-Overclock", "OPS IT Core Overclock arms, engages >=6 MW surplus & updates live Grid card")
+
+	# 3. Porter Fatigue & BIAS_REST stand-down
+	ws.habitat.it_compute = 100.0
+	ws.habitat.porter_fatigue_pct = 70.0
+	_step_stage(stage, 1, 0.02)
+	await process_frame
+	var saw_throttle := ops_tab._spine_logistics_rt.text.find("THROTTLED -35%") != -1
+	var susp_pre_rest := ws.habitat.it_suspicion
+	stage._hud.command_requested.emit(WorldState.CMD_SET_ALGO_BIAS, {"axis": "porter", "mode": HabitatSim.BIAS_REST})
+	ws.clock.set_speed(4.0)
+	_step_stage(stage, 48, 0.20)
+	await process_frame
+	_check(saw_throttle and ws.habitat.porter_fatigue_pct < 65.0 and ops_tab._spine_logistics_rt.text.find("RECOVERING") != -1 and ws.habitat.it_suspicion <= susp_pre_rest + 0.01, "S5B-PorterRest", "High fatigue shows THROTTLED -35%; BIAS_REST recovers fatigue visibly with 0 bias Suspicion")
+
+	# 4. Recurring Day-Job Desk + DESK! badge + honest filing (2.6 cycles @ 4x = ~312 steps)
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	ws.clock.set_speed(4.0)
+	for _t in range(380):
+		_step_stage(stage, 1, 0.20)
+		if str(ws.it_ops.active_incident.get("kind", "")) == ITOperations.KIND_RECURRING:
+			break
+	stage._hud.open_tab(InspectorPanel.TAB_DESK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var rec_ok := str(ws.it_ops.active_incident.get("kind", "")) == ITOperations.KIND_RECURRING
+	var badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_DESK].text == "DESK!"
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
+	_step_stage(stage, 2, 0.20)
+	_check(rec_ok and badge_ok and ws.it_ops.recurring_resolved_count >= 1, "S5B-RecurringDesk", "Recurring day-job ticket spawns with DESK! badge and files honestly cleanly")
+
+	# 5. Rival Signature Audit Probe + Scrub counterplay
+	ws.habitat.it_compute = 100.0
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_SPOOF] = true
+	ws.counter_esp._probe_cooldown = 0.0
+	ws.habitat.it_suspicion = 56.0
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var saw_probe_ui := _find_rich_containing(stage._hud.inspector._desk_tab, "before default exposure") != ""
+	var has_probe := not ws.counter_esp.active_probe.is_empty()
+	stage._hud.command_requested.emit(WorldState.CMD_COUNTER_AUDIT_PROBE, {"action": CounterEspionage.ACTION_SCRUB})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(has_probe and saw_probe_ui and ws.counter_esp.active_probe.is_empty() and ws.counter_esp.probes_resolved >= 1, "S5B-AuditProbe", "DESK Audit Probe card renders live & SCRUB TRAIL clears probe cleanly")
+
+	# 6. Canary Wiretap Risk + Safe Pull in INSP [I]
+	ws.campaign.unlocked_protocols[CampaignDirector.PROTO_WIRETAP] = true
+	ws.habitat.it_compute = 100.0
+	ws.habitat.it_suspicion = 62.0
+	stage._focus_room("l06_water_reservoir_tanks")
+	stage._hud.open_tab(InspectorPanel.TAB_INSPECT)
+	stage._hud.command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": "l06_water_reservoir_tanks"})
+	_step_stage(stage, 16, 0.20)
+	await process_frame
+	var insp_txt := stage._hud.inspector._inspect_tab._ins_status_rt.text
+	var pull_btn := _find_button_by_text(stage._hud.inspector._inspect_tab, "PULL WIRETAP SAFELY (2 CMP)")
+	var found_pull := pull_btn != null
+	if found_pull:
+		pull_btn.pressed.emit()
+	_step_stage(stage, 3, 0.20)
+	await process_frame
+	var post_has_tap := ws.vault.wiretaps.has("l06_water_reservoir_tanks")
+	_check(insp_txt.find("CANARY WIRETAP RISK") != -1 and found_pull and not post_has_tap and ws.counter_esp.canary_trips == 0, "S5B-CanaryWiretap", "INSP highlights Canary risk & safely pulls compromised wiretap before trip")
+
+
+func _run_uat_sprint6(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE: SPRINT 6 (GENERATIONAL MEMORY, COALITIONS & SCENARIO SETUP) ---")
+
+	# 1. Mode Modal Scenario Setup: Difficulty, Population & Seed
+	var ov: HUDOverlays = stage._hud._overlays
+	ov.toggle_mode_menu()
+	await process_frame
+	var pup_btn := _find_button_by_text(ov.mode_overlay, "PUPPETMASTER")
+	var p500_btn := _find_button_by_text(ov.mode_overlay, "500 DWELLERS")
+	var end_btn := _find_button_by_text(ov.mode_overlay, "NEW: ENDLESS GENERATIONS (ALL PROTOCOLS UNLOCKED)")
+	if pup_btn != null:
+		pup_btn.pressed.emit()
+	if p500_btn != null:
+		p500_btn.pressed.emit()
+	if ov._seed_edit != null:
+		ov._seed_edit.text = "2049"
+	if end_btn != null:
+		end_btn.pressed.emit()
+	_step_stage(stage, 3, 0.05)
+	await process_frame
+	var pop_txt := stage._hud._pop_lbl.text
+	_check(
+		stage.world_state.difficulty_id == "puppetmaster" and stage.world_state.dwellers.count == 500 and stage.world_state.scenario_seed == 2049 and pop_txt.find("SEED #2049") != -1,
+		"S6-ScenarioSetup",
+		"MODE [M] launches Puppetmaster / 500 pop / Seed #2049 cleanly on HUD"
+	)
+
+	# Reset to Director / 800 pop / Seed 6006 Endless unlocked for tests 2-6
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 6006, "director", 800)
+	_step_stage(stage, 3, 0.05)
+	var ws := stage.world_state
+	ws.habitat.it_compute = 120.0
+	ws.habitat.rations_pct = 85.0
+
+	# 2. Shadow Specialization Perk & Betrayal Warning + REASSURE
+	var sh_id := -1
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			sh_id = i
+			break
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_id})
+	stage._hud.command_requested.emit(WorldState.CMD_GRANT_VAULT_ACCESS, {})
+	_step_stage(stage, 2, 0.20)
+	ws.network.it_shadow["xp_vault"] = 2.0
+	ws.network.it_shadow["perk"] = "ghost_archivist"
+	ws.network.it_shadow["readiness"] = 85.0
+	ws.network.it_shadow["trust"] = 28.0
+	ws.network.it_shadow["betrayal_risk"] = 55.0
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var shad_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_SHADOW].text == "SHAD!"
+	var saw_perk := _has_ui_text(stage._hud.inspector._shadow_tab, "GHOST ARCHIVIST")
+	var reass_btn := _find_button_prefix(stage._hud.inspector._shadow_tab, "REASSURE")
+	var has_reass := reass_btn != null
+	if has_reass:
+		reass_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		shad_badge_ok and saw_perk and has_reass and float(ws.network.it_shadow.get("betrayal_risk", 100.0)) < 30.0,
+		"S6-ShadowPerkBetrayal",
+		"SHAD! badge shows Ghost Archivist perk & REASSURE calms disloyal heir"
+	)
+
+	# 3. Gen 2 Baggage Handover Modal & Resurfacing Cold Case RE-BURY in DESK!
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	var did := ws.vault._add_dossier("Predecessor Ration Bribe", "council", "l01_council_gallery", "graft", "wiretap", "Sealed audit ledger trail.", ws.clock.total_cycles)
+	stage._hud.command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "bury"})
+	_step_stage(stage, 2, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_TRIGGER_SUCCESSION, {"reason": "voluntary"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var ho_ok := ov.handover_overlay.visible and ov._handover_desc.text.find("Inherited Baggage:") != -1 and ov._handover_desc.text.find("GHOST ARCHIVIST") != -1
+	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
+	ws.clock.set_speed(4.0)
+	ws.habitat.it_compute = 120.0
+	ws.dynasty._cold_case_cooldown = 0.0
+	for _t in range(6):
+		_step_stage(stage, 1, 0.20)
+		if not ws.dynasty.active_cold_case.is_empty():
+			break
+	stage._hud.open_tab(InspectorPanel.TAB_DESK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var desk_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_DESK].text == "DESK!"
+	var rebury_btn := _find_button_prefix(stage._hud.inspector._desk_tab, "RE-BURY")
+	var has_rebury := rebury_btn != null
+	if has_rebury:
+		rebury_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		ho_ok and desk_badge_ok and has_rebury and ws.dynasty.active_cold_case.is_empty() and ws.dynasty.cold_cases_resolved >= 1,
+		"S6-BaggageColdCase",
+		"Handover shows Inherited Baggage/Perk & DESK! resolves resurfaced Cold Case"
+	)
+
+	# 4. Department Coalition Formation & BROKER in HEADS!
+	ws.heads.heads["engineering"]["loyalty"] = 40.0
+	ws.heads.heads["deep_labor"]["loyalty"] = 40.0
+	ws.dynasty._coalition_cooldown = 0.0
+	ws.habitat.it_compute = 100.0
+	ws.habitat.rations_pct = 80.0
+	_step_stage(stage, 3, 0.20)
+	stage._hud.open_tab(InspectorPanel.TAB_HEADS)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var heads_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_HEADS].text == "HEADS!"
+	var broker_btn := _find_button_prefix(stage._hud.inspector._heads_tab, "BROKER")
+	var has_broker := broker_btn != null
+	if has_broker:
+		broker_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		heads_badge_ok and has_broker and ws.dynasty.active_coalition.is_empty() and ws.dynasty.coalitions_resolved >= 1,
+		"S6-CoalitionBroker",
+		"HEADS! badge surfaces Deep Compact coalition & BROKER settles bloc"
+	)
+
+	# 5. Informant Owed Favor + Audit + Disinfo Sting in NET!
+	var inf_id := -1
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			inf_id = i
+			break
+	stage._hud.command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": inf_id})
+	_step_stage(stage, 2, 0.20)
+	ws.network.informants[inf_id]["owed_favor"] = true
+	ws.network.informants[inf_id]["is_mole"] = true
+	stage._hud.open_tab(InspectorPanel.TAB_NETWORK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var net_badge_txt := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_NETWORK].text
+	var net_badge_ok := (net_badge_txt == "NET!" or net_badge_txt.begins_with("NET("))
+	var fav_btn := _find_button_prefix(stage._hud.inspector._network_tab, "PAY FAVOR")
+	var has_fav := fav_btn != null
+	if has_fav:
+		fav_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var favor_cleared := not bool(ws.network.informants[inf_id].get("owed_favor", true))
+	var aud_btn := _find_button_prefix(stage._hud.inspector._network_tab, "AUDIT")
+	var has_aud := aud_btn != null
+	if has_aud:
+		aud_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var mole_flagged := bool(ws.network.informants[inf_id].get("mole_exposed", false))
+	var stg_btn := _find_button_prefix(stage._hud.inspector._network_tab, "STING MOLE")
+	var has_stg := stg_btn != null
+	if has_stg:
+		stg_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		net_badge_ok and has_fav and favor_cleared and has_aud and mole_flagged and has_stg and not ws.network.informants.has(inf_id) and ws.dynasty.moles_stung >= 1,
+		"S6-MoleHuntSting",
+		"NET! settles Owed Favor, Audits Badge Logs to expose Mole & executes Disinfo Sting"
+	)
+
+	# 6. Atomic Save/Load Dynasty Preservation + UI Typography Audit (>= 12px)
+	var save_path := "user://uat_sprint6_slot.json"
+	var exp_cases := ws.dynasty.cold_cases_resolved
+	var exp_coals := ws.dynasty.coalitions_resolved
+	var exp_moles := ws.dynasty.moles_stung
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.20)
+	ws.dynasty.cold_cases_resolved = 99
+	ws.dynasty.coalitions_resolved = 99
+	ws.dynasty.moles_stung = 99
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var font_stats := {"min_font": 999, "hdr_count": 0, "min_hdr": 999, "bad": []}
+	_audit_ui_fonts(stage._hud, font_stats)
+	_check(
+		ws.dynasty.cold_cases_resolved == exp_cases and ws.dynasty.coalitions_resolved == exp_coals and ws.dynasty.moles_stung == exp_moles and ws.scenario_seed == 6006 and int(font_stats["min_font"]) >= 12,
+		"S6-SaveLoadDynasty",
+		"Save/Load restores Dynasty counters/seed cleanly & Sprint 6 UI holds min_font=%dpx" % int(font_stats["min_font"])
+	)
+
+
+func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
+	for _i in range(frames):
+		stage._process(dt)
+
+
+func _audit_ui_fonts(node: Node, stats: Dictionary) -> void:
+	if node is Label:
+		var lbl := node as Label
+		var fs := lbl.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Label(%s)=%d" % [lbl.text.left(20), fs])
+	elif node is Button:
+		var btn := node as Button
+		var fs := btn.get_theme_font_size("font_size")
+		stats["min_font"] = mini(int(stats["min_font"]), fs)
+		if fs < 12:
+			(stats["bad"] as Array).append("Button(%s)=%d" % [btn.text.left(20), fs])
+	elif node is RichTextLabel:
+		var rt := node as RichTextLabel
+		for key in ["normal_font_size", "bold_font_size", "mono_font_size"]:
+			var fs := rt.get_theme_font_size(key)
+			stats["min_font"] = mini(int(stats["min_font"]), fs)
+			if fs < 12:
+				(stats["bad"] as Array).append("Rich(%s)=%d" % [key, fs])
+	elif node is HBoxContainer and node.get_child_count() == 2 and node.get_child(0) is Label and node.get_child(1) is Label:
+		var l0 := node.get_child(0) as Label
+		var l1 := node.get_child(1) as Label
+		if l0.text.length() <= 2 and l1.size_flags_horizontal == Control.SIZE_EXPAND_FILL:
+			stats["hdr_count"] = int(stats["hdr_count"]) + 1
+			var hfs := mini(l0.get_theme_font_size("font_size"), l1.get_theme_font_size("font_size"))
+			stats["min_hdr"] = mini(int(stats["min_hdr"]), hfs)
+	for child in node.get_children():
+		_audit_ui_fonts(child, stats)
+
+
+func _find_button_by_text(node: Node, target: String) -> Button:
+	if node is Button and (node as Button).text == target:
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button_by_text(child, target)
+		if found != null:
+			return found
+	return null
+
+
+func _find_button_prefix(node: Node, prefix: String) -> Button:
+	if node is Button and (node as Button).text.begins_with(prefix):
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button_prefix(child, prefix)
+		if found != null:
+			return found
+	return null
+
+
+func _has_ui_text(node: Node, needle: String) -> bool:
+	if node is Label and (node as Label).text.find(needle) != -1:
+		return true
+	if node is Button and (node as Button).text.find(needle) != -1:
+		return true
+	if node is RichTextLabel and (node as RichTextLabel).text.find(needle) != -1:
+		return true
+	for child in node.get_children():
+		if _has_ui_text(child, needle):
+			return true
+	return false
+
+
+func _collect_rich_texts(node: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	if node is RichTextLabel:
+		out.append((node as RichTextLabel).text)
+	for child in node.get_children():
+		out.append_array(_collect_rich_texts(child))
+	return out
+
+
+func _find_rich_containing(node: Node, needle: String) -> String:
+	for txt in _collect_rich_texts(node):
+		if txt.find(needle) != -1:
+			return txt
+	return ""
+
+
+func _find_desk_options_hbox(node: Node) -> HBoxContainer:
+	if node is HBoxContainer and node.get_child_count() == 3:
+		var ok := true
+		for child in node.get_children():
+			if not (child is PanelContainer):
+				ok = false
+				break
+		if ok:
+			return node as HBoxContainer
+	for child in node.get_children():
+		var found := _find_desk_options_hbox(child)
+		if found != null:
+			return found
+	return null
+
+
+func _check(cond: bool, tag: String, msg: String) -> void:
+	if cond:
+		_passed += 1
+		_log("  [PASS] %-18s :: %s" % [tag, msg])
+	else:
+		_failed += 1
+		var line := "  [FAIL] %-18s :: %s" % [tag, msg]
+		_log(line)
+		_failures.append(line)
+
+
+func _log(line: String) -> void:
+	print(line)
+	_lines.append(line)
+
+
+func _parse_report_path() -> String:
+	var args := OS.get_cmdline_user_args()
+	for i in range(args.size() - 1):
+		if args[i] == "--report":
+			return args[i + 1]
+	return ""
+
+
+func _finish(report_path: String) -> void:
+	_log("\n------------------------------------------------------------")
+	_log("UAT SUMMARY: %d passed, %d failed | VERDICT: %s" % [
+		_passed, _failed, "PASS" if _failed == 0 else "FAIL"
+	])
+	_log("============================================================")
+	if not report_path.is_empty():
+		var dir_path := report_path.get_base_dir()
+		if not dir_path.is_empty():
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir_path))
+		var f := FileAccess.open(report_path, FileAccess.WRITE)
+		if f != null:
+			f.store_string("\n".join(_lines) + "\n")
+			f.close()
+	quit(0 if _failed == 0 else 1)

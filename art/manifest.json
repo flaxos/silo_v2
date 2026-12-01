@@ -197,6 +197,32 @@
       "normal_strength": 2.6,
       "emission_threshold": 0.68,
       "prompt_subject": "colossal double-height subterranean main steam/geothermal turbine generator cavern anchoring the bottom of the silo with giant riveted turbine housing, copper coils, towering steam pipes, two-tier grated catwalks, and warm floodlights"
+    },
+    {
+      "id": "portraits_crowd_agitators_sheet",
+      "kind": "portrait_sheet",
+      "tier": "characters",
+      "raw_path": "art/raw/portraits_crowd_agitators_sheet_raw.png",
+      "out_dir": "assets/portraits",
+      "grid": [3, 3],
+      "cells": [
+        "portrait_crowd_agitator_deep",
+        "portrait_crowd_informant_porter",
+        "portrait_crowd_whistleblower",
+        "portrait_crowd_agitator_hydro",
+        "portrait_crowd_shadow_security",
+        "portrait_crowd_shadow_council",
+        "portrait_crowd_shadow_medical",
+        "portrait_crowd_shadow_engineering",
+        "portrait_crowd_informant_splicer"
+      ],
+      "target_size": [256, 256],
+      "cell_inset_px": 5,
+      "generate_normal": false,
+      "generate_emission": false,
+      "generate_godot_tres": false,
+      "palette_harmonize_strength": 0.10,
+      "prompt_subjects": "Sprint 2 3x3 contact sheet: deep boiler agitator, porter informant, whistleblower archivist, hydroponics union agitator, rival security/council/medical/engineering shadows, down-deep splicer informant"
     }
   ]
 }

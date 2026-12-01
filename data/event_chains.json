@@ -1,0 +1,130 @@
+{
+  "version": "0.1.0",
+  "wiretap_secrets": {
+    "council": [
+      {
+        "title": "Crown Luxury Water Tap Ledger",
+        "secret_type": "hoarding",
+        "summary": "Unmetered bypass valve feeding Mayor Thorne's upper terrace during Deep rationing."
+      },
+      {
+        "title": "Backchannel Crown Ration Quota",
+        "secret_type": "skimming",
+        "summary": "Private agro-crate diversion signed off by Council clerks before Mid-Deck distribution."
+      }
+    ],
+    "engineering": [
+      {
+        "title": "Falsified Pump Bearing Inspection",
+        "secret_type": "negligence",
+        "summary": "Chief Engineer Vance signed off on hairline cracks in Pump #2 to avoid a shutdown."
+      },
+      {
+        "title": "Off-Books Scrap Salvage Cache",
+        "secret_type": "skimming",
+        "summary": "Foundry parts quietly stockpiled inside Machine Bay L08 outside Council inventory."
+      }
+    ],
+    "security": [
+      {
+        "title": "Unlogged Night Sweep Detention",
+        "secret_type": "abuse",
+        "summary": "Security Chief Graves held three Mid-Deck Porters overnight without a Council warrant."
+      },
+      {
+        "title": "Private Informant Kickback Log",
+        "secret_type": "alliance",
+        "summary": "Graves traded confiscated rations to quiet Spine lookout posts."
+      }
+    ],
+    "medical": [
+      {
+        "title": "Suppressed Deep-Lung Triage Report",
+        "secret_type": "negligence",
+        "summary": "Clinic logs downplayed rising air-scrubber cough cases to avoid Crown panic."
+      }
+    ],
+    "deep_labor": [
+      {
+        "title": "Clandestine Spine Slowdown Pact",
+        "secret_type": "alliance",
+        "summary": "Foreman Korv coordinated Porter delivery delays to pressure Crown ration talks."
+      },
+      {
+        "title": "Hidden Deep Mess Reserve",
+        "secret_type": "hoarding",
+        "summary": "Unlisted ration tins cached behind the L07 Mess Hall steam ducts."
+      }
+    ]
+  },
+  "contraband_relics": [
+    {
+      "code": "optical_lens",
+      "name": "Pre-Silo Ground Optical Lens",
+      "description": "High-clarity glass lens capable of spotting distant terrain beyond standard Topside filters."
+    },
+    {
+      "code": "mag_tape",
+      "name": "Encrypted Pre-Silo Magnetic Reel",
+      "description": "Unindexed analog data spool predating the Silo's earliest public census records."
+    },
+    {
+      "code": "alloy_watch",
+      "name": "Stamped Surface Chronometer",
+      "description": "Machined wristwatch bearing a pre-Silo city crest — strictly banned contraband."
+    },
+    {
+      "code": "core_map",
+      "name": "Geological Bedrock Survey Folio",
+      "description": "Faded blueprint hinting at sealed auxiliary shafts beyond Level 10."
+    },
+    {
+      "code": "copper_radio",
+      "name": "Shortwave Copper Transceiver",
+      "description": "Illegal hand-soldered radio receiver tuned to surface static frequencies."
+    }
+  ],
+  "topside_dilemmas": [
+    {
+      "id": "horizon_clearing",
+      "title": "TOPSIDE FEED: HORIZON HAZE CLEARING",
+      "summary": "Upper atmospheric dust thinned on the Crown Cafeteria viewscreen — diners swear they glimpsed distant structures on the ridge.",
+      "room_id": "l01_crown_cafeteria"
+    },
+    {
+      "id": "green_artifact",
+      "title": "TOPSIDE FEED: CHROMA ANOMALY",
+      "summary": "A sensor calibration drift painted faint green streaks across the wasteland feed, sparking wild 'surface is alive' rumors.",
+      "room_id": "l01_crown_cafeteria"
+    },
+    {
+      "id": "carrier_signal",
+      "title": "TOPSIDE ANTENNA: CARRIER WAVE",
+      "summary": "The Crown airlock dish logged a rhythmic 14-second pulse from topside. Mid-Deck technicians are already gossiping.",
+      "room_id": "l01_topside_airlock"
+    },
+    {
+      "id": "storm_lens_crack",
+      "title": "TOPSIDE LENS: FROST FRACTURE",
+      "summary": "Thermal stress cracked external lens #2, freezing the public cafeteria feed on a distorted sky frame.",
+      "room_id": "l01_crown_cafeteria"
+    }
+  ],
+  "smoke_and_mirrors_plays": [
+    {
+      "id": "scapegoat_cascade",
+      "name": "The Scapegoat Cascade",
+      "recipe": "Wiretap a rival room -> Uncover Dossier -> Leak it to deflect Unrest under Smoke Cover."
+    },
+    {
+      "id": "phantom_leak",
+      "name": "The Phantom Leak",
+      "recipe": "Trigger Fake Hazard Alarm on a Striking/High-Grievance room to break the gathering without Security."
+    },
+    {
+      "id": "contraband_frame",
+      "name": "The Contraband Frame-Up",
+      "recipe": "Plant a Contraband Relic on a Head -> Coerce or Leak the resulting Blackmail Dossier from the Vault."
+    }
+  ]
+}

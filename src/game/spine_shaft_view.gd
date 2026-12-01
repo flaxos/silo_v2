@@ -142,6 +142,7 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	# 0. Seamless vertically-tileable curved cylindrical chasm backdrop (L01..L08)
 	_backdrop_root = Node2D.new()
 	_backdrop_root.name = "ChasmBackdrop"
+	_backdrop_root.z_as_relative = false
 	_backdrop_root.z_index = 0
 	add_child(_backdrop_root)
 
@@ -169,6 +170,7 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	# 1. Continuous Rear Circular Gallery Walkway behind the stairs (L01..L08)
 	_gallery_layer = _RearGalleryDrawer.new()
 	_gallery_layer.name = "RearCircularGallery"
+	_gallery_layer.z_as_relative = false
 	_gallery_layer.z_index = 1
 	_gallery_layer.setup(self)
 	add_child(_gallery_layer)
@@ -176,6 +178,7 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	# 2. Back-side curved double-helix flights (behind central steel truss core)
 	_back_helix_layer = _HelixPassDrawer.new()
 	_back_helix_layer.name = "BackHelixFlights"
+	_back_helix_layer.z_as_relative = false
 	_back_helix_layer.z_index = 2
 	_back_helix_layer.setup(self, false)
 	add_child(_back_helix_layer)
@@ -183,14 +186,16 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	# 3. Central vertical steel truss column + floor-aligned wide landings + mid-turn brackets
 	_core_layer = _CoreAndLandingsDrawer.new()
 	_core_layer.name = "CoreAndLandings"
-	_core_layer.z_index = 3
+	_core_layer.z_as_relative = false
+	_core_layer.z_index = 4
 	_core_layer.setup(self)
 	add_child(_core_layer)
 
 	# 4. Front-side curved double-helix flights (in front of central column, catching warm lights)
 	_front_helix_layer = _HelixPassDrawer.new()
 	_front_helix_layer.name = "FrontHelixFlights"
-	_front_helix_layer.z_index = 4
+	_front_helix_layer.z_as_relative = false
+	_front_helix_layer.z_index = 5
 	_front_helix_layer.setup(self, true)
 	add_child(_front_helix_layer)
 
@@ -198,6 +203,7 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	#    + upper-half mezzanine balconies & stairs inside the 2-story Farms & Water Tanks!
 	_engineering_access_layer = _EngineeringAccessDrawer.new()
 	_engineering_access_layer.name = "EngineeringAndMezzanineStairs"
+	_engineering_access_layer.z_as_relative = false
 	_engineering_access_layer.z_index = 5
 	_engineering_access_layer.setup(self)
 	add_child(_engineering_access_layer)
@@ -205,6 +211,7 @@ func _build_layers(chasm_tres_path: String, chasm_em_path: String, light_tex: Te
 	# 6. Warm landing & rear-gallery PointLight2D fixtures
 	_lights_root = Node2D.new()
 	_lights_root.name = "SpineLights"
+	_lights_root.z_as_relative = false
 	_lights_root.z_index = 6
 	add_child(_lights_root)
 
