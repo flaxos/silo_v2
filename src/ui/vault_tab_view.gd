@@ -286,20 +286,20 @@ func _rebuild_dossiers(ws: WorldState) -> void:
 			c_tip += "\nCRISIS COUNTER: Aborts an active Security Raid on IT Core and drops IT Suspicion by -22%!"
 		if not bm_ok:
 			c_tip = "LOCKED: Decrypt Layer 3 'Vault Blackmail Protocols' above inside VAULT [V]."
-		var bc := SiloUITheme.make_btn("COERCE (12C)" if bm_ok else "COERCE [LOCK]", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META, c_tip)
+		var bc := SiloUITheme.make_btn("COERCE (12 Compute)" if bm_ok else "COERCE [LOCK]", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META, c_tip, "vault")
 		bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bc.disabled = not bm_ok
 		bc.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "coerce"}))
 		acts.add_child(bc)
 
-		var l_tip := ("Drop secret publicly onto %s (-14 Unrest · +2.5 Cyc Smoke Cover · 14 CMP · +2.5 Susp).\nCompletes Scapegoat Cascade / Contraband Frame-Up & slashes Security Raid progress by -35%%!" % tdept.to_upper()) if bm_ok else "LOCKED: Decrypt Layer 3 'Vault Blackmail Protocols' above inside VAULT [V]."
-		var bl := SiloUITheme.make_btn("LEAK (14C)" if bm_ok else "LEAK [LOCK]", SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META, l_tip)
+		var l_tip := ("Drop secret publicly onto %s (-14 Unrest · +2.5 Cycles Smoke Cover · 14 Compute · +2.5 Suspicion).\nCompletes Scapegoat Cascade / Contraband Frame-Up & slashes Security Raid progress by -35%%!" % tdept.to_upper()) if bm_ok else "LOCKED: Decrypt Layer 3 'Vault Blackmail Protocols' above inside VAULT [V]."
+		var bl := SiloUITheme.make_btn("LEAK (14 Compute)" if bm_ok else "LEAK [LOCK]", SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META, l_tip)
 		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bl.disabled = not bm_ok
 		bl.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "leak"}))
 		acts.add_child(bl)
 
-		var bb := SiloUITheme.make_btn("BURY (4C)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_META, "Seal air-gapped inside the Legacy Vault archive for future generations (-2.5 IT Suspicion · 4 CMP).")
+		var bb := SiloUITheme.make_btn("BURY (4 Compute)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_META, "Seal air-gapped inside the Legacy Vault archive for future generations (-2.5 IT Suspicion · 4 Compute).")
 		bb.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "bury"}))
 		acts.add_child(bb)
 
@@ -336,8 +336,8 @@ func _rebuild_relics(ws: WorldState) -> void:
 		vb.add_child(acts)
 
 		var b_psec := SiloUITheme.make_btn(
-			"PLANT SEC (16C)" if plant_ok else "PLANT SEC [LOCK]", SiloUITheme.COL_CRIT, 30.0, SiloUITheme.FS_META,
-			"Plant contraband in Security Chief Graves's locker -> creates a Vault Blackmail Dossier on Security (16 CMP · +3.5 Susp)!" if plant_ok else lock_tip
+			"PLANT SEC (16 Compute)" if plant_ok else "PLANT SEC [LOCK]", SiloUITheme.COL_CRIT, 30.0, SiloUITheme.FS_META,
+			"Plant contraband in Security Chief Graves's locker -> creates a Vault Blackmail Dossier on Security (16 Compute · +3.5 Suspicion)!" if plant_ok else lock_tip
 		)
 		b_psec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_psec.disabled = not plant_ok
@@ -345,20 +345,20 @@ func _rebuild_relics(ws: WorldState) -> void:
 		acts.add_child(b_psec)
 
 		var b_pcn := SiloUITheme.make_btn(
-			"PLANT CNL (16C)" if plant_ok else "PLANT CNL [LOCK]", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META,
-			"Plant contraband in Mayor Thorne's office -> creates a Vault Blackmail Dossier on Council (16 CMP · +3.5 Susp)!" if plant_ok else lock_tip
+			"PLANT CNL (16 Compute)" if plant_ok else "PLANT CNL [LOCK]", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META,
+			"Plant contraband in Mayor Thorne's office -> creates a Vault Blackmail Dossier on Council (16 Compute · +3.5 Suspicion)!" if plant_ok else lock_tip
 		)
 		b_pcn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_pcn.disabled = not plant_ok
 		b_pcn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "plant", "target_dept": "council"}))
 		acts.add_child(b_pcn)
 
-		var b_bar := SiloUITheme.make_btn("BARTER (+16C)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_META, "Trade relic underground for favors (+16 IT Compute · -8 Civil Unrest · 0 Suspicion).")
+		var b_bar := SiloUITheme.make_btn("BARTER (+16 Compute)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_META, "Trade relic underground for favors (+16 IT Compute · -8 Civil Unrest · 0 Suspicion).")
 		b_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_bar.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "barter"}))
 		acts.add_child(b_bar)
 
-		var b_sup := SiloUITheme.make_btn("SUPPRESS (6C)", SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, "Seal contraband in the Vault to stop rumors (-4.5 IT Suspicion · 6 CMP).")
+		var b_sup := SiloUITheme.make_btn("SUPPRESS (6 Compute)", SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, "Seal contraband in the Vault to stop rumors (-4.5 IT Suspicion · 6 Compute).")
 		b_sup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_sup.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RELIC_ACTION, {"relic_id": rel_id, "action": "suppress"}))
 		acts.add_child(b_sup)

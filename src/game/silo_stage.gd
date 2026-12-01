@@ -49,6 +49,12 @@ var _elapsed_time: float = 0.0
 var _light_tex: Texture2D
 var _unshaded_add_mat: CanvasItemMaterial
 
+var brightness_scale: float = 1.0
+var ui_scale: float = 1.0
+var touch_mode: bool = false
+var _left_press_pos: Vector2 = Vector2.ZERO
+var _left_pressed: bool = false
+
 
 func _ready() -> void:
 	sim_config = _load_json(SIM_CONFIG_PATH)
@@ -69,6 +75,8 @@ func _ready() -> void:
 
 	_build_scene_graph()
 	_connect_hud()
+	var is_mobile := OS.has_feature("mobile") or OS.has_feature("android")
+	apply_display_settings(1.18 if is_mobile else 1.0, 1.40 if is_mobile else 1.0, is_mobile)
 	_set_selected_room(_selected_room_id)
 	_refresh_visuals(0.0)
 
@@ -362,6 +370,22 @@ func _connect_hud() -> void:
 	_hud.mode_requested.connect(start_new_watch)
 	_hud.scenario_launch_requested.connect(start_new_watch)
 	_hud.restart_requested.connect(_restart_watch)
+	_hud.display_settings_changed.connect(apply_display_settings)
+
+
+func apply_display_settings(p_brightness: float, p_ui_scale: float, p_touch: bool) -> void:
+	brightness_scale = clampf(p_brightness, 0.80, 1.60)
+	ui_scale = clampf(p_ui_scale, 1.0, 1.60)
+	touch_mode = p_touch
+	SiloUITheme.touch_mode = touch_mode
+	SiloUITheme.ui_scale = ui_scale
+	if DisplayServer.get_name() != "headless" and get_window() != null:
+		get_window().content_scale_factor = ui_scale
+	if _hud != null:
+		_hud.apply_touch_layout(touch_mode)
+		_hud.sync_display_settings(brightness_scale, ui_scale, touch_mode)
+	if world_state != null and _ambient_modulate != null:
+		_ambient_modulate.color = _compute_shift_ambient(world_state.clock.phase)
 
 
 func _open_desk_incident(room_id: String) -> void:
@@ -436,6 +460,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_N:
 				_hud.open_tab(InspectorPanel.TAB_NETWORK)
 				get_viewport().set_input_as_handled()
+			KEY_M:
+				_hud.open_monitor_channel("power")
+				get_viewport().set_input_as_handled()
 			KEY_G:
 				_fly_to_level(9)
 				get_viewport().set_input_as_handled()
@@ -444,22 +471,28 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			var wpos := get_global_mouse_position()
-			var picked_cit := _crowd_renderer.pick_citizen_at(wpos, 16.0 / maxf(_camera.zoom.x, 0.50))
-			if picked_cit >= 0:
-				_selected_dweller_id = picked_cit
-				_crowd_renderer.set_selected_dweller(picked_cit)
-				_hud.open_tab(InspectorPanel.TAB_INSPECT)
-				get_viewport().set_input_as_handled()
-				return
-			var picked_room := _pick_room_at_world(wpos)
-			if not picked_room.is_empty():
-				_selected_dweller_id = -1
-				_crowd_renderer.set_selected_dweller(-1)
-				_set_selected_room(picked_room)
-				_hud.open_tab(InspectorPanel.TAB_INSPECT)
-				get_viewport().set_input_as_handled()
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_left_press_pos = mb.position
+				_left_pressed = true
+			elif _left_pressed:
+				_left_pressed = false
+				if mb.position.distance_to(_left_press_pos) < 16.0 and not _camera.is_gesture_active():
+					var wpos := get_global_mouse_position()
+					var picked_cit := _crowd_renderer.pick_citizen_at(wpos, 16.0 / maxf(_camera.zoom.x, 0.50))
+					if picked_cit >= 0:
+						_selected_dweller_id = picked_cit
+						_crowd_renderer.set_selected_dweller(picked_cit)
+						_hud.open_tab(InspectorPanel.TAB_INSPECT)
+						get_viewport().set_input_as_handled()
+						return
+					var picked_room := _pick_room_at_world(wpos)
+					if not picked_room.is_empty():
+						_selected_dweller_id = -1
+						_crowd_renderer.set_selected_dweller(-1)
+						_set_selected_room(picked_room)
+						_hud.open_tab(InspectorPanel.TAB_INSPECT)
+						get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -491,19 +524,26 @@ func _refresh_visuals(_delta: float) -> void:
 
 func _compute_shift_ambient(phase: float) -> Color:
 	var lcfg: Dictionary = sim_config.get("lighting", {})
-	var c_work := _arr_to_color(lcfg.get("work_shift_ambient", [0.24, 0.27, 0.31, 1.0]))
-	var c_eve := _arr_to_color(lcfg.get("evening_rush_ambient", [0.22, 0.21, 0.24, 1.0]))
-	var c_night := _arr_to_color(lcfg.get("night_maintenance_ambient", [0.11, 0.14, 0.18, 1.0]))
-
+	var c_work := _arr_to_color(lcfg.get("work_shift_ambient", [0.44, 0.48, 0.54, 1.0]))
+	var c_eve := _arr_to_color(lcfg.get("evening_rush_ambient", [0.39, 0.38, 0.44, 1.0]))
+	var c_night := _arr_to_color(lcfg.get("night_maintenance_ambient", [0.28, 0.32, 0.39, 1.0]))
+	var base := c_work
 	if phase < 0.45:
 		var t := smoothstep(0.0, 0.45, phase)
-		return c_night.lerp(c_work, clampf(t * 2.5, 0.0, 1.0))
+		base = c_night.lerp(c_work, clampf(t * 2.5, 0.0, 1.0))
 	elif phase < 0.75:
 		var t := smoothstep(0.45, 0.75, phase)
-		return c_work.lerp(c_eve, t)
+		base = c_work.lerp(c_eve, t)
 	else:
 		var t := smoothstep(0.75, 1.0, phase)
-		return c_eve.lerp(c_night, t)
+		base = c_eve.lerp(c_night, t)
+	var mob_lift := float(lcfg.get("mobile_ambient_boost", 0.14)) if (touch_mode or OS.has_feature("mobile") or OS.has_feature("android")) else 0.0
+	return Color(
+		clampf((base.r + mob_lift) * brightness_scale, 0.0, 0.92),
+		clampf((base.g + mob_lift) * brightness_scale, 0.0, 0.92),
+		clampf((base.b + mob_lift) * brightness_scale, 0.0, 0.92),
+		1.0
+	)
 
 
 func _update_hover() -> void:

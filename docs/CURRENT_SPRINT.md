@@ -1,18 +1,35 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Scenario Setup (LOCKED — PHASE IV SIM-COMPLETE; ANDROID UAT PIVOTED PHASE V TO SPRINT 7A)
-PREVIOUS:      Sprint 5B — Multi-Front Day-Job Tickets, Spine Logistics, Breakers & Counter-Espionage (LOCKED — USER APPROVED, APK v0.5.5-sprint5b PUBLISHED)
-ART QUOTA:     Sprint 6 spent 0 / 0 generations
-TESTS:         328 passed, 0 failed across 11 suites (incl. 51 Sprint 6 tests; 0 script errors)
-AUTO UAT:      65 passed, 0 failed across S0-S6 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.6.0-sprint6.txt`)
-ANDROID APK:   builds/silo_v2_v0.6.0-sprint6.apk (com.flaxos.silov2, versionCode=7, arm64-v8a/armeabi-v7a, signed & verified local preview — NOT published; 68M; SHA256 2abfdec22fd28bfa54c793b4e65159f0982805674345bb67efc94b8afab6e272)
-PERF:          1,000-dweller full WorldState.step() avg = 2.203 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: Sprint 7A — Look & Feel Lock-In: Android Touch, Cutaway Brightness, Pictogram Icons & IT Systems Monitor (LOCKED — USER APPROVED ANDROID & DESKTOP PLAYTEST SIGN-OFF)
+PREVIOUS:      Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Scenario Setup (LOCKED — PHASE IV SIM-COMPLETE, PR #9)
+ART QUOTA:     Sprint 7A spent 0 / 0 AI image generations (14 procedural 48x48 RGBA pictograms compiled via generate_icons.py -> assets/icons/)
+TESTS:         388 passed, 0 failed across 12 suites (incl. 60 Sprint 7A tests; 0 script errors)
+AUTO UAT:      71 passed, 0 failed across S0-S7A live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.7.0-sprint7a.txt`)
+ANDROID APK:   builds/silo_v2_v0.7.0-sprint7a.apk (com.flaxos.silov2, versionCode=8, arm64-v8a/armeabi-v7a, signed & verified local preview — NOT published; 68M; SHA256 ed19d647a6c9943a0dfe623bee530feca27b8ce2936b1534d702822015304749)
+PERF:          1,000-dweller full WorldState.step() avg = 2.518 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
 ```
 
 ---
 
-## Active Sprint: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Advanced Shadowcraft *(LOCKED — PHASE IV SIM-COMPLETE)*
+## Active Sprint: Sprint 7A — Look & Feel Lock-In, Android Touch Ergonomics, Cutaway Brightness, Pictogram Icons & IT Systems Monitor *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Deterministic Pictogram Icon System (`tools/art_pipeline/generate_icons.py`, `assets/icons/icon_*.png`, `src/ui/silo_ui_theme.gd`):** Generated 14 crisp 4x-supersampled `48×48` white-on-transparent industrial pictograms (`power`, `water`, `rations`, `parts`, `compute`, `habitat`, `unrest`, `suspicion`, `clock`, `population`, `informant`, `shadow`, `vault`, `monitor`), cached via `SiloUITheme.icon()` and tinted cleanly by semantic health colors.
+- [x] **Cutaway Lighting Calibration & Mobile Brightness Control (`data/sim_config.json`, `src/game/silo_stage.gd`, `src/ui/hud_overlays.gd`):** Lifted shift ambient floors (`[0.44, 0.48, 0.54]` work / `[0.28, 0.32, 0.39]` night + `mobile_ambient_boost: 0.14`) and wired live **Cutaway Brightness (`85%–160%`)** controls in `MODE [M]` so rooms remain legible on phones at normal ~50% brightness.
+- [x] **Responsive Android Touch Layout & Camera Gesture Guard (`src/game/silo_stage.gd`, `src/game/cutaway_camera.gd`, `src/ui/tactical_hud.gd`, `src/ui/inspector_panel.gd`, `src/ui/hud_overlays.gd`):** Auto-detects mobile/Android (`1.18` brightness, `1.40` UI scale, Touch Layout), enforces `>= 48px` touch targets across Row 1 controls, 8 Top-Bar metric pills, 10 Level Rail buttons, and 8 Console tabs (`4×2` responsive grid), provides a `CLOSE` drawer header + auto-collapsed initial drawer on touch, adds `UI 100%–160%` scaling + `ScrollContainer` modal support, and switches room picking to release-only (`< 16px` travel & not pinching/dragging).
+- [x] **Dedicated IT Systems Monitor & Telemetry Engine (`src/sim/ops/telemetry_monitor.gd`, `src/sim/world/habitat_sim.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager.gd`, `src/ui/sparkline_graph.gd`, `src/ui/monitor_tab_view.gd`):** Added rolling `0.25`-cycle ring-buffer history (`48` samples / 12-cycle window), live Production vs. Drain driver breakdowns, clickable root-cause diagnostics (`GO L09`, `GO L06`, etc.), and a filterable chronological IT System Log accessible via `MON [M]` or tapping any Top-Bar metric pill, with full determinism and `SaveManager` persistence.
+- [x] **Zero-Jargon De-Abbreviation & Diegetic Terminal Framing (`src/ui/tactical_hud.gd`, `src/ui/silo_ui_theme.gd`, `src/ui/*_tab_view.gd`):** Replaced unexplained Top-Bar/tab shorthands (`PWR`, `H2O/AIR`, `RAT`, `CMP`, `HAB`, `IT SUSP`, `14C`, `CYC`) with clickable icon pills and plain words (`Compute`, `Rations`, `Suspicion`, `Loyalty`, `Cycles`) framed in double-bevel metallic panels.
+- [x] **Headless Tests & Automated Live-Scene UAT (`tests/simulation/test_sprint7a_telemetry_icons_lighting.gd`, `tests/unit/test_stage_smoke.gd`, `tools/uat_runner.gd`):** Added 60 Sprint 7A assertions + 6 live-scene UAT scenarios (`S7A-IconsLoaded`, `S7A-BrightnessLift`, `S7A-SystemsMonitor`, `S7A-TouchLayout`, `S7A-DeAbbreviated`, `S7A-SaveLoadTelemetry`).
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`388/388` headless tests across 12 suites, `71/71` live-scene UAT checks across S0–S7A, `1,000-dweller` tick `2.518 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 481` lines and `telemetry_monitor.gd = 423` lines).
+- **Android APK (Local Preview Artifact):** `builds/silo_v2_v0.7.0-sprint7a.apk` built, signed, and verified with `apksigner` and `aapt2` (NOT committed or published yet).
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 7A Android & Desktop playtest gate; publishing `v0.7.0-sprint7a` and advancing to Sprint 7B.
+
+---
+
+## Completed Sprint: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Advanced Shadowcraft *(LOCKED — PHASE IV SIM-COMPLETE)*
 
 ### Completed Deliverables
 - [x] **Data-Driven Sprint 6 Configs (`data/balance_config.json`, `project.godot`, `export_presets.cfg`):** Added `"sprint6"` block (`difficulty_presets` `archivist`/`director`/`puppetmaster`, `population_presets` `500`/`800`/`1200`, `shadow_perks`, `shadow_betrayal`, `generational_memory`, `informants_s6`, and `coalitions` blocs `order_bloc`, `deep_compact`, `civic_front`); bumped version to `0.6.0-sprint6` (`version/code=7`).

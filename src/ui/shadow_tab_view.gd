@@ -242,12 +242,12 @@ func _rebuild_shadow_card(ws: WorldState, sh: Dictionary) -> void:
 		_shadow_body.add_child(lrow)
 		var rc := int(round(float(bcfg.get("reassure_compute", 12.0))))
 		var pc := int(round(float(bcfg.get("purge_compute", 8.0))))
-		var b_reas := SiloUITheme.make_btn("REASSURE (%dC)" % rc, SiloUITheme.COL_OK, 28.0, SiloUITheme.FS_META, "Boost Shadow Trust (+18) & cut betrayal risk (-45%).")
+		var b_reas := SiloUITheme.make_btn("REASSURE (%d Compute)" % rc, SiloUITheme.COL_OK, 28.0, SiloUITheme.FS_META, "Boost Shadow Trust (+18) & cut betrayal risk (-45%).", "shadow")
 		b_reas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_reas.disabled = ws.habitat.it_compute < float(rc)
 		b_reas.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_MANAGE_SHADOW_LOYALTY, {"action": DynastyPolitics.SHAD_REASSURE}))
 		lrow.add_child(b_reas)
-		var b_prg := SiloUITheme.make_btn("PURGE SHADOW (%dC)" % pc, SiloUITheme.COL_CRIT_BORDER, 28.0, SiloUITheme.FS_META, "Dismiss heir cleanly before defection (+4.5 Susp).")
+		var b_prg := SiloUITheme.make_btn("PURGE SHADOW (%d Compute)" % pc, SiloUITheme.COL_CRIT_BORDER, 28.0, SiloUITheme.FS_META, "Dismiss heir cleanly before defection (+4.5 Suspicion).")
 		b_prg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_prg.disabled = ws.habitat.it_compute < float(pc)
 		b_prg.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_MANAGE_SHADOW_LOYALTY, {"action": DynastyPolitics.SHAD_PURGE}))

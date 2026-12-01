@@ -7,6 +7,7 @@ extends PanelContainer
 signal command_requested(cmd_type: String, payload: Dictionary)
 signal focus_room_requested(room_id: String)
 signal focus_dweller_requested(dweller_id: int)
+signal close_requested()
 
 const TAB_INSPECT := 0
 const TAB_OPS := 1
@@ -15,9 +16,12 @@ const TAB_SHADOW := 3
 const TAB_NETWORK := 4
 const TAB_HEADS := 5
 const TAB_DESK := 6
+const TAB_MONITOR := 7
 
 var _active_tab: int = TAB_INSPECT
 var _tab_buttons: Array[Button] = []
+var _tab_grid: GridContainer
+var _close_btn: Button
 
 var _inspect_tab: InspectTabView
 var _ops_tab: OpsTabView
@@ -26,6 +30,7 @@ var _shadow_tab: ShadowTabView
 var _network_tab: NetworkTabView
 var _heads_tab: HeadsTabView
 var _desk_tab: DeskTabView
+var _monitor_tab: MonitorTabView
 
 # Compatibility forwarding property for automated live-scene UAT assertions
 var _ins_stats: RichTextLabel:
@@ -36,13 +41,15 @@ var _ins_stats: RichTextLabel:
 func _ready() -> void:
 	custom_minimum_size = Vector2(560.0, 0.0)
 	theme = SiloUITheme.build_theme()
-	add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 3))
+	var sb := SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_RIVET_STEEL, 1, 3, 0, 0, 4)
+	sb.border_width_left = 3
+	add_theme_stylebox_override("panel", sb)
 	_build_layout()
 	set_tab(TAB_INSPECT)
 
 
 func set_tab(tab_idx: int) -> void:
-	_active_tab = clampi(tab_idx, 0, 6)
+	_active_tab = clampi(tab_idx, 0, 7)
 	_inspect_tab.visible = (_active_tab == TAB_INSPECT)
 	_ops_tab.visible = (_active_tab == TAB_OPS)
 	_vault_tab.visible = (_active_tab == TAB_VAULT)
@@ -50,6 +57,7 @@ func set_tab(tab_idx: int) -> void:
 	_network_tab.visible = (_active_tab == TAB_NETWORK)
 	_heads_tab.visible = (_active_tab == TAB_HEADS)
 	_desk_tab.visible = (_active_tab == TAB_DESK)
+	_monitor_tab.visible = (_active_tab == TAB_MONITOR)
 
 	for i in range(_tab_buttons.size()):
 		var b := _tab_buttons[i]
@@ -65,6 +73,22 @@ func set_tab(tab_idx: int) -> void:
 			b.add_theme_stylebox_override("normal", idle_sb)
 			b.add_theme_stylebox_override("hover", hov_sb)
 			b.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
+
+
+func open_monitor_channel(channel: String) -> void:
+	set_tab(TAB_MONITOR)
+	if _monitor_tab != null:
+		_monitor_tab.set_channel(channel)
+
+
+func apply_touch_layout(enabled: bool) -> void:
+	if _tab_grid != null:
+		_tab_grid.columns = 4 if enabled else 8
+	for b in _tab_buttons:
+		b.custom_minimum_size.y = 48.0 if enabled else 30.0
+	if _close_btn != null:
+		_close_btn.visible = enabled
+		_close_btn.custom_minimum_size = Vector2(96.0 if enabled else 72.0, 48.0 if enabled else 28.0)
 
 
 func refresh(ws: WorldState, selected_room_id: String, selected_dweller_id: int) -> void:
@@ -84,6 +108,8 @@ func refresh(ws: WorldState, selected_room_id: String, selected_dweller_id: int)
 			_heads_tab.refresh(ws)
 		TAB_DESK:
 			_desk_tab.refresh(ws)
+		TAB_MONITOR:
+			_monitor_tab.refresh(ws)
 
 
 func _update_tab_badges(ws: WorldState) -> void:
@@ -141,29 +167,47 @@ func _build_layout() -> void:
 	add_child(margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 6)
 	margin.add_child(root)
 
-	# 7-tab selector strip (540px inner width -> 7 tabs >= 12px)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 3)
-	root.add_child(tabs)
+	var drawer_bar := HBoxContainer.new()
+	drawer_bar.add_theme_constant_override("separation", 6)
+	root.add_child(drawer_bar)
+	var d_hdr := Label.new()
+	d_hdr.text = "IT WORKSTATION // CONSOLE"
+	d_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_hdr.add_theme_font_override("font", SiloUITheme.sans_bold())
+	d_hdr.add_theme_font_size_override("font_size", SiloUITheme.FS_H2)
+	d_hdr.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
+	drawer_bar.add_child(d_hdr)
+	_close_btn = SiloUITheme.make_btn("CLOSE", SiloUITheme.COL_CRIT_BORDER, 28.0, SiloUITheme.FS_META, "Close workstation console drawer.")
+	_close_btn.visible = SiloUITheme.touch_mode
+	_close_btn.pressed.connect(func() -> void: close_requested.emit())
+	drawer_bar.add_child(_close_btn)
+
+	# 8-tab responsive grid (1 row of 8 on Desktop; 2 rows of 4 at >=48px on Touch)
+	_tab_grid = GridContainer.new()
+	_tab_grid.columns = 4 if SiloUITheme.touch_mode else 8
+	_tab_grid.add_theme_constant_override("h_separation", 3)
+	_tab_grid.add_theme_constant_override("v_separation", 4)
+	root.add_child(_tab_grid)
 	var tab_specs := [
-		["INSP", "Inspect selected citizen or room [Hotkey: I].\nCheck CCTV/Informant visibility, wiretap rooms, or run Spoofs & Overrides."],
-		["OPS", "Global Shadow-Ops [Hotkey: O].\nFrame rival departments to deflect Unrest and bias Ration, Porter, and Maintenance queues."],
-		["VAULT", "Legacy Vault, Relics & Crises [Hotkey: V].\nCoerce/Leak/Bury Blackmail Dossiers, Plant/Barter Contraband Relics, resolve Topside Feed anomalies, and survive Security Raids."],
-		["SHAD", "IT Shadow & Succession [Hotkey: U].\nBrowse all 800+ citizens, train your IT Shadow, grant Legacy Vault access, and hand over leadership."],
-		["NET", "Informants & Flashpoints [Hotkey: N].\nCommand recruited Informants and counter Emergent Agitators & Whistleblowers."],
-		["HEADS", "Department Heads & Rival Shadows [Hotkey: H].\nTrack loyalty/suspicion and rig Aptitude Ledgers to flip rival department heirs."],
-		["DESK", "IT Operations Ticket Desk [Hotkey: T].\nVerify evidence channels and file or alter reports on contested department requests."],
+		["INSP", "Inspect selected citizen or room [Hotkey: I].\nCheck CCTV/Informant visibility, wiretap rooms, or run Spoofs & Overrides.", ""],
+		["OPS", "Global Shadow-Ops [Hotkey: O].\nFrame rival departments to deflect Unrest and bias Ration, Porter, and Maintenance queues.", ""],
+		["VAULT", "Legacy Vault, Relics & Crises [Hotkey: V].\nManage Blackmail Dossiers, Contraband Relics, Topside Anomalies, and Security Raids.", "vault"],
+		["SHAD", "IT Shadow & Succession [Hotkey: U].\nDesignate an IT Shadow, train specializations, and hand over leadership.", "shadow"],
+		["NET", "Informants & Flashpoints [Hotkey: N].\nCommand Covert Informants, resolve owed favors, expose Moles, and counter Agitators.", "informant"],
+		["HEADS", "Department Heads & Coalitions [Hotkey: H].\nTrack loyalty/suspicion, resolve rival coalitions, and rig Aptitude Ledgers.", ""],
+		["DESK", "IT Operations Ticket Desk [Hotkey: T].\nVerify evidence channels and file or alter reports on contested department requests.", ""],
+		["MON", "IT Systems Monitor [Hotkey: M].\nInspect live resource curves, production/drain drivers, root causes, and system logs.", "monitor"],
 	]
 	for idx in range(tab_specs.size()):
-		var b := SiloUITheme.make_btn(str(tab_specs[idx][0]), SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, str(tab_specs[idx][1]))
+		var b := SiloUITheme.make_btn(str(tab_specs[idx][0]), SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, str(tab_specs[idx][1]), str(tab_specs[idx][2]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tab_i := idx
 		b.pressed.connect(func() -> void: set_tab(tab_i))
 		_tab_buttons.append(b)
-		tabs.add_child(b)
+		_tab_grid.add_child(b)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -210,3 +254,7 @@ func _build_layout() -> void:
 	_desk_tab.focus_room_requested.connect(func(rid: String) -> void: focus_room_requested.emit(rid))
 	_desk_tab.open_vault_requested.connect(func() -> void: set_tab(TAB_VAULT))
 	content_holder.add_child(_desk_tab)
+
+	_monitor_tab = MonitorTabView.new()
+	_monitor_tab.focus_room_requested.connect(func(rid: String) -> void: focus_room_requested.emit(rid))
+	content_holder.add_child(_monitor_tab)

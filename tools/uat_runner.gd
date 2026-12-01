@@ -51,6 +51,8 @@ func _run_uat() -> void:
 	await _run_uat_sprint5b(stage)
 	# S6 UAT suite tests Sprint 6 Scenario Presets/Seed, Shadow Perks/Betrayal, Baggage Cold Cases, Coalitions & Mole Stings!
 	await _run_uat_sprint6(stage)
+	# S7A UAT suite tests Pictogram Icons, Cutaway Brightness Lift, Touch >=48px Scaling, De-Abbreviated UI & IT Systems Monitor!
+	await _run_uat_sprint7a(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -588,7 +590,7 @@ func _run_uat_sprint5b(stage: SiloStage) -> void:
 	_step_stage(stage, 16, 0.20)
 	await process_frame
 	var insp_txt := stage._hud.inspector._inspect_tab._ins_status_rt.text
-	var pull_btn := _find_button_by_text(stage._hud.inspector._inspect_tab, "PULL WIRETAP SAFELY (2 CMP)")
+	var pull_btn := _find_button_prefix(stage._hud.inspector._inspect_tab, "PULL WIRETAP SAFELY")
 	var found_pull := pull_btn != null
 	if found_pull:
 		pull_btn.pressed.emit()
@@ -779,6 +781,117 @@ func _run_uat_sprint6(stage: SiloStage) -> void:
 		ws.dynasty.cold_cases_resolved == exp_cases and ws.dynasty.coalitions_resolved == exp_coals and ws.dynasty.moles_stung == exp_moles and ws.scenario_seed == 6006 and int(font_stats["min_font"]) >= 12,
 		"S6-SaveLoadDynasty",
 		"Save/Load restores Dynasty counters/seed cleanly & Sprint 6 UI holds min_font=%dpx" % int(font_stats["min_font"])
+	)
+
+
+func _run_uat_sprint7a(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S7A: LOOK & FEEL, TOUCH SCALING, BRIGHTNESS, ICONS & IT MONITOR ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 7071, "director", 800)
+	_step_stage(stage, 4, 0.05)
+	await process_frame
+	var ws := stage.world_state
+
+	# 1. Pictogram Icons loaded on all 8 Top-Bar metric pills with zero text shorthands
+	var icon_keys := [
+		"power", "water", "rations", "parts", "compute", "habitat", "unrest",
+		"suspicion", "clock", "population", "informant", "shadow", "vault", "monitor"
+	]
+	var all_icons_ok := true
+	for ik in icon_keys:
+		if SiloUITheme.icon(ik) == null:
+			all_icons_ok = false
+	var pills_ok := stage._hud._metric_pills.size() == 8
+	for ch in stage._hud._metric_pills.keys():
+		var pb: Button = stage._hud._metric_pills[ch]
+		if pb.icon == null or pb.text.find("PWR") != -1 or pb.text.find("H2O/AIR") != -1 or pb.text.find("CMP") != -1:
+			pills_ok = false
+	_check(all_icons_ok and pills_ok, "S7A-IconsLoaded", "All 14 pictogram icons load & Top Bar renders 8 clickable icon pills without shorthands")
+
+	# 2. Cutaway ambient brightness floor & Display Brightness adjustment
+	ws.clock.phase = 0.25 # Work shift peak
+	_step_stage(stage, 1, 0.02)
+	var pre_amb_r := stage._ambient_modulate.color.r
+	stage.apply_display_settings(1.30, 1.0, false)
+	_step_stage(stage, 1, 0.02)
+	var lifted_r := stage._ambient_modulate.color.r
+	stage.apply_display_settings(1.0, 1.0, false)
+	_step_stage(stage, 1, 0.02)
+	_check(pre_amb_r >= 0.35 and lifted_r > pre_amb_r and lifted_r <= 0.92, "S7A-BrightnessLift", "Cutaway ambient floor (>=0.35) & brightness scaling (%.2f -> %.2f) verified" % [pre_amb_r, lifted_r])
+
+	# 3. Clicking Power Metric Pill opens IT Systems Monitor with sparkline, drivers, root causes & logs
+	ws.clock.set_speed(4.0)
+	_step_stage(stage, 50, 0.20)
+	var pwr_pill: Button = stage._hud._metric_pills["power"]
+	pwr_pill.pressed.emit()
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var mon: MonitorTabView = stage._hud.inspector._monitor_tab
+	var go_l09 := _find_button_prefix(mon, "GO L09")
+	_check(
+		stage._hud.inspector.visible
+		and stage._hud.inspector._active_tab == InspectorPanel.TAB_MONITOR
+		and mon._sparkline.samples.size() >= 2
+		and _has_ui_text(mon, "Generator Cavern Output")
+		and go_l09 != null
+		and ws.telemetry.event_log.size() >= 1,
+		"S7A-SystemsMonitor",
+		"Power pill opens Monitor tab with live Sparkline (%d pts), Power drivers, GO L09 & logs" % mon._sparkline.samples.size()
+	)
+
+	# 4. Touch Mode layout (>=48px tap targets, collapsible CLOSE button, clean desktop restore)
+	stage.apply_display_settings(1.18, 1.40, true)
+	await process_frame
+	var pill_h := (stage._hud._metric_pills["power"] as Button).custom_minimum_size.y
+	var lvl_h := stage._hud._level_buttons[0].custom_minimum_size.y
+	stage._hud.open_tab(InspectorPanel.TAB_MONITOR)
+	await process_frame
+	var tab_h := stage._hud.inspector._tab_buttons[0].custom_minimum_size.y
+	var close_vis := stage._hud.inspector._close_btn.visible
+	var close_h := stage._hud.inspector._close_btn.custom_minimum_size.y
+	stage.apply_display_settings(1.0, 1.0, false)
+	await process_frame
+	_check(
+		pill_h >= 48.0 and lvl_h >= 48.0 and tab_h >= 48.0 and close_vis and close_h >= 48.0 and stage._hud._console_btn.text == "CONSOLE [Tab]",
+		"S7A-TouchLayout",
+		"Touch layout enforces >=48px controls + CLOSE drawer & restores Desktop cleanly"
+	)
+
+	# 5. Zero-jargon plain labels + >=12px UI typography audit across all 8 tabs
+	var fstats := {"min_font": 999, "hdr_count": 0, "min_hdr": 999, "bad": []}
+	var saw_plain_compute := false
+	for ti in range(8):
+		stage._hud.open_tab(ti)
+		_step_stage(stage, 1, 0.02)
+		_audit_ui_fonts(stage._hud, fstats)
+		if _has_ui_text(stage._hud.inspector, "Compute"):
+			saw_plain_compute = true
+	await process_frame
+	_check(
+		saw_plain_compute and fstats["bad"].is_empty() and int(fstats["min_font"]) >= 12,
+		"S7A-DeAbbreviated",
+		"All 8 Console tabs use plain-language Compute labels & hold min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	# 6. Atomic Save/Load preserves TelemetryMonitor samples & logs
+	var save_path := "user://uat_sprint7a_slot.json"
+	var exp_pts: int = (ws.telemetry.history.get("power", []) as Array).size()
+	var exp_logs: int = ws.telemetry.event_log.size()
+	var saved_title := str(ws.telemetry.event_log[0].get("title", "")) if exp_logs > 0 else ""
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.05)
+	ws.telemetry.history["power"] = []
+	ws.telemetry.event_log.clear()
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.05)
+	var restored_log := false
+	for e in ws.telemetry.event_log:
+		if str(e.get("title", "")) == saved_title:
+			restored_log = true
+			break
+	_check(
+		(ws.telemetry.history.get("power", []) as Array).size() == exp_pts and ws.telemetry.event_log.size() >= exp_logs and (saved_title.is_empty() or restored_log),
+		"S7A-SaveLoadTelemetry",
+		"Save/Load restores Telemetry history (%d pts) & IT logs (%d) cleanly" % [exp_pts, ws.telemetry.event_log.size()]
 	)
 
 

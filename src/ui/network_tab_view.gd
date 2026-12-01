@@ -321,17 +321,17 @@ func _rebuild_informants(ws: WorldState) -> void:
 		var ci_row := HBoxContainer.new()
 		ci_row.add_theme_constant_override("separation", 5)
 		v.add_child(ci_row)
-		var b_aud := SiloUITheme.make_btn("AUDIT (8C)", SiloUITheme.COL_INTEL, 26.0, SiloUITheme.FS_META, "Cross-check Security badge pings to verify whether this Informant is a double-agent mole.")
+		var b_aud := SiloUITheme.make_btn("AUDIT (8 Compute)", SiloUITheme.COL_INTEL, 26.0, SiloUITheme.FS_META, "Cross-check Security badge pings to verify whether this Informant is a double-agent mole.", "suspicion")
 		b_aud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_aud.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_AUDIT_INFORMANT, {"dweller_id": did}))
 		ci_row.add_child(b_aud)
 		if owed:
-			var b_fav := SiloUITheme.make_btn("PAY FAVOR (8C·2R)", SiloUITheme.COL_WARN, 26.0, SiloUITheme.FS_META, "Settle owed favor (+18 Trust, -60% Mole flip risk).")
+			var b_fav := SiloUITheme.make_btn("PAY FAVOR (8 Comp · 2 Rat)", SiloUITheme.COL_WARN, 26.0, SiloUITheme.FS_META, "Settle owed favor (+18 Trust, -60% Mole flip risk).", "rations")
 			b_fav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_fav.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_FULFILL_INFORMANT_FAVOR, {"dweller_id": did}))
 			ci_row.add_child(b_fav)
 		if m_exp:
-			var b_stg := SiloUITheme.make_btn("STING MOLE (14C)", SiloUITheme.COL_CRIT_BORDER, 26.0, SiloUITheme.FS_META, "Feed false dossier through exposed mole (-7.5 Global Susp, -12 Sec Susp).")
+			var b_stg := SiloUITheme.make_btn("STING MOLE (14 Compute)", SiloUITheme.COL_CRIT_BORDER, 26.0, SiloUITheme.FS_META, "Feed false dossier through exposed mole (-7.5 Global Suspicion, -12 Security Suspicion).", "informant")
 			b_stg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_stg.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_STING_MOLE, {"dweller_id": did}))
 			ci_row.add_child(b_stg)

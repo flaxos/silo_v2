@@ -38,6 +38,10 @@ func fly_to(world_pos: Vector2, desired_zoom: float) -> void:
 	target_zoom = clampf(desired_zoom, ZOOM_MIN, ZOOM_MAX)
 
 
+func is_gesture_active() -> bool:
+	return _touches.size() >= 2 or _touch_drag_accum > 10.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton

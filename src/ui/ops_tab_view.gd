@@ -198,8 +198,8 @@ func refresh(ws: WorldState) -> void:
 	var min_surplus := float(ws.habitat._cfg_5b.get("it_overclock", {}).get("min_surplus_mw", 6.0))
 	var margin := ws.habitat.power_output_mw - ws.habitat.power_demand_mw
 	var m_hex := SiloUITheme.HEX_OK if margin >= min_surplus else (SiloUITheme.HEX_WARN if margin >= 0.0 else SiloUITheme.HEX_CRIT)
-	var oc_tag := SiloUITheme.bb_badge("OC ACTIVE (+35% CMP)", SiloUITheme.HEX_INTEL) if ws.habitat.overclock_active_now else (
-		SiloUITheme.bb_badge("OC ARMED (LOW MW)", SiloUITheme.HEX_WARN) if ws.habitat.it_overclock_enabled else SiloUITheme.bb_badge("OC OFF", SiloUITheme.HEX_MUTED)
+	var oc_tag := SiloUITheme.bb_badge("OC ACTIVE (+35% Compute)", SiloUITheme.HEX_INTEL) if ws.habitat.overclock_active_now else (
+		SiloUITheme.bb_badge("OVERCLOCK ARMED (LOW MW)", SiloUITheme.HEX_WARN) if ws.habitat.it_overclock_enabled else SiloUITheme.bb_badge("OVERCLOCK OFF", SiloUITheme.HEX_MUTED)
 	)
 	_power_grid_rt.text = "%s · %s\n%s %s" % [
 		SiloUITheme.bb_kv("GRID", "%.0f / %.0f MW" % [ws.habitat.power_output_mw, ws.habitat.power_demand_mw], m_hex),
@@ -214,13 +214,13 @@ func refresh(ws: WorldState) -> void:
 		var spec: Dictionary = tiers_cfg.get(str(tkey), {})
 		var lbl_name := str(spec.get("label", tkey))
 		var is_cut := bool(ws.habitat.tier_breakers_cut.get(tkey, false))
-		tb.text = "[BLACKOUT] RESTORE %s (2C)" % lbl_name if is_cut else "[ENERGIZED] CUT %s (4C · +2%% SUSP)" % lbl_name
+		tb.text = "[BLACKOUT] RESTORE %s (2 Compute)" % lbl_name if is_cut else "[ENERGIZED] CUT %s (4 Comp · +2%% Susp)" % lbl_name
 		var accent := SiloUITheme.COL_CRIT_BORDER if is_cut else SiloUITheme.COL_WARN
 		var fill := Color(accent.r * 0.25, accent.g * 0.25, accent.b * 0.25, 0.96) if is_cut else SiloUITheme.COL_BG_INSET
 		tb.add_theme_stylebox_override("normal", SiloUITheme.panel_style(fill, accent, 1, 3, 7, 4))
 		tb.disabled = ws.habitat.it_compute < (2.0 if is_cut else 4.0)
 
-	_overclock_btn.text = "DISENGAGE IT CORE OVERCLOCK (2C)" if ws.habitat.it_overclock_enabled else "ARM IT CORE OVERCLOCK (2C · >=%d MW)" % int(round(min_surplus))
+	_overclock_btn.text = "DISENGAGE IT CORE OVERCLOCK (2 Compute)" if ws.habitat.it_overclock_enabled else "ARM IT CORE OVERCLOCK (2 Compute · >=%d MW)" % int(round(min_surplus))
 	_overclock_btn.tooltip_text = "Consume >=%d MW surplus grid power for +35%% Compute regeneration at +1.8 Susp/Cycle and 1.85x IT Core wear." % int(round(min_surplus))
 	_overclock_btn.disabled = ws.habitat.it_compute < 2.0
 

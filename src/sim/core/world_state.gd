@@ -94,6 +94,7 @@ var campaign: CampaignDirector
 var it_ops: ITOperations
 var counter_esp: CounterEspionage
 var dynasty: DynastyPolitics
+var telemetry: TelemetryMonitor
 
 var silo_name: String = "SILO-09"
 var scenario_seed: int = 1337
@@ -126,6 +127,7 @@ func _init(seed_value: int = 1337) -> void:
 	it_ops = ITOperations.new()
 	counter_esp = CounterEspionage.new()
 	dynasty = DynastyPolitics.new()
+	telemetry = TelemetryMonitor.new()
 	_register_default_handlers()
 
 
@@ -260,6 +262,7 @@ func load_configs(
 			"%d citizens tracked (%d Porters). %s" % [dwellers.count, dwellers.porter_count, mode_note],
 			"l03_it_core"
 		)
+		telemetry.configure(self)
 
 
 func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
@@ -367,6 +370,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 			counter_esp.step(self, cycle_dt)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			dynasty.step(self, cycle_dt)
+		telemetry.step(self, cycle_dt)
 
 	if live_sim_enabled:
 		campaign.step(self)
@@ -436,7 +440,7 @@ func compute_state_signature() -> String:
 		str(it_ops.active_incident.get("state", "none")),
 		it_ops.signed_reports.size(),
 	]
-	acc += "|pf%.0f|tb%d|oc%d|prb%s|dif%s|pop%d|cc%s|co%s|mol%d" % [
+	acc += "|pf%.0f|tb%d|oc%d|prb%s|dif%s|pop%d|cc%s|co%s|mol%d|tm%d.%d" % [
 		habitat.porter_fatigue_pct,
 		habitat.tier_breakers_cut.size(),
 		1 if habitat.it_overclock_enabled else 0,
@@ -446,6 +450,8 @@ func compute_state_signature() -> String:
 		"none" if dynasty.active_cold_case.is_empty() else str(int(dynasty.active_cold_case.get("id", 0))),
 		"none" if dynasty.active_coalition.is_empty() else str(dynasty.active_coalition.get("id", "")),
 		dynasty.moles_stung,
+		(telemetry.history.get("power", []) as Array).size(),
+		telemetry.event_log.size(),
 	]
 	return acc
 

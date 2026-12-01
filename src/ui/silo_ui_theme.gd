@@ -40,6 +40,35 @@ const COL_BG_DARK := Color(0.043, 0.063, 0.082, 0.96)
 const COL_BG_CARD := Color(0.063, 0.090, 0.118, 0.97)
 const COL_BG_INSET := Color(0.031, 0.047, 0.063, 0.95)
 const COL_BORDER_STEEL := Color("#344554")
+const COL_RIVET_STEEL := Color("#536878")
+
+static var touch_mode: bool = false
+static var ui_scale: float = 1.0
+static var _icon_cache: Dictionary = {}
+
+
+static func icon(key: String) -> Texture2D:
+	if _icon_cache.has(key):
+		return _icon_cache[key] as Texture2D
+	var path := "res://assets/icons/icon_%s.png" % key
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		if tex != null:
+			_icon_cache[key] = tex
+			return tex
+	return null
+
+
+static func bb_icon(key: String, px: int = 16, hex: String = "") -> String:
+	var path := "res://assets/icons/icon_%s.png" % key
+	if not ResourceLoader.exists(path):
+		return ""
+	var tag := "[img=%dx%d]%s[/img]" % [px, px, path]
+	return "[color=%s]%s[/color]" % [hex, tag] if not hex.is_empty() else tag
+
+
+static func btn_h(base_h: float) -> float:
+	return maxf(base_h, 48.0) if touch_mode else base_h
 
 
 static func _load_font(path: String) -> Font:
@@ -114,7 +143,7 @@ static func build_theme() -> Theme:
 	return th
 
 
-static func panel_style(bg: Color, border: Color, border_w: int = 1, radius: int = 3, pad_h: int = 0, pad_v: int = 0) -> StyleBoxFlat:
+static func panel_style(bg: Color, border: Color, border_w: int = 1, radius: int = 3, pad_h: int = 0, pad_v: int = 0, shadow_px: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -126,6 +155,10 @@ static func panel_style(bg: Color, border: Color, border_w: int = 1, radius: int
 	sb.corner_radius_top_right = radius
 	sb.corner_radius_bottom_left = radius
 	sb.corner_radius_bottom_right = radius
+	if shadow_px > 0:
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+		sb.shadow_size = shadow_px
+		sb.shadow_offset = Vector2(0.0, 2.0)
 	if pad_h > 0:
 		sb.content_margin_left = pad_h
 		sb.content_margin_right = pad_h
@@ -137,21 +170,32 @@ static func panel_style(bg: Color, border: Color, border_w: int = 1, radius: int
 
 static func make_card(accent_col: Color = COL_BORDER_STEEL, bg_col: Color = COL_BG_CARD) -> PanelContainer:
 	var card := PanelContainer.new()
-	var sb := panel_style(bg_col, accent_col, 1, 3, 10, 8)
-	sb.border_width_left = 3
+	var sb := panel_style(bg_col, accent_col, 1, 3, 10, 8, 2)
+	sb.border_width_left = 4
+	sb.border_width_top = 2
 	card.add_theme_stylebox_override("panel", sb)
 	return card
 
 
-static func make_section_header(icon: String, title: String, accent: Color = COL_AMBER_HDR) -> HBoxContainer:
+static func make_section_header(icon_txt: String, title: String, accent: Color = COL_AMBER_HDR, icon_key: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	var icon_lbl := Label.new()
-	icon_lbl.text = icon
-	icon_lbl.add_theme_font_override("font", sans_bold())
-	icon_lbl.add_theme_font_size_override("font_size", FS_H2)
-	icon_lbl.add_theme_color_override("font_color", accent)
-	row.add_child(icon_lbl)
+	var tex := icon(icon_key) if not icon_key.is_empty() else null
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(18.0, 18.0)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.modulate = accent
+		row.add_child(tr)
+	else:
+		var icon_lbl := Label.new()
+		icon_lbl.text = icon_txt
+		icon_lbl.add_theme_font_override("font", sans_bold())
+		icon_lbl.add_theme_font_size_override("font_size", FS_H2)
+		icon_lbl.add_theme_color_override("font_color", accent)
+		row.add_child(icon_lbl)
 	var title_lbl := Label.new()
 	title_lbl.text = title.to_upper()
 	title_lbl.add_theme_font_override("font", sans_bold())
@@ -162,13 +206,20 @@ static func make_section_header(icon: String, title: String, accent: Color = COL
 	return row
 
 
-static func make_btn(text_label: String, accent: Color, min_h: float = 30.0, font_size: int = FS_BODY, tip: String = "") -> Button:
+static func make_btn(text_label: String, accent: Color, min_h: float = 30.0, font_size: int = FS_BODY, tip: String = "", icon_key: String = "") -> Button:
 	var btn := Button.new()
 	btn.text = text_label
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(0.0, min_h)
+	var h := btn_h(min_h)
+	btn.custom_minimum_size = Vector2(0.0, h)
 	if not tip.is_empty():
 		btn.tooltip_text = tip
+	if not icon_key.is_empty():
+		var tx := icon(icon_key)
+		if tx != null:
+			btn.icon = tx
+			btn.expand_icon = true
+			btn.add_theme_constant_override("icon_max_width", 20 if touch_mode else 16)
 	btn.add_theme_font_override("font", sans_bold())
 	btn.add_theme_font_size_override("font_size", maxi(font_size, FS_META))
 	btn.add_theme_color_override("font_color", COL_PROSE)
@@ -178,10 +229,14 @@ static func make_btn(text_label: String, accent: Color, min_h: float = 30.0, fon
 	var is_bright := accent.get_luminance() > 0.14
 	var bg_norm := Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.96) if is_bright else accent
 	var bd_norm := accent if is_bright else accent.lightened(0.28)
-	btn.add_theme_stylebox_override("normal", panel_style(bg_norm, bd_norm, 1, 3, 9, 5))
-	btn.add_theme_stylebox_override("hover", panel_style(bg_norm.lightened(0.14), COL_AMBER_HDR, 1, 3, 9, 5))
-	btn.add_theme_stylebox_override("pressed", panel_style(bg_norm.darkened(0.15), COL_OK, 1, 3, 9, 5))
-	btn.add_theme_stylebox_override("disabled", panel_style(COL_BG_INSET, Color(COL_BORDER_STEEL, 0.55), 1, 3, 9, 5))
+	var sb_norm := panel_style(bg_norm, bd_norm, 1, 3, 10, 6, 2)
+	sb_norm.border_width_top = 2
+	var sb_hov := panel_style(bg_norm.lightened(0.14), COL_AMBER_HDR, 1, 3, 10, 6, 2)
+	sb_hov.border_width_top = 2
+	btn.add_theme_stylebox_override("normal", sb_norm)
+	btn.add_theme_stylebox_override("hover", sb_hov)
+	btn.add_theme_stylebox_override("pressed", panel_style(bg_norm.darkened(0.15), COL_OK, 2, 3, 10, 6))
+	btn.add_theme_stylebox_override("disabled", panel_style(COL_BG_INSET, Color(COL_BORDER_STEEL, 0.55), 1, 3, 10, 6))
 	return btn
 
 

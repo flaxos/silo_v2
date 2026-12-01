@@ -50,6 +50,8 @@ var porter_fatigue_pct: float = 0.0
 var tier_breakers_cut: Dictionary = {} # tier_key -> bool
 var it_overclock_enabled: bool = false
 var overclock_active_now: bool = false
+var last_compute_regen: float = 0.0
+var last_susp_delta: float = 0.0
 var _cfg_5b: Dictionary = {}
 
 # Priority order for automatic load-shedding brownouts (Deep non-essential drops before Crown/IT)
@@ -89,6 +91,8 @@ func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
 	tier_breakers_cut.clear()
 	it_overclock_enabled = false
 	overclock_active_now = false
+	last_compute_regen = float(_cfg_res.get("compute_regen_per_cycle", 34.0))
+	last_susp_delta = 0.0
 
 	machines.clear()
 	var m_defs: Dictionary = balance_cfg.get("machines", {})
@@ -364,6 +368,7 @@ func step(
 		it_m["wear"] = clampf(float(it_m.get("wear", 0.0)) + extra_wear * cycle_dt, 0.0, 100.0)
 
 	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor * oc_regen_mult * compute_mult
+	last_compute_regen = compute_regen
 	it_compute = clampf(it_compute + compute_regen * cycle_dt, 0.0, max_compute)
 
 	# 5. Autonomous Engineering Maintenance Crews (Respects Wear, Parts, Spoofs & Bias!)
@@ -393,6 +398,7 @@ func step(
 	var ongoing_override_heat := float(locked_count) * 2.2 + float(cut_count) * 1.6
 	var oc_susp_rate := float(_cfg_5b.get("it_overclock", {}).get("suspicion_per_cycle", 1.8)) if overclock_active_now else 0.0
 	var susp_delta := (skew_heat + ongoing_override_heat + oc_susp_rate) * susp_mult - susp_decay
+	last_susp_delta = susp_delta
 	it_suspicion = clampf(it_suspicion + susp_delta * cycle_dt, 0.0, 100.0)
 
 	for tb_rid in tier_blackout_set:

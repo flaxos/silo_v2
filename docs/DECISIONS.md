@@ -220,6 +220,17 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
      - **Sprint 9 & Sprint 10:** Add Android mobile GPU/2D-lighting profiling to Sprint 9, and structure Sprint 10's Guided Tutorial Missions to introduce icons, currencies, and the IT Systems Monitor one concept at a time (`UAT-as-Tutorial`).
 - **Consequences:** Establishes a disciplined "settle look, feel, lighting, touch ergonomics, icons, and telemetry clarity first" milestone in Sprint 7A without discarding any Phase I–IV simulation depth, directly addressing Android hardware UAT feedback before final visual polish and onboarding.
 
+## ADR-024: Sprint 7A Procedural Pictogram Compiler, Mobile Ambient Calibration, Touch >=48px Layout & IT Systems Monitor
+- **Date:** Sprint 7A
+- **Status:** Accepted
+- **Context:** Implementing ADR-023's Sprint 7A look/feel, Android touch, cutaway brightness, icon readability, and real-time telemetry goals required zero-bloat UI/render upgrades that preserve all existing Desktop `1600×900` ergonomics, simulation determinism, and headless test/UAT parity.
+- **Decision:**
+  1. **Procedural 4x-Supersampled Icon Pipeline (`tools/art_pipeline/generate_icons.py`, `assets/icons/icon_*.png`, `src/ui/silo_ui_theme.gd`):** Generated 14 crisp `48×48` white-on-transparent RGBA industrial icons (`power`, `water`, `rations`, `parts`, `compute`, `habitat`, `unrest`, `suspicion`, `clock`, `population`, `informant`, `shadow`, `vault`, `monitor`) cached via `SiloUITheme.icon()` and tinted at runtime with Godot `icon_normal_color` semantic status hues (`0` AI image quota spent).
+  2. **Raised Shift Ambient Floors, Mobile Boost & Live Calibration (`data/sim_config.json`, `src/game/silo_stage.gd`, `src/ui/hud_overlays.gd`):** Raised baseline ambient modulate levels from `[0.11..0.24]` to `[0.28..0.54]` with an extra `mobile_ambient_boost: 0.14` and live `brightness_scale` presets (`85%–160%`) inside `MODE [M]`.
+  3. **Responsive Touch Mode (`>= 48px`), Scale Factor & Gesture-Safe Picking (`src/game/silo_stage.gd`, `src/game/cutaway_camera.gd`, `src/ui/tactical_hud.gd`, `src/ui/inspector_panel.gd`):** On Android/mobile (or manual Toggle inside `MODE [M]`), sets `content_scale_factor` (`1.0–1.6`), switches Console tabs to a `4×2` grid with `>= 48px` button height, adds a drawer `CLOSE` button, auto-collapses the initial mobile drawer so players open onto the cutaway, and defers left-click/tap room picking to pointer release (`< 16px` travel and not pinching/panning).
+  4. **Deterministic IT Systems Monitor (`src/sim/ops/telemetry_monitor.gd`, `src/ui/sparkline_graph.gd`, `src/ui/monitor_tab_view.gd`, `src/sim/core/save_manager.gd`):** Added `TelemetryMonitor` (`0` SceneTree deps, `0` RNG calls) recording `0.25`-cycle samples (`48`-point 12-cycle history), live Production vs. Drain driver breakdowns, actionable room-linked root causes, and categorized chronological logs persisted in `SaveManager`, surfaced via a new 8th tab `MON [M]` and clickable Top-Bar icon Metric Pills.
+- **Consequences:** All `388/388` headless tests (`2.518 ms` 1,000-dweller tick), `71/71` live-scene UAT assertions, zero-RNG/zero-audio guardrails, `< 500`-line module caps, and signed Android APK export/verification (`v0.7.0-sprint7a`) pass cleanly prior to Android/Desktop human playtest review.
+
 
 
 

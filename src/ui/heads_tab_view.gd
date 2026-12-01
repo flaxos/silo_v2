@@ -73,7 +73,7 @@ func _add_coalition_card(ws: WorldState, coal: Dictionary) -> void:
 	card.add_child(v)
 	v.add_child(SiloUITheme.make_section_header("⚑", "COALITION: %s" % str(coal.get("label", "BLOC")), SiloUITheme.COL_CRIT_BORDER))
 	var rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-	rt.text = "%s · [b][color=%s]%.1f cyc[/color][/b]\n[color=%s]%s[/color]" % [
+	rt.text = "%s · [b][color=%s]%.1f Cycles[/color][/b]\n[color=%s]%s[/color]" % [
 		SiloUITheme.bb_badge(" / ".join(PackedStringArray(coal.get("depts", []))).to_upper(), SiloUITheme.HEX_WARN),
 		SiloUITheme.HEX_CRIT, rem, SiloUITheme.HEX_PROSE, str(coal.get("demand", "")),
 	]
@@ -84,9 +84,9 @@ func _add_coalition_card(ws: WorldState, coal: Dictionary) -> void:
 	var bc := float(ccfg.get("broker_compute", 14.0))
 	var sc := float(ccfg.get("splinter_compute", 18.0))
 	for spec in [
-		[DynastyPolitics.COAL_BROKER, "BROKER (%dC·%dR)" % [int(bc), int(ccfg.get("broker_rations", 3.0))], SiloUITheme.COL_OK, ws.habitat.it_compute < bc or ws.habitat.rations_pct < 8.0, "Settle bloc demands (+14 Loyalty to both Heads)."],
-		[DynastyPolitics.COAL_SPLINTER, "SPLINTER (%dC)" % int(sc), SiloUITheme.COL_WARN, ws.habitat.it_compute < sc, "Leak divisive wedge (+5.5 Susp, breaks bloc)."],
-		[DynastyPolitics.COAL_CONCEDE, "CONCEDE (0C)", SiloUITheme.COL_BORDER_STEEL, false, "Yield concessions (+8.5 Susp, +6 Unrest)."],
+		[DynastyPolitics.COAL_BROKER, "BROKER (%d Comp · %d Rat)" % [int(bc), int(ccfg.get("broker_rations", 3.0))], SiloUITheme.COL_OK, ws.habitat.it_compute < bc or ws.habitat.rations_pct < 8.0, "Settle bloc demands (+14 Loyalty to both Heads)."],
+		[DynastyPolitics.COAL_SPLINTER, "SPLINTER (%d Compute)" % int(sc), SiloUITheme.COL_WARN, ws.habitat.it_compute < sc, "Leak divisive wedge (+5.5 Suspicion, breaks bloc)."],
+		[DynastyPolitics.COAL_CONCEDE, "CONCEDE (Free)", SiloUITheme.COL_BORDER_STEEL, false, "Yield concessions (+8.5 Suspicion, +6 Unrest)."],
 	]:
 		var act: String = spec[0]
 		var b := SiloUITheme.make_btn(str(spec[1]), spec[2], 28.0, SiloUITheme.FS_META, str(spec[4]))
@@ -151,7 +151,7 @@ func _add_head_card(ws: WorldState, hid: String, rig_ok: bool) -> void:
 	var stat_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
 	stat_rt.text = "%s  ·  %s  ·  %s" % [
 		SiloUITheme.bb_kv("LOYALTY", "%d%%" % int(round(loy)), SiloUITheme.metric_hex(loy, true)),
-		SiloUITheme.bb_kv("SUSP", "%d%%" % int(round(susp)), SiloUITheme.metric_hex(susp, false)),
+		SiloUITheme.bb_kv("SUSPICION", "%d%%" % int(round(susp)), SiloUITheme.metric_hex(susp, false)),
 		SiloUITheme.bb_kv("RETIRES", "Age %d" % int(h.get("retirement_age", 65)), SiloUITheme.HEX_PROSE),
 	]
 	vbox.add_child(stat_rt)
@@ -166,7 +166,7 @@ func _add_head_card(ws: WorldState, hid: String, rig_ok: bool) -> void:
 
 	outer.add_child(HSeparator.new())
 
-	var cost_txt := "9.6C [INFORMANT -40%]" if watched else "16C · +4.5S"
+	var cost_txt := "9.6 Compute [INFORMANT -40%]" if watched else "16 Compute · +4.5 Suspicion"
 	var sh_hdr := Label.new()
 	sh_hdr.text = "SHADOW SHORTLIST · RIG LEDGER (%s)" % cost_txt
 	sh_hdr.add_theme_font_override("font", SiloUITheme.sans_bold())

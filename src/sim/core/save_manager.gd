@@ -357,6 +357,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"it_ops": ws.it_ops.to_dict(),
 		"counter_esp": ws.counter_esp.to_dict(),
 		"dynasty": ws.dynasty.to_dict(),
+		"telemetry": ws.telemetry.to_dict(),
 	}
 
 
@@ -518,6 +519,9 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	ws.it_ops.from_dict(data["it_ops"])
 	ws.counter_esp.from_dict(data["counter_esp"])
 	ws.dynasty.from_dict(data["dynasty"])
+	if data.has("telemetry") and data["telemetry"] is Dictionary:
+		ws.telemetry.from_dict(data["telemetry"])
+	ws.telemetry.refresh_diagnostics(ws)
 	return true
 
 

@@ -8,6 +8,7 @@ signal open_desk_requested(room_id: String)
 signal mode_requested(mode: String, unlock_all: bool)
 signal scenario_launch_requested(mode: String, unlock_all: bool, seed_val: int, difficulty_id: String, population: int)
 signal restart_requested()
+signal display_settings_changed(brightness: float, ui_scale: float, touch_mode: bool)
 
 var opening_prompt_panel: PanelContainer
 var outcome_overlay: PanelContainer
@@ -30,6 +31,12 @@ var _diff_btns: Dictionary = {}
 var _pop_btns: Dictionary = {}
 var _seed_edit: LineEdit
 var _seed_seq: int = 4242
+var _brightness: float = 1.0
+var _ui_scale: float = 1.0
+var _touch_mode: bool = false
+var _bright_btns: Dictionary = {}
+var _scale_btns: Dictionary = {}
+var _layout_btns: Dictionary = {}
 
 
 func _ready() -> void:
@@ -158,8 +165,16 @@ func _build_outcome_modal() -> void:
 
 
 func _build_mode_modal() -> void:
-	mode_overlay = _make_modal(-290.0, 290.0, SiloUITheme.COL_OK)
-	var mv := _make_modal_vbox(mode_overlay, 20, 18, 8)
+	mode_overlay = _make_modal(-300.0, 300.0, SiloUITheme.COL_OK)
+	var outer := _make_modal_vbox(mode_overlay, 16, 14, 8)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(560.0, 440.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
+	var mv := VBoxContainer.new()
+	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mv.add_theme_constant_override("separation", 8)
+	sc.add_child(mv)
 
 	var m_title := Label.new()
 	m_title.text = "SILO-09 // WATCH MODE & SCENARIO SETUP"
@@ -249,9 +264,66 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_mload)
 
+	var disp_lbl := Label.new()
+	disp_lbl.text = "DISPLAY, BRIGHTNESS & TOUCH ERGONOMICS"
+	disp_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
+	disp_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	disp_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
+	mv.add_child(disp_lbl)
+
+	var br_row := HBoxContainer.new()
+	br_row.add_theme_constant_override("separation", 4)
+	mv.add_child(br_row)
+	_bright_btns.clear()
+	for bv in [0.85, 1.0, 1.2, 1.4, 1.6]:
+		var b_val := float(bv)
+		var b_btn := SiloUITheme.make_btn("BRT %d%%" % int(round(b_val * 100.0)), SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Adjust ambient lighting brightness for desktop or mobile screens.")
+		b_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_btn.pressed.connect(func() -> void:
+			_brightness = b_val
+			display_settings_changed.emit(_brightness, _ui_scale, _touch_mode)
+		)
+		br_row.add_child(b_btn)
+		_bright_btns[int(round(b_val * 100.0))] = b_btn
+
+	var sc_row := HBoxContainer.new()
+	sc_row.add_theme_constant_override("separation", 4)
+	mv.add_child(sc_row)
+	_scale_btns.clear()
+	for sv in [1.0, 1.2, 1.4, 1.6]:
+		var s_val := float(sv)
+		var s_btn := SiloUITheme.make_btn("UI %d%%" % int(round(s_val * 100.0)), SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Scale HUD & Console panels cleanly for high-DPI or phone screens.")
+		s_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_btn.pressed.connect(func() -> void:
+			_ui_scale = s_val
+			display_settings_changed.emit(_brightness, _ui_scale, _touch_mode)
+		)
+		sc_row.add_child(s_btn)
+		_scale_btns[int(round(s_val * 100.0))] = s_btn
+
+	var lay_row := HBoxContainer.new()
+	lay_row.add_theme_constant_override("separation", 6)
+	mv.add_child(lay_row)
+	_layout_btns.clear()
+	for spec in [[false, "DESKTOP LAYOUT"], [true, "TOUCH LAYOUT (>=48px)"]]:
+		var is_t := bool(spec[0])
+		var l_btn := SiloUITheme.make_btn(str(spec[1]), SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META, "Toggle thumb-friendly >=48px touch controls and collapsible mobile drawer.")
+		l_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_btn.pressed.connect(func() -> void:
+			_touch_mode = is_t
+			if _touch_mode and _ui_scale < 1.2:
+				_ui_scale = 1.4
+			if _touch_mode and _brightness < 1.15:
+				_brightness = 1.18
+			display_settings_changed.emit(_brightness, _ui_scale, _touch_mode)
+		)
+		lay_row.add_child(l_btn)
+		_layout_btns[is_t] = l_btn
+
 	var b_mclose := SiloUITheme.make_btn("RESUME CURRENT WATCH", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_BODY, "Close this menu and keep playing.")
 	b_mclose.pressed.connect(func() -> void: mode_overlay.visible = false)
 	mv.add_child(b_mclose)
+	sync_display_settings(_brightness, _ui_scale, _touch_mode)
 
 
 func _parse_seed() -> int:
@@ -259,6 +331,23 @@ func _parse_seed() -> int:
 		return 1337
 	var s := _seed_edit.text.strip_edges()
 	return maxi(1, s.to_int()) if s.is_valid_int() else maxi(1, absi(s.hash()) % 99991 + 1)
+
+
+func sync_display_settings(brightness: float, p_ui_scale: float, p_touch: bool) -> void:
+	_brightness = brightness
+	_ui_scale = p_ui_scale
+	_touch_mode = p_touch
+	var b_pct := int(round(_brightness * 100.0))
+	for k in _bright_btns.keys():
+		var btn: Button = _bright_btns[k]
+		btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.25) if absi(int(k) - b_pct) <= 8 else Color(0.75, 0.78, 0.82, 1.0)
+	var s_pct := int(round(_ui_scale * 100.0))
+	for sk in _scale_btns.keys():
+		var sbtn: Button = _scale_btns[sk]
+		sbtn.modulate = SiloUITheme.COL_OK.lightened(0.20) if absi(int(sk) - s_pct) <= 8 else Color(0.75, 0.78, 0.82, 1.0)
+	for lk in _layout_btns.keys():
+		var lbtn: Button = _layout_btns[lk]
+		lbtn.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if bool(lk) == _touch_mode else Color(0.75, 0.78, 0.82, 1.0)
 
 
 func _sync_mode_btn_styles() -> void:

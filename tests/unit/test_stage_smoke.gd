@@ -129,13 +129,14 @@ func run_tests(ctx: Variant) -> void:
 	var head_center_opaque := cit_img.get_pixel(cx, 38).a > 0.5
 	ctx.assert_true(leg_left_opaque and leg_right_opaque and leg_gap_clear and head_center_opaque, "Dweller QuadMesh silhouette places two legs at floor UV and head at top UV (upright)")
 
-	# Regression: Verify styled tooltips exist on core HUD controls & all 7 console tabs
+	# Regression: Verify styled tooltips exist on core HUD controls & all 8 console tabs
 	var tabs_with_tips := 0
 	for tb in stage._hud.inspector._tab_buttons:
 		if not (tb as Button).tooltip_text.is_empty():
 			tabs_with_tips += 1
-	ctx.assert_eq(tabs_with_tips, 7, "All 7 console tab buttons carry explanatory tooltips")
-	ctx.assert_true(not stage._hud._pause_btn.tooltip_text.is_empty() and not stage._hud._hab_lbl.tooltip_text.is_empty(), "Top telemetry chips and speed controls carry helper tooltips")
+	ctx.assert_eq(tabs_with_tips, 8, "All 8 console tab buttons carry explanatory tooltips")
+	var hab_pill: Button = stage._hud._metric_pills.get("habitat", null)
+	ctx.assert_true(not stage._hud._pause_btn.tooltip_text.is_empty() and hab_pill != null and not hab_pill.tooltip_text.is_empty(), "Top telemetry pills and speed controls carry helper tooltips")
 
 	# Sprint 5 M3 UI/Theme, Typography Floor, Semantic Palette, Cutaway Blind Spot & Zoom Regressions
 	var ui_theme: Theme = SiloUITheme.build_theme()
@@ -154,11 +155,11 @@ func run_tests(ctx: Variant) -> void:
 
 	var font_audit := {"min_font": 999, "min_hdr": 999, "hdr_count": 0, "bad": []}
 	stage._focus_room("l06_water_reservoir_tanks")
-	for tab_idx in range(7):
+	for tab_idx in range(8):
 		stage._hud.open_tab(tab_idx)
 		stage._process(0.02)
 		_audit_ui_fonts(stage._hud, font_audit)
-	ctx.assert_true(font_audit["bad"].is_empty() and int(font_audit["min_font"]) >= 12, "HUD and all 7 console tabs enforce >=12px font size (min=%d, bad=%s)" % [int(font_audit["min_font"]), str(font_audit["bad"])])
+	ctx.assert_true(font_audit["bad"].is_empty() and int(font_audit["min_font"]) >= 12, "HUD and all 8 console tabs enforce >=12px font size (min=%d, bad=%s)" % [int(font_audit["min_font"]), str(font_audit["bad"])])
 	ctx.assert_true(int(font_audit["hdr_count"]) >= 10 and int(font_audit["min_hdr"]) >= 14, "Section headers across HUD and console tabs enforce >=14px (count=%d, min=%d)" % [int(font_audit["hdr_count"]), int(font_audit["min_hdr"])])
 
 	# Verify L06 RoomBayView blind spot -> Informant human eyes -> repaired CCTV transitions

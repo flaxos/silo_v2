@@ -151,8 +151,8 @@ func _refresh_citizen_dossier(ws: WorldState, cid: int) -> void:
 	_clear_actions()
 
 	if bool(dos["is_agitator"]):
-		_add_action_btn("DISCREDIT FLASHPOINT (18 CMP · +4 SUSP)", SiloUITheme.COL_WARN, 30.0, SiloUITheme.FS_BODY, "Leak fabricated dirt to slash this flashpoint's Momentum by 55% (neutralized at 0%).", func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": cid, "action": "discredit"}))
-		_add_action_btn("CO-OPT / PACIFY (20 CMP · -2 RAT · +2.5 SUSP)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_BODY, "Quietly buy off and neutralize this Agitator/Whistleblower with covert ration perks.", func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": cid, "action": "coopt"}))
+		_add_action_btn("DISCREDIT FLASHPOINT (18 Compute · +4 Susp)", SiloUITheme.COL_WARN, 30.0, SiloUITheme.FS_BODY, "Leak fabricated dirt to slash this flashpoint's Momentum by 55% (neutralized at 0%).", func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": cid, "action": "discredit"}))
+		_add_action_btn("CO-OPT / PACIFY (20 Comp · -2 Rat · +2.5 Susp)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_BODY, "Quietly buy off and neutralize this Agitator/Whistleblower with covert ration perks.", func() -> void: command_requested.emit(WorldState.CMD_COUNTER_AGITATOR, {"dweller_id": cid, "action": "coopt"}))
 	elif not bool(dos["is_informant"]) and not bool(dos["is_it_shadow"]):
 		_ins_actions_box.add_child(_make_lbl("COVERT RECRUITMENT & SUCCESSION:", SiloUITheme.sans_bold(), SiloUITheme.FS_META, SiloUITheme.COL_INTEL))
 		var rrow := HBoxContainer.new()
@@ -160,22 +160,22 @@ func _refresh_citizen_dossier(ws: WorldState, cid: int) -> void:
 		_ins_actions_box.add_child(rrow)
 		var inf_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_INFORMANTS)
 		for pair in [
-			[ShadowNetwork.RECRUIT_RATION, "RATION (14C)", "Recruit as a Covert Informant via quiet ration perks (14 CMP · -1.5 Rations · +2.5 Susp).\nBoosts trust and lets you order Whispers & Rival Head tailing in NET [N]."],
-			[ShadowNetwork.RECRUIT_FAVOR, "FAVOR (18C)", "Recruit as a Covert Informant via a shift/career favor (18 CMP · +3.0 Susp).\nNo ration cost; unlocks Informant orders in NET [N]."],
-			[ShadowNetwork.RECRUIT_LEVERAGE, "LEVERAGE (12C)", "Coerce into becoming a Covert Informant using badge logs (12 CMP · +5.5 Susp).\nCheapest Compute cost, higher Suspicion footprint."],
+			[ShadowNetwork.RECRUIT_RATION, "RATION (14 Comp)", "Recruit as a Covert Informant via quiet ration perks (14 Compute · -1.5 Rations · +2.5 Suspicion).\nBoosts trust and lets you order Whispers & Rival Head tailing in NET [N]."],
+			[ShadowNetwork.RECRUIT_FAVOR, "FAVOR (18 Comp)", "Recruit as a Covert Informant via a shift/career favor (18 Compute · +3.0 Suspicion).\nNo ration cost; unlocks Informant orders in NET [N]."],
+			[ShadowNetwork.RECRUIT_LEVERAGE, "LEVERAGE (12 Comp)", "Coerce into becoming a Covert Informant using badge logs (12 Compute · +5.5 Suspicion).\nCheapest Compute cost, higher Suspicion footprint."],
 		]:
 			var meth: String = pair[0]
-			var rb := SiloUITheme.make_btn(pair[1] if inf_ok else "%s [LOCK]" % pair[1].split(" ")[0], SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META, pair[2] if inf_ok else "LOCKED: Decrypt Layer 2 'Covert Informant Network' inside VAULT [V].")
+			var rb := SiloUITheme.make_btn(pair[1] if inf_ok else "%s [LOCK]" % pair[1].split(" ")[0], SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META, pair[2] if inf_ok else "LOCKED: Decrypt Layer 2 'Covert Informant Network' inside VAULT [V].", "informant")
 			rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			rb.disabled = not inf_ok
 			rb.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": cid, "method": meth}))
 			rrow.add_child(rb)
 
 		if not bool(dos["is_rival_shadow"]):
-			_add_action_btn("DESIGNATE AS IT SHADOW (14 CMP)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_BODY, "Appoint this citizen as your apprentice IT Shadow (14 CMP).\nMoves them into IT Core to train Readiness & inherit your seat on succession.", func() -> void: command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": cid}))
+			_add_action_btn("DESIGNATE AS IT SHADOW (14 Compute)", SiloUITheme.COL_OK, 30.0, SiloUITheme.FS_BODY, "Appoint this citizen as your apprentice IT Shadow (14 Compute).\nMoves them into IT Core to train Readiness & inherit your seat on succession.", func() -> void: command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": cid}))
 
-	var b_lbl := "OVERRIDE: RESTORE BADGE (12 CMP)" if badge_rev else "OVERRIDE: REVOKE BADGE (12 CMP · +7.5 SUSP)"
-	var b_tip := "Reinstate this citizen's Silo work badge clearance (12 CMP)." if badge_rev else "Hard-revoke badge access: locks citizen out of work terminals and rapidly suppresses Agitators/Whistleblowers (12 CMP · +7.5 Susp)."
+	var b_lbl := "OVERRIDE: RESTORE BADGE (12 Compute)" if badge_rev else "OVERRIDE: REVOKE BADGE (12 Comp · +7.5 Susp)"
+	var b_tip := "Reinstate this citizen's Silo work badge clearance (12 Compute)." if badge_rev else "Hard-revoke badge access: locks citizen out of work terminals and rapidly suppresses Agitators/Whistleblowers (12 Compute · +7.5 Suspicion)."
 	_add_action_btn(b_lbl, SiloUITheme.COL_CRIT_BORDER, 30.0, SiloUITheme.FS_BODY, b_tip, func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_BADGE, {"dweller_id": cid}))
 
 	var cur_rid := str(dos["current_room"])
@@ -265,18 +265,18 @@ func _refresh_room_dossier(ws: WorldState, rid: String) -> void:
 	_clear_actions()
 
 	if not cctv_on:
-		_add_action_btn("REPAIR CCTV / PULL BADGE LOGS (10 CMP)", SiloUITheme.COL_INTEL, 32.0, SiloUITheme.FS_BODY, "Restore this room's wired CCTV relay (10 CMP) to verify exact machine wear and crew badge swipes.", func() -> void: command_requested.emit(WorldState.CMD_REPAIR_CCTV_RELAY, {"room_id": rid}))
+		_add_action_btn("REPAIR CCTV / PULL BADGE LOGS (10 Compute)", SiloUITheme.COL_INTEL, 32.0, SiloUITheme.FS_BODY, "Restore this room's wired CCTV relay (10 Compute) to verify exact machine wear and crew badge swipes.", func() -> void: command_requested.emit(WorldState.CMD_REPAIR_CCTV_RELAY, {"room_id": rid}))
 
 	if rid == inc_rid and inc_st != ITOperations.STATE_NONE:
 		_add_action_btn("OPEN TICKET DESK [T] — %s" % str(ws.it_ops.active_incident.get("id", "ACTIVE TICKET")).to_upper(), SiloUITheme.COL_AMBER_HDR, 32.0, SiloUITheme.FS_BODY, "Open active IT Ticket inside DESK [T] to verify evidence and file your report.", func() -> void: open_desk_requested.emit())
 
 	if high_canary_susp:
 		var pull_cost := int(round(float(ws.counter_esp._cfg.get("cancel_wiretap_compute", 2.0))))
-		_add_action_btn("PULL WIRETAP SAFELY (%d CMP)" % pull_cost, SiloUITheme.COL_CRIT_BORDER, 32.0, SiloUITheme.FS_BODY, "Extract compromised covert wiretap cleanly before rivals trip the canary decoy (+8.5% Suspicion).", func() -> void: command_requested.emit(WorldState.CMD_CANCEL_WIRETAP, {"room_id": rid}))
+		_add_action_btn("PULL WIRETAP SAFELY (%d Compute)" % pull_cost, SiloUITheme.COL_CRIT_BORDER, 32.0, SiloUITheme.FS_BODY, "Extract compromised covert wiretap cleanly before rivals trip the canary decoy (+8.5% Suspicion).", func() -> void: command_requested.emit(WorldState.CMD_CANCEL_WIRETAP, {"room_id": rid}))
 
 	var tap_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
 	var b_tap := _add_action_btn(
-		"WIRETAP ACTIVE" if tap_t > 0.0 else ("SURVEILLANCE: WIRETAP ROOM (14 CMP · +2.5 SUSP)" if tap_ok else "WIRETAP ROOM [LOCKED — VAULT L1]"),
+		"WIRETAP ACTIVE" if tap_t > 0.0 else ("SURVEILLANCE: WIRETAP ROOM (14 Compute · +2.5 Susp)" if tap_ok else "WIRETAP ROOM [LOCKED — VAULT L1]"),
 		SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_BODY,
 		"Tap room CCTV & comms for 3 Cycles to uncover a Blackmail Dossier on this department's Head inside VAULT [V] (Scapegoat Cascade Step 1)." if tap_ok else "LOCKED: Decrypt Layer 1 'Comms Wiretap & Framing' inside VAULT [V].",
 		func() -> void: command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": rid})
