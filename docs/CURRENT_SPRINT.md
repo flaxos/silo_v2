@@ -1,19 +1,46 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Performance Profiling (LOCKED — OWNER APPROVED LEGACY IT BASELINE)
-PREVIOUS:      Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED, APK v0.8.0-sprint8 PUBLISHED, commit 19c7069, PR #12)
-ART QUOTA:     Sprint 9 spent 0 / 0 generations
-TESTS:         470 passed, 0 failed across 15 suites (incl. 31 Sprint 9 tests; 0 script errors)
-SOAK (50-YR):  10/10 seeds PASSED (600 Watch Cycles / 50 yrs, 800 & 1,200 dwellers, Archivist/Director/Puppetmaster, gen=3, unrest=0.0%-0.1%, 159.0s)
-AUTO UAT:      89 passed, 0 failed across S0-S9 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.9.0-sprint9.txt`)
-ANDROID APK:   builds/silo_v2_v0.9.0-sprint9.apk (com.flaxos.silov2, versionCode=11, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.594-1.619 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.98 ms (91.0 FPS) | Android Touch 1.4x: 10.74 ms (93.1 FPS)
+ACTIVE SPRINT: V3-0 (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation (COMPLETED — READY FOR V3-1 KICKOFF)
+NEXT SPRINT:   V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (QUEUED — AWAITING KICKOFF)
+BRANCH:        feat/pivot-v3-systemic-silo (branched cleanly off v0.9.0-sprint9 / commit 01efbc8)
+RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
+ART QUOTA:     V3-0 spent 0 / 0 generations | V3-1 budget: 1 generation (3x2 props_pivot_equipment_sheet)
+TESTS:         470 passed, 0 failed across 15 suites (0 script errors)
+SOAK (50-YR):  10/10 seeds PASSED on v0.9.0-sprint9 (600 Watch Cycles / 50 yrs, gen=3, 159.0s)
+AUTO UAT:      89 passed, 0 failed across S0-S9 live-scene UAT suites (`builds/uat_report_latest.txt`)
+ANDROID APK:   v0.9.0-sprint9 PUBLISHED (`builds/silo_v2_v0.9.0-sprint9.apk`, 75M, versionCode=11, signed & verified)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.594 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.98 ms (91.0 FPS) | Android Touch 1.4x: 10.74 ms (93.1 FPS)
 ```
 
 ---
 
-## Completed Sprint: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Profiling *(LOCKED — OWNER APPROVED LEGACY IT BASELINE)*
+## Completed Milestone: `V3-0` (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation *(COMPLETED)*
+
+### Completed Deliverables
+- [x] **Owner Pivot Package & Decisions Sign-Off (`DEC-01`–`DEC-10`):** Complete 10-document planning package restored in `docs/pivot_plan/` (`00`–`09`) alongside archived strategic brief `docs/PIVOT_BOOTSTRAP.md`.
+- [x] **Clean Sprint 9 Baseline Committed & Published:** Committed pure Sprint 9 deliverables on `feat/sprint-9-determinism-50yr-soak-profiling` (`01efbc8`), opened stacked **PR `#13`**, verified `./tools/release_sprint.sh v0.9.0-sprint9 --publish` (`470/470` tests, `1.594 ms` 1,200-dweller step, `89/89` UAT, `75M` signed APK), and published GitHub Release **`v0.9.0-sprint9`**.
+- [x] **Recovery Tag & Pivot Branch Created:** Created & pushed annotated tag **`baseline/pre-pivot-legacy-it`** (`01efbc8`) and branched **`feat/pivot-v3-systemic-silo`** directly off it with zero destructive Git operations.
+- [x] **Canonical Documentation Reconciled (History Preserved Verbatim):** Updated `AGENTS.md`, `README.md`, `docs/GDD.md`, `docs/ROADMAP.md`, `docs/CURRENT_SPRINT.md`, `docs/DECISIONS.md` (`ADR-028` Superseded + `ADR-029`–`ADR-038` Accepted), `docs/ART_PIPELINE.md`, and `docs/BOOTSTRAP_PROMPT.md` while keeping all Sprint 0–9 history and `ADR-001`–`ADR-027` intact.
+- [x] **Zero-Regression Verification on Pivot Branch:** Re-ran headless regression (`470/470`) and automated live-scene UAT (`89/89`) on `feat/pivot-v3-systemic-silo` before committing `V3-0`.
+
+---
+
+## Queued Next Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(AWAITING KICKOFF)*
+
+- **Specification:** [`docs/pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md`](pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md) (Section 1 & `V3-1`), [`03_SIMULATION_AND_PHYSICS_ARCHITECTURE.md`](pivot_plan/03_SIMULATION_AND_PHYSICS_ARCHITECTURE.md), [`05_AUTHORING_TOOLS_AND_EQUIPMENT.md`](pivot_plan/05_AUTHORING_TOOLS_AND_EQUIPMENT.md), [`06_ART_PIPELINE_AND_AI_CONTENT.md`](pivot_plan/06_ART_PIPELINE_AND_AI_CONTENT.md).
+- **Art Quota Budget:** `1` Style-A generation (`props_pivot_equipment_sheet` `3×2` chroma `#FF00FF`: Breaker Panel, Data Relay, Water Pump Skid, Supply Rack, Maint Workbench, CCTV Node) + `compile_assets.py --validate` & `equipment_meta` anchors/ports.
+- **Key Deliverables:**
+  - [ ] Extract `CutawayLayoutBuilder` from `silo_stage.gd` (remove 10-level floor; support 3–12 levels cleanly).
+  - [ ] Implement SceneTree-free `src/sim/blueprint/` (`BlueprintSchema`, `BlueprintResolver`, `BlueprintService` with undo/redo, `TopologyValidator`, `EquipmentCatalog`) + `data/equipment_catalog.json` + 7-room, 4-level `data/blueprints/testbed_subsector_06.json`.
+  - [ ] Implement `EquipmentStore` (component slots & wear), `PowerNetworkSim` (`O(V+E)` islands, breaker overload trips), and `RoomAtmosphereSim` (local `air_quality_pct` + scrubber + door exchange) while keeping `legacy_it` mode & all 470 Sprint 0–9 tests green.
+  - [ ] Build runtime `src/tools_runtime/silo_workbench.tscn` (room/equipment placement, visual Power Port wiring, live `TopologyValidator` panel, 1-click **TEST RUN** Sim Lab) + thin 40-line `addons/silo_author/plugin.gd` launcher + `tools/blueprint_cli.gd` (`validate` & `simulate`).
+  - [ ] Upgrade `RoomBayView` with clickable `EquipmentNodeView` sprites + live Power/Air overlay showing MW edge loads and room air quality.
+- **Exact Next Step:** Confirm kickoff of `V3-1` at the `V3-0` gate.
+
+---
+
+## Completed Sprint: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Profiling *(LOCKED — OWNER APPROVED LEGACY IT BASELINE, APK `v0.9.0-sprint9` PUBLISHED, commit `01efbc8`, PR `#13`, tag `baseline/pre-pivot-legacy-it`)*
 
 ### Completed Deliverables
 - [x] **1,200-Dweller Sim & Crowd Render Optimization (`src/sim/people/dweller_store.gd`, `src/sim/core/save_manager.gd`, `src/game/crowd_renderer.gd`, `src/game/room_fx_layer.gd`, `src/sim/ops/telemetry_monitor.gd`, `src/ui/monitor_tab_view.gd`):** Implemented exact `5.0 Hz` movement + 4-cohort staggered wellbeing (`1.25 Hz`/citizen, persisted via `wellbeing_parity` in `SaveManager`) plus zero-allocation `CrowdRenderer.update_crowd()` room caching & inline double-helix math, driving `1,200`-dweller `WorldState.step_fixed(0.20)` down to `1.594-1.619 ms` (`1,000` dwellers `1.469 ms`) and live Vulkan rendering to `91.0 FPS` Desktop (`10.98 ms`) / `93.1 FPS` Android Touch `1.4x` (`10.74 ms`).

@@ -1,37 +1,31 @@
-# ROADMAP.md — SILO v2 Master Development Roadmap (Sprints 0–10)
+# ROADMAP.md — SILO v2 Master Development Roadmap (Sprints 0–9 Historical + Approved v3.0 Pivot `V3-0`–`V3-8`)
 
-> **Core Discipline:** Every sprint ends in a **launchable, visually upgraded, human-playable Godot 4 build**. Headless unit/soak tests support gameplay — they never replace a fun playable build.  
-> **Audio Exclusion:** Music and SFX are explicitly deferred past Sprint 10.  
-> **Art Quota Discipline:** Total planned AI generations across the entire 11-sprint roadmap stay strictly budgeted (~22–28 curated sheet/anchor calls producing 100+ compiled Godot assets).
+> **Core Discipline:** Every sprint ends in a **launchable, visually upgraded, human-playable Godot 4 build** (gameplay and/or authoring together). Headless unit/soak tests support gameplay — they never replace a fun playable build or waive **Human Fun Gates**.  
+> **Audio Exclusion (`DEC-10`):** Music and SFX remain deferred through Human Fun Gate #1 (`V3-2`); re-evaluated explicitly via owner ADR at `V3-4`/`V3-6`.  
+> **Art Quota Discipline:** Historical Sprints 0–9 completed within Style-A sheet budgets; Pivot Phases `P0–P5` (`V3-0`–`V3-6`) are budgeted to strictly **`2–4` additional generations** (`1` `3×2` sheet for the P1–P2 Vertical Slice).
 
 ---
 
 ## High-Level Phase Overview
 
-```
-PHASE I   — FOUNDATION & PLAYABLE VERTICAL SLICE
-  Sprint 0: Godot 4 Skeleton, Art Pipeline & Art Pack 1 (Atmosphere First!)
-  Sprint 1: Playable Core Loop — The Spine, 500–1,000 Thin Dwellers & First 4 Shadow-Ops
+```text
+LEGACY IT FOUNDATION (COMPLETED & LOCKED AT v0.9.0-sprint9 / baseline/pre-pivot-legacy-it)
+  PHASE I   — Sprint 0–1: Cutaway Foundation, Art Pack 1, 800-Dweller Crowd & Core Shadow-Ops
+  PHASE II  — Sprint 2–3: Shadows & Succession, Informants, Agitators, Chains, Vault & Riots
+  PHASE III — Sprint 4–5: "First Watch" 30-Cycle Campaign, Save/Load, Contested Parts Slice
+  PHASE IV  — Sprint 5B–6: Multi-Front Day Job, Breakers, Generational Memory & Coalitions
+  PHASE V   — Sprint 7A–8: Android Touch >=48px, Brightness, Pictograms, Monitor, Lenses, Art Pack 2
+  PHASE VI  — Sprint 9: Determinism Hardening, 50-Year 10-Seed Soak & 1,200-Dweller Profiling (LOCKED)
+              (Original IT-only Sprint 10 superseded by v3.0 Pivot Roadmap below — ADR-028..038)
 
-PHASE II  — SHADOWS, COVERT NETWORKS & SMOKE-AND-MIRRORS
-  Sprint 2: Shadows & Succession (IT + Rival Heads), Covert Informants & Emergent Agitators
-  Sprint 3: Creative Chain Events, Blackmail Vault, Contraband Relics & Riots/Rebellions
-
-PHASE III — CAMPAIGN & MULTI-GENERATIONAL ENDLESS MODE
-  Sprint 4: "First Watch" 30-Cycle Campaign, Endings & Generational Endless Handoff (Feature Complete)
-
-PHASE IV  — DEEP FEATURES EXPANSION (Post-Feature-Complete Depth)
-  Sprint 5: Deep Spine Logistics, Power Topology, CCTV Blind Spots & Counter-Espionage
-  Sprint 6: Generational Institutional Memory, Faction Coalitions, Moles & Custom Seeds
-
-PHASE V   — LOOK, FEEL, ANDROID TOUCH & QUALITY OF LIFE
-  Sprint 7A: Look & Feel Lock-In — Android Touch/Brightness, Pictogram Icons, Zero-Jargon UI & IT Systems Monitor
-  Sprint 7B: Operational QoL — Strategic Cutaway Lenses, Command Palette, Progressive Disclosure & Save Slots
-  Sprint 8: Art Pack 2, Reactive Environmental States, Particles & Cutaway Atmosphere
-
-PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
-  Sprint 9: Determinism Hardening, 50-Year Soak Tests & Desktop/Android 1,200-Dweller Profiling
-  Sprint 10: Economy/Suspicion Tuning, Staged Icon-First Guided Tutorial Missions & Export Readiness
+APPROVED V3.0 SYSTEMIC CUTAWAY PIVOT (ACTIVE ON feat/pivot-v3-systemic-silo)
+  PHASE P0  — V3-0: Baseline Lock-In (v0.9.0-sprint9 + recovery tag) & Canonical Doc Reconciliation (DONE)
+  PHASE P1  — V3-1: Blueprint Schema, Runtime SiloWorkbench & Live Power/Air Graph Prototype (NEXT)
+  PHASE P2  — V3-2: Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer) -> FUN GATE #1
+  PHASE P3  — V3-3: Discrete Parts Logistics, Spine Hauls, Belief-Driven AI & SaveManager v2
+  PHASE P4  — V3-4–V3-5: Canonical SILO-09 Systemic Migration, Component Art QA & Full Agent CLI
+  PHASE P5  — V3-6: Silo Architect Mode & Observer Survival Lab (Snapshot Role Forking) -> FUN GATE #2
+  PHASE P6  — V3-7–V3-8: Water/Thermal Networks, Optional Role #3 Eval, 50-Yr Multi-Role Soak & Release
 ```
 
 ---
@@ -194,25 +188,62 @@ PHASE VI  — HARDENING, BALANCE & RELEASE READINESS
 
 ## Phase VI — Hardening, Balance & Release Readiness
 
-### Sprint 9 — Simulation Hardening, Determinism & Desktop/Android Performance Profiling
+### Sprint 9 — Simulation Hardening, Determinism & Desktop/Android Performance Profiling *(COMPLETED & LOCKED — `v0.9.0-sprint9` / `baseline/pre-pivot-legacy-it`, PR `#13`)*
 - **Player-Facing Goal:** Rock-solid stability — zero softlocks, zero crashes, bit-exact save/load, and smooth frame pacing at 1,200 dwellers across 50 simulated years on both Desktop and Android mobile renderers.
 - **Deliverables:**
   - **Automated 50-Year Generational Soak Suite:** Headless CI/CLI tests simulating 600 Watch Cycles (50 years) across 10 seeds — asserting zero NaN/null crashes, population stability, unbroken Shadow succession chains, and bounded logs/archives.
   - **Save/Load Roundtrip Verification & Extreme Edge-Case Hardening:** Mid-crisis save -> load parity, simultaneous Head deaths, missing Shadow interim succession, `0%` power recovery, `100%` unrest recovery/defeat, informant arrest mid-op.
   - **Desktop & Android 1,200-Dweller Performance Audit:** Profile sim tick (`< 2 ms`) plus Vulkan desktop and Android mobile 2D lighting/MultiMesh frame budgets.
-- **Definition of Done / Gate:** 100% pass across unit, invariant, save/load, and 50-year soak tests; zero Godot console warnings/errors across desktop and Android soak checks.
+- **Definition of Done / Gate:** **LOCKED (`01efbc8`)** — `470/470` headless tests (`1.594 ms` at 1,200 dwellers), `89/89` live-scene UAT, `10/10` 50-year soak seeds (`159.0s`), `91.0 FPS` Desktop / `93.1 FPS` Android Touch `1.4×`, and verified `v0.9.0-sprint9` signed Android APK published to GitHub Releases.
 
-### Sprint 10 — Balance Pass, Staged Icon-First Guided Tutorial Missions (UAT-as-Tutorial) & Release Packaging
-- **Player-Facing Goal:** A brand-new player immediately grasps SILO v2 within 2 minutes as icons, currencies, and systems are introduced one step at a time through hands-on missions, and stays hooked across full 30-cycle runs.
-- **Deliverables:**
-  - **Staged Icon-First Guided Watch Missions (`UAT-as-Tutorial`):** Interactive, skippable Cycle-1+ missions built directly on the Sprint 7A Icon & IT Systems Monitor UI so concepts never arrive in an overwhelming wall:
-    1. *Open Your IT Systems Monitor & Day Job:* Introduce ⚡ Power, 💧 Water, 🖥️ Compute, watch live telemetry fluctuations, repair `L06` CCTV, and file Ticket #01 cleanly.
-    2. *Logistics & Labor Pressure:* Introduce 🥫 Rations, ⚙️ Spare Parts, Porter bias, and 🔥 Unrest by resolving a supply squeeze.
-    3. *Heat & Covert Assets:* Introduce 👁️ Suspicion and 🕵️ Informants in a blind spot to neutralize a flashpoint.
-    4. *Groom Your Heir:* Designate an IT Shadow, track Specialization XP, grant Vault access, and complete a generational handover.
-    5. *Coalitions & Smoke-and-Mirrors:* Counter a rival Head or execute a multi-step Blackmail/Misdirection chain cleanly.
-  - **Full Economy, Unrest & Suspicion Tuning + Export Packaging:** Calibrate Cycle pacing across Archivist/Director/Puppetmaster, polish all tooltips/labels, verify clean Linux/Windows/Android exports, and complete final human release sign-off.
-- **Definition of Done / Human Playtest Gate:** Fresh playtest from Main Menu -> Staged Guided Missions -> 30-Cycle First Watch Victory -> Gen 2 Endless transition with zero unexplained UI terms, legible mobile layout, and crisp pacing.
+### Sprint 10 *(SUPERSEDED BY APPROVED V3.0 SYSTEMIC PIVOT ROADMAP BELOW — SEE `ADR-028`–`ADR-038`)*
+- **Historical Status:** The original IT-only Sprint 10 tutorial & balance plan is superseded by the approved **Systemic Cutaway & Multi-Role Pivot (`V3-0`–`V3-8`)**. Its cutaway-first onboarding lessons and fresh-player comprehension checks are absorbed directly into **`V3-2`** and **`V3-8`**.
+
+---
+
+## Approved v3.0 Pivot Roadmap — Systemic Cutaway, Authoring Workbench, Asymmetric Roles & Silo Architect (`V3-0`–`V3-8`)
+
+> **Full Specifications & Acceptance Criteria:** See [`docs/pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md`](pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md).  
+> **Art Quota Discipline (P0–P5):** Strictly `2–4` total new Style-A generations (`1` `3×2` sheet in `V3-1`, `0` in `V3-2`/`V3-3`/`V3-4`, `1–2` in `V3-5`, `0–1` in `V3-6`).  
+> **Audio Guardrail (`DEC-10`):** Zero audio through Human Fun Gate #1 (`V3-2`); re-evaluated explicitly via owner ADR at `V3-4`/`V3-6`.
+
+```text
+PHASE P0  — BASELINE LOCK-IN & DOC RECONCILIATION
+  V3-0: Lock v0.9.0-sprint9 + baseline/pre-pivot-legacy-it, branch feat/pivot-v3-systemic-silo, reconcile docs (COMPLETED)
+
+PHASE P1  — BLUEPRINT PLATFORM, RUNTIME WORKBENCH & LIVE POWER/AIR GRAPH
+  V3-1: CutawayLayoutBuilder, SceneTree-free BlueprintService, Sub-Sector 06 Testbed, SiloWorkbench + Power/Air Graph (NEXT)
+
+PHASE P2  — ASYMMETRIC TWO-ROLE VERTICAL SLICE & FUN PROOF
+  V3-2: CommandBus Role Authority, DataNetworkSim, KnowledgeStore, IT World-Trace & Chief Engineer Equipment Workbench
+  >>> HUMAN FUN GATE #1 (MANDATORY STOP-AND-EVALUATE ON SEED 6001: IT vs. CHIEF ENGINEER) <<<
+
+PHASE P3  — PHYSICAL PARTS LOGISTICS, SPINE HAULS, BELIEF-DRIVEN AI & SAVE v2
+  V3-3: LogisticsSim (6 item types, WorkJobQueue), SoA Porter/Tech Hauls, Belief-Driven DeptAIController & SaveManager v2
+
+PHASE P4  — CANONICAL SILO-09 MIGRATION & AUTHORING MATURITY
+  V3-4: Canonical 31-room SILO-09 Blueprint, Retire 183 Hardcoded Room IDs, Standing Maintenance Policies & Convergence
+  V3-5: Component Workbench Art QA Composites, Complete tools/blueprint_cli.gd & Zero-Code Content Proof
+
+PHASE P5  — SILO ARCHITECT MODE & OBSERVER SURVIVAL LABORATORY
+  V3-6: Player-Facing Silo Architect Mode (3-12 Levels, Validated Grid) + Observer Lab & Snapshot Role Forking
+  >>> HUMAN FUN GATE #2 (CUSTOM SILO AUTHORING + AUTONOMOUS SURVIVAL + ROLE ENTRY) <<<
+
+PHASE P6  — DEEPENING, OPTIONAL ROLE #3 EVALUATION & RELEASE HARDENING
+  V3-7: FluidNetworkSim (Water Pressure Graph), Optional Room Heat/O2 & Supply/Logistics Role #3 Evaluation
+  V3-8: Multi-Role 50-Year 10-Seed Soak, Contextual Onboarding Hints & Desktop/Android Release Readiness
+```
+
+### Milestone Summaries (`V3-0`–`V3-8`)
+- **`V3-0` (P0 — Completed):** Committed Sprint 9 cleanly (`01efbc8`, PR `#13`), published `v0.9.0-sprint9` signed APK, pushed annotated tag `baseline/pre-pivot-legacy-it`, branched `feat/pivot-v3-systemic-silo`, and reconciled all canonical docs with `ADR-028`–`ADR-038`.
+- **`V3-1` (P1 — Next Active Sprint | Art Quota: `1` `3×2` sheet):** Extract `CutawayLayoutBuilder` (`3–12` levels); build SceneTree-free `src/sim/blueprint/` (`BlueprintSchema`, `BlueprintResolver`, `BlueprintService`, `TopologyValidator`, `EquipmentCatalog`); author 7-room, 4-level `data/blueprints/testbed_subsector_06.json`; implement `EquipmentStore`, `PowerNetworkSim`, and `RoomAtmosphereSim`; build runtime `src/tools_runtime/silo_workbench.tscn`, thin 40-line `addons/silo_author/plugin.gd`, and `tools/blueprint_cli.gd` (`validate`/`simulate`); wire clickable `EquipmentNodeView` + live Power/Air overlay in `RoomBayView`.
+- **`V3-2` (P2 — Human Fun Gate #1 | Art Quota: `0`):** Authority-checked `CommandBus`, `DataNetworkSim` + shortest-path `SignalPulseOverlay`, `KnowledgeStore` + `get_role_view()`, `CausalEventLog`, Chief Engineer HUD + touch-safe (`>= 48px`) Equipment Cutaway Workbench (`0.25×` slow-mo), IT world-first cable/camera trace + Contextual Disclosure Card, baseline `DeptAIController`, and Dual-Horizon `SimClock`. **Mandatory human Desktop & Android playtest of seed `6001` as both roles before `V3-3`.**
+- **`V3-3` (P3 | Art Quota: `0`):** Discrete `LogisticsSim` (`6` item types, room containers, `WorkJobQueue`, safe drop on block/arrest), 3 packed `DwellerStore` job/carry columns, belief-driven `DeptAIController` + Visual Discrepancy Audits, `SaveManager` v2 + `migrate_v1_to_v2()`, and `blueprint_cli.gd -- compare`.
+- **`V3-4` (P4A | Art Quota: `0`):** Full 31-room `data/blueprints/silo_09_canonical.json`, retire all `183` hardcoded room IDs via `BlueprintResolver`, bind Ticket #01 to real `eq_pump_l06`/`eq_relay_l06`/`part_seal`, retire recurring ticket timer spam, add Chief Engineer Standing Maintenance Policies, re-verify `1,200`-dweller `< 2.5 ms` / `60+ FPS`.
+- **`V3-5` (P4B | Art Quota: `1–2` sheets):** Style-A component workbench art + `compile_assets.py` composite backdrop QA sheets, full `tools/blueprint_cli.gd` (`validate/mutate/simulate/compare/preview`), `ScenarioEditor` drawer, and **Zero-Code Content Proof** (12-room scenario + equipment variant with zero GDScript edits).
+- **`V3-6` (P5 — Human Fun Gate #2 | Art Quota: `0–1`):** Player-facing **Silo Architect Mode** (`user://blueprints/*.json`, clone `SILO-09`, touch-safe tap-to-place/wire) and **Observer Survival Lab** (`1×–20×`, Survival Report Card, `ENTER SILO AS [ROLE]` snapshot fork).
+- **`V3-7` (P6A | Art Quota: `1`):** Gated behind Fun Gate #2 — `FluidNetworkSim` water graph, optional `RoomAtmosphereSim` thermal/O2 extension, and Supply/Logistics Role #3 prototype + dedicated 15-minute fun gate.
+- **`V3-8` (P6B | Art Quota: `0`):** Multi-role 50-year 10-seed soak (`IT`, `Chief Engineer`, `Observer`), skippable cutaway-first contextual hints, and full Linux/Windows/Android release verification.
 
 ---
 
