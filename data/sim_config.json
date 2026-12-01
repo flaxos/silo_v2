@@ -13,8 +13,9 @@
     }
   },
   "lighting": {
-    "work_shift_ambient": [0.24, 0.27, 0.31, 1.0],
-    "evening_rush_ambient": [0.22, 0.21, 0.24, 1.0],
-    "night_maintenance_ambient": [0.11, 0.14, 0.18, 1.0]
+    "work_shift_ambient": [0.44, 0.48, 0.54, 1.0],
+    "evening_rush_ambient": [0.39, 0.38, 0.44, 1.0],
+    "night_maintenance_ambient": [0.28, 0.32, 0.39, 1.0],
+    "mobile_ambient_boost": 0.14
   }
 }
