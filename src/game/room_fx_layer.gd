@@ -41,6 +41,8 @@ var _strobe_active: bool = false
 var _grime_alpha: float = 0.0
 var _graffiti_vis: bool = false
 var _barricade_vis: bool = false
+var _last_canvas_power: String = ""
+var _last_canvas_strobe: bool = false
 
 
 func setup(
@@ -182,10 +184,17 @@ func update_fx(
 			_crt_mat.set_shader_parameter("u_intensity", 0.14 if informant_eyes else 0.24)
 			_crt_mat.set_shader_parameter("u_tint", SiloUITheme.COL_INTEL if informant_eyes else SiloUITheme.COL_CUTAWAY_CRIT)
 
-	if _fx_canvas != null and (_power_state == WorldState.POWER_BROWNOUT or _strobe_active):
-		_fx_canvas.queue_redraw()
-	elif _fx_canvas != null:
-		_fx_canvas.queue_redraw()
+	if _fx_canvas != null:
+		var needs_redraw := (
+			_power_state == WorldState.POWER_BROWNOUT
+			or _strobe_active
+			or _power_state != _last_canvas_power
+			or _strobe_active != _last_canvas_strobe
+		)
+		if needs_redraw:
+			_last_canvas_power = _power_state
+			_last_canvas_strobe = _strobe_active
+			_fx_canvas.queue_redraw()
 
 	return _tube_intensity
 

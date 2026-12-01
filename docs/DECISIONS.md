@@ -255,12 +255,13 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   5. **Zero-Node Crowd Visual Tells (`src/game/crowd_renderer.gd`):** Extends the batched unshaded crowd overlay and MultiMesh transforms with forward flashlight cones in blackout/brownout rooms, protest placards during strikes/riots, and leaned hurried gait during alarms/lockdowns.
 - **Consequences:** All `439/439` headless tests, `83/83` live-scene UAT assertions (S0–S8), zero-RNG/zero-audio guardrails, `< 500`-line new FX module caps, and signed Android APK export (`v0.8.0-sprint8`) pass prior to human Desktop/Android playtest gate.
 
-
-
-
-
-
-
-
-
-
+## ADR-027: Sprint 9 Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Performance Architecture
+- **Date:** Sprint 9
+- **Status:** Accepted
+- **Context:** Before closing SILO v2 at v1.0 polish, multi-generational Endless play (`600` Watch Cycles = `50` in-game years at `800–1,200` dwellers) and full-capacity rendering on Desktop (`1600×900`) & Android Touch needed deterministic hardening against multi-decade state growth, rare RNG soft-locks, save/load parity drift, and per-frame hot-loop bottlenecks.
+- **Decision:**
+  1. **Exact 5.0 Hz Movement + 4-Cohort Staggered Wellbeing (`src/sim/people/dweller_store.gd`, `src/sim/core/save_manager.gd`):** Kept commuting/schedule transitions at an exact `5.0 Hz` cadence while staggering per-citizen wellbeing, grievance/loyalty accumulation, and agitation detection across 4 deterministic cohorts (`(i & 3) == cohort`, `dt4 = cycle_dt * 4.0`, `1.25 Hz`/citizen) using reusable room-stress buffers (`_room_stress_buf`, `_coh_h/m/t`), persisted via `"wellbeing_parity"` (`& 3`) in `SaveManager` for bit-exact mid-crisis save/load replay.
+  2. **Per-Room 3-Shift Crew Balancing & Post-Loop Generator Floor (`src/sim/people/dweller_store.gd`):** Assigned `shift_group[i] = room_shift_cursor[w_idx] % 3` per workplace (preventing global-index skew from leaving generator shifts under-crewed) and added a zero-RNG post-generation minimum floor of `33` workers (`11/shift` vs `staff_needed=12`) on `l09_main_generator_cavern` borrowed from auxiliary monitoring bays when needed, eliminating unlucky 800-pop Cycle-1 brownout soft-locks (`seed=9005`) while preserving 100% of existing seeded RNG draws and Campaign/Sprint 4–5 balance behavior.
+  3. **Bounded Multi-Decade Archives & Edge-Case Hardening (`src/sim/people/shadow_network.gd`, `department_heads.gd`, `it_operations.gd`, `dynasty_politics.gd`, `vault_and_crises.gd`, `data/campaign_config.json`):** Capped all 6 archival collections (`MAX_HANDOVER_LOG := 32`, `MAX_COMPLETED_INCIDENTS := 40`, `MAX_SIGNED_REPORTS := 40`, `MAX_BURIED_ARCHIVE := 32`, `MAX_DOSSIERS := 24`, `MAX_COMPLETED_PLAYS := 32`); hardened `execute_interim_succession()` for missing-Shadow retirements, `arrest_informant()` mid-op badge revocations, and depleted-pool/shortlist duplicate cleanup on simultaneous 5-Head retirements; and tuned Endless wear multiplier scaling (`0.004`/cycle over 30, capped `1.35x`, leaving Campaign Acts 1–3 untouched) so max repair throughput outpaces 50-year wear.
+  4. **Data-Oriented `CrowdRenderer.update_crowd()` Hot-Loop Optimization (`src/game/crowd_renderer.gd`, `src/game/room_fx_layer.gd`, `src/sim/ops/telemetry_monitor.gd`, `src/ui/monitor_tab_view.gd`):** Pre-cached room states once per frame in `PackedByteArray`s (`O(31)`), precomputed room geometry bounds in `PackedFloat32Array`s, hoisted `DwellerStore` packed arrays, and inlined double-helix stair math with zero per-frame `Dictionary`/`String` allocations — cutting render-side crowd update time by `~10 ms/frame`.
+- **Consequences:** All `470/470` headless tests across `15` suites, `89/89` live-scene UAT assertions (`S0–S9`), `10/10` 50-year soak seeds (`tools/soak_50yr.gd`, `600` cycles, `gen=3`, `unrest=0.0%–0.1%` in `159.0s`), `1,200`-dweller sim (`1.594–1.619 ms` `< 2.000 ms`) & live Vulkan Forward+ profiling (`10.98 ms / 91.0 FPS` Desktop `1600×900`, `10.74 ms / 93.1 FPS` Android Touch `1.4×`), zero-RNG/zero-audio audits, and signed Android APK (`v0.9.0-sprint9`) pass cleanly ahead of human playtest sign-off.

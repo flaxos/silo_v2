@@ -49,7 +49,7 @@ func refresh(ws: WorldState) -> void:
 	_last_ws = ws
 	if not _built:
 		_build_layout()
-	ws.telemetry.refresh_diagnostics(ws)
+	ws.telemetry.ensure_diagnostics_fresh(ws)
 
 	for ch in _sys_buttons.keys():
 		var b: Button = _sys_buttons[ch]

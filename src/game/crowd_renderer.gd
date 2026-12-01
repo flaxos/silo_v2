@@ -34,6 +34,17 @@ var _reticle_drawer: _SelectionReticle
 var _room_rects: Array[Rect2] = []
 var _room_levels: PackedInt32Array = PackedInt32Array()
 var _room_wings: PackedInt32Array = PackedInt32Array() # -1=left, 0=center_mega, +1=right
+var _room_cx: PackedFloat32Array = PackedFloat32Array()
+var _room_w: PackedFloat32Array = PackedFloat32Array()
+var _room_y_floor: PackedFloat32Array = PackedFloat32Array()
+var _room_min_x: PackedFloat32Array = PackedFloat32Array()
+var _room_max_x: PackedFloat32Array = PackedFloat32Array()
+var _room_min_x_strike: PackedFloat32Array = PackedFloat32Array()
+var _room_max_x_strike: PackedFloat32Array = PackedFloat32Array()
+var _rc_crisis: PackedByteArray = PackedByteArray() # 0=none, 1=strike, 2=riot, 3=raid
+var _rc_power: PackedByteArray = PackedByteArray() # 0=powered, 1=brownout, 2=blackout, 3=emergency
+var _rc_hurried: PackedByteArray = PackedByteArray() # 0=false, 1=true
+var _sp_ys: PackedFloat32Array = PackedFloat32Array()
 var _spine_view: SpineShaftView
 var _floor_inset: float = 48.0
 var _world_positions: PackedVector2Array = PackedVector2Array()
@@ -58,10 +69,28 @@ func setup(
 	_room_rects.resize(n_rooms)
 	_room_levels.resize(n_rooms)
 	_room_wings.resize(n_rooms)
+	_room_cx.resize(n_rooms)
+	_room_w.resize(n_rooms)
+	_room_y_floor.resize(n_rooms)
+	_room_min_x.resize(n_rooms)
+	_room_max_x.resize(n_rooms)
+	_room_min_x_strike.resize(n_rooms)
+	_room_max_x_strike.resize(n_rooms)
+	_rc_crisis.resize(n_rooms)
+	_rc_power.resize(n_rooms)
+	_rc_hurried.resize(n_rooms)
+	_sp_ys = PackedFloat32Array(spine._floor_ys)
 	for i in range(n_rooms):
 		var rid := room_order[i]
 		var r: Rect2 = room_rect_map.get(rid, Rect2())
 		_room_rects[i] = r
+		_room_cx[i] = r.position.x + r.size.x * 0.5
+		_room_w[i] = r.size.x
+		_room_y_floor[i] = r.end.y - _floor_inset
+		_room_min_x[i] = r.position.x + 76.0
+		_room_max_x[i] = r.end.x - 76.0
+		_room_min_x_strike[i] = r.position.x + 88.0
+		_room_max_x_strike[i] = r.end.x - 88.0
 		var rinfo: Dictionary = rooms_dict.get(rid, {})
 		var lvl := int(rinfo.get("level", 1))
 		var rspan := maxi(int(rinfo.get("row_span", 1)), 1)
@@ -118,6 +147,39 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 		bp_mm.instance_count = n
 		fp_mm.instance_count = n
 
+	# Populate per-room state byte caches once per frame (O(31) instead of O(1200) Dict/String lookups)
+	var d_rids := dwellers.room_ids
+	var n_rooms := d_rids.size()
+	if _rc_crisis.size() < n_rooms:
+		_rc_crisis.resize(n_rooms)
+		_rc_power.resize(n_rooms)
+		_rc_hurried.resize(n_rooms)
+	var rc_crisis := _rc_crisis
+	var rc_power := _rc_power
+	var rc_hurried := _rc_hurried
+	for r_i in range(n_rooms):
+		var rinfo: Dictionary = rooms.get(d_rids[r_i], {})
+		var c_str := str(rinfo.get("crisis_state", VaultAndCrises.CRISIS_NONE))
+		var c_code := 0
+		if c_str == VaultAndCrises.CRISIS_STRIKE:
+			c_code = 1
+		elif c_str == VaultAndCrises.CRISIS_RIOT:
+			c_code = 2
+		elif c_str == VaultAndCrises.CRISIS_RAID:
+			c_code = 3
+		rc_crisis[r_i] = c_code
+		var p_str := str(rinfo.get("power_state", WorldState.POWER_POWERED))
+		var p_code := 0
+		if p_str == WorldState.POWER_BROWNOUT:
+			p_code = 1
+		elif p_str == WorldState.POWER_BLACKOUT:
+			p_code = 2
+		elif p_str == WorldState.POWER_EMERGENCY:
+			p_code = 3
+		rc_power[r_i] = p_code
+		var d_lock := bool(rinfo.get("door_locked", false))
+		rc_hurried[r_i] = 1 if (d_lock or p_code == 3 or c_code >= 2) else 0
+
 	var bc_i := 0
 	var fc_i := 0
 	var bp_i := 0
@@ -131,123 +193,176 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	var markers: Array[Dictionary] = []
 	var flashlights: Array[Dictionary] = []
 	var placards: Array[Dictionary] = []
-	last_flashlight_count = 0
-	last_placard_count = 0
-	last_hurried_count = 0
+	var fl_cnt := 0
+	var pl_cnt := 0
+	var hurried_cnt := 0
+
+	var d_cur := dwellers.current_room_idx
+	var d_tgt := dwellers.target_room_idx
+	var d_porter := dwellers.is_porter
+	var d_prog := dwellers.travel_progress
+	var d_slot := dwellers.room_slot_x
+	var d_rflag := dwellers.role_flags
+	var d_dept := dwellers.department
+	var d_bflag := dwellers.badge_flags
+	var d_griev := dwellers.grievance
+	var w_pos := _world_positions
+	var dept_cols := DEPT_COLORS
+	var dept_cnt := dept_cols.size()
+
+	var r_cx := _room_cx
+	var r_w := _room_w
+	var r_yf := _room_y_floor
+	var r_min_x := _room_min_x
+	var r_max_x := _room_max_x
+	var r_min_xs := _room_min_x_strike
+	var r_max_xs := _room_max_x_strike
+	var r_lvls := _room_levels
+	var r_wings := _room_wings
+
+	if _sp_ys.size() < _spine_view._floor_ys.size():
+		_sp_ys = PackedFloat32Array(_spine_view._floor_ys)
+	var sp_ys := _sp_ys
+	var sp_ys_sz := sp_ys.size()
+	var sp_has_ys := sp_ys_sz >= 2
+	var sp_r := _spine_view._helix_radius
+	var sp_bow := _spine_view._ellipse_bow_y
+	var sp_max_lvl := _spine_view.num_spine_levels + 1
+	var sp_last := sp_ys_sz - 2
+
+	var cit_half_h := CITIZEN_SIZE.y * 0.5
+	var por_half_h := PORTER_SIZE.y * 0.5
 
 	for i in range(n):
-		var cur := dwellers.current_room_idx[i]
-		var tgt := dwellers.target_room_idx[i]
-		var porter := dwellers.is_porter[i] == 1
-		var prog := clampf(dwellers.travel_progress[i] + (interp_porter if porter else interp_base), 0.0, 1.0) if cur != tgt else dwellers.travel_progress[i]
-		var slot_x := dwellers.room_slot_x[i]
+		var cur := d_cur[i]
+		var tgt := d_tgt[i]
+		var porter := d_porter[i] == 1
+		var prog := clampf(d_prog[i] + (interp_porter if porter else interp_base), 0.0, 1.0) if cur != tgt else d_prog[i]
+		var slot_x := d_slot[i]
 
-		var pos := Vector2.ZERO
+		var px := 0.0
+		var py := 0.0
 		var is_front := true
 		var facing := 1.0
-		var rid_cur := dwellers.room_ids[cur]
-		var rinfo_cur: Dictionary = rooms.get(rid_cur, {})
-		var c_state := str(rinfo_cur.get("crisis_state", VaultAndCrises.CRISIS_NONE))
-		var p_state := str(rinfo_cur.get("power_state", WorldState.POWER_POWERED))
-		var d_locked := bool(rinfo_cur.get("door_locked", false))
-		var hurried := d_locked or p_state == WorldState.POWER_EMERGENCY or c_state == VaultAndCrises.CRISIS_RIOT or c_state == VaultAndCrises.CRISIS_RAID
+		var c_code := rc_crisis[cur]
+		var p_code := rc_power[cur]
+		var hurried := rc_hurried[cur] == 1
 
 		if cur == tgt:
 			# Inside room: gentle living idle stroll (or tight agitated crowd gathering during Strike/Riot!)
-			var rr := _room_rects[cur]
-			var py := rr.end.y - _floor_inset
-			if c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT:
-				var tight_x := slot_x * rr.size.x * 0.34
+			py = r_yf[cur]
+			if c_code == 1 or c_code == 2:
+				var tight_x := slot_x * r_w[cur] * 0.34
 				var jitter := sin(elapsed_time * 4.8 + float(i) * 1.9) * 14.0
-				var px := clampf(rr.get_center().x + tight_x + jitter, rr.position.x + 88.0, rr.end.x - 88.0)
-				py -= absf(sin(elapsed_time * 7.5 + float(i))) * (5.5 if c_state == VaultAndCrises.CRISIS_RIOT else 3.2)
-				pos = Vector2(px, py)
+				px = clampf(r_cx[cur] + tight_x + jitter, r_min_xs[cur], r_max_xs[cur])
+				py -= absf(sin(elapsed_time * 7.5 + float(i))) * (5.5 if c_code == 2 else 3.2)
 				facing = -1.0 if tight_x > 0.0 else 1.0
 			else:
-				var drift := sin(elapsed_time * (0.55 + float(i % 7) * 0.08) + float(i) * 1.37) * 26.0
-				var px := clampf(rr.get_center().x + slot_x * rr.size.x + drift, rr.position.x + 76.0, rr.end.x - 76.0)
-				pos = Vector2(px, py)
+				var arg := elapsed_time * (0.55 + float(i % 7) * 0.08) + float(i) * 1.37
+				var drift := sin(arg) * 26.0
+				px = clampf(r_cx[cur] + slot_x * r_w[cur] + drift, r_min_x[cur], r_max_x[cur])
 				facing = 1.0 if cos(elapsed_time * 0.55 + float(i) * 1.37) >= 0.0 else -1.0
 		else:
-			var ra := _room_rects[cur]
-			var rb := _room_rects[tgt]
-			var lvl_a := _room_levels[cur]
-			var lvl_b := _room_levels[tgt]
-			var wing_a := _room_wings[cur]
-			var wing_b := _room_wings[tgt]
-
-			var start_x := clampf(ra.get_center().x + slot_x * ra.size.x, ra.position.x + 76.0, ra.end.x - 76.0)
-			var end_x := clampf(rb.get_center().x + slot_x * rb.size.x, rb.position.x + 76.0, rb.end.x - 76.0)
-			var start_y := ra.end.y - _floor_inset
-			var end_y := rb.end.y - _floor_inset
+			var lvl_a := r_lvls[cur]
+			var lvl_b := r_lvls[tgt]
+			var start_x := clampf(r_cx[cur] + slot_x * r_w[cur], r_min_x[cur], r_max_x[cur])
+			var end_x := clampf(r_cx[tgt] + slot_x * r_w[tgt], r_min_x[tgt], r_max_x[tgt])
+			var start_y := r_yf[cur]
+			var end_y := r_yf[tgt]
 
 			if lvl_a == lvl_b:
 				# Same floor horizontal traversal: through side-on doorways and Rear Circular Gallery!
-				var px := lerpf(start_x, end_x, prog)
-				pos = Vector2(px, start_y)
+				px = lerpf(start_x, end_x, prog)
+				py = start_y
 				facing = 1.0 if end_x >= start_x else -1.0
-				# Crossing inside Spine shaft between wings -> visibly walk along Rear Circular Gallery behind core!
-				if wing_a != wing_b and absf(px) < helix_r:
+				if r_wings[cur] != r_wings[tgt] and absf(px) < helix_r:
 					is_front = false
 			else:
-				# Multi-floor climb/descent along the continuous Curved Double-Helix Spine!
+				# Multi-floor climb/descent along the continuous Curved Double-Helix Spine (zero-alloc math)!
 				var helix_idx := i & 1
-				var spine_lvl_a := mini(lvl_a, 9)
-				var spine_lvl_b := mini(lvl_b, 9)
-				var entry_pt := _spine_view.sample_helix_point(float(spine_lvl_a), helix_idx)["pos"] as Vector2
-				var exit_pt := _spine_view.sample_helix_point(float(spine_lvl_b), helix_idx)["pos"] as Vector2
+				var spine_lvl_a := mini(lvl_a, sp_max_lvl)
+				var spine_lvl_b := mini(lvl_b, sp_max_lvl)
+				var entry_x := 0.0
+				var entry_y := 0.0
+				var exit_x := 0.0
+				var exit_y := 0.0
+				if sp_has_ys:
+					var h_x := -sp_r if helix_idx == 0 else sp_r
+					entry_x = h_x
+					exit_x = h_x
+					entry_y = sp_ys[clampi(spine_lvl_a - 1, 0, sp_last + 1)]
+					exit_y = sp_ys[clampi(spine_lvl_b - 1, 0, sp_last + 1)]
+				else:
+					var ep := _spine_view.sample_helix_point(float(spine_lvl_a), helix_idx)["pos"] as Vector2
+					var xp := _spine_view.sample_helix_point(float(spine_lvl_b), helix_idx)["pos"] as Vector2
+					entry_x = ep.x
+					entry_y = ep.y
+					exit_x = xp.x
+					exit_y = xp.y
 
 				if prog < 0.20:
 					var u := prog / 0.20
-					var px := lerpf(start_x, entry_pt.x, u)
-					var py := lerpf(start_y, entry_pt.y, u)
-					pos = Vector2(px, py)
-					facing = 1.0 if entry_pt.x >= start_x else -1.0
-					if absf(px) < helix_r and signf(start_x) != signf(entry_pt.x):
+					px = lerpf(start_x, entry_x, u)
+					py = lerpf(start_y, entry_y, u)
+					facing = 1.0 if entry_x >= start_x else -1.0
+					if absf(px) < helix_r and signf(start_x) != signf(entry_x):
 						is_front = false
 				elif prog < 0.80:
 					var u := (prog - 0.20) / 0.60
 					var lf := lerpf(float(spine_lvl_a), float(spine_lvl_b), u)
-					var sample := _spine_view.sample_helix_point(lf, helix_idx)
-					pos = sample["pos"]
-					is_front = bool(sample["is_front"])
-					# Subtle walking bob along stair steps
-					pos.y -= absf(sin(u * 26.0 + float(i))) * 2.5
+					if sp_has_ys:
+						var clamped_lf := clampf(lf, 1.0, float(sp_max_lvl))
+						var i0 := clampi(int(floor(clamped_lf)) - 1, 0, sp_last)
+						var frac := clamped_lf - float(i0 + 1)
+						var y_lin := lerpf(sp_ys[i0], sp_ys[i0 + 1], frac)
+						var angle := (clamped_lf - 1.0) * TAU + (0.0 if helix_idx == 0 else PI)
+						px = -cos(angle) * sp_r
+						var z_depth := sin(angle)
+						py = y_lin + z_depth * sp_bow
+						is_front = z_depth >= 0.0
+					else:
+						var sample := _spine_view.sample_helix_point(lf, helix_idx)
+						var spos := sample["pos"] as Vector2
+						px = spos.x
+						py = spos.y
+						is_front = bool(sample["is_front"])
+					py -= absf(sin(u * 26.0 + float(i))) * 2.5
 					facing = 1.0 if (is_front == (spine_lvl_b > spine_lvl_a)) else -1.0
 				else:
 					var u := (prog - 0.80) / 0.20
-					var px := lerpf(exit_pt.x, end_x, u)
-					var py := lerpf(exit_pt.y, end_y, u)
-					pos = Vector2(px, py)
-					facing = 1.0 if end_x >= exit_pt.x else -1.0
-					if absf(px) < helix_r and signf(end_x) != signf(exit_pt.x):
+					px = lerpf(exit_x, end_x, u)
+					py = lerpf(exit_y, end_y, u)
+					facing = 1.0 if end_x >= exit_x else -1.0
+					if absf(px) < helix_r and signf(end_x) != signf(exit_x):
 						is_front = false
 
 		# Walking stride vertical bob (hurried gait during alarms/lockdowns)
 		if cur != tgt:
 			var stride_hz := 15.0 if hurried else 9.5
 			var stride_amp := 3.6 if hurried else 2.2
-			pos.y -= absf(sin(elapsed_time * stride_hz + float(i) * 0.9)) * stride_amp
+			py -= absf(sin(elapsed_time * stride_hz + float(i) * 0.9)) * stride_amp
 		elif hurried:
-			pos.y -= absf(sin(elapsed_time * 13.0 + float(i) * 1.1)) * 2.4
+			py -= absf(sin(elapsed_time * 13.0 + float(i) * 1.1)) * 2.4
 
 		if hurried:
-			last_hurried_count += 1
+			hurried_cnt += 1
 
 		# Anchor figure feet cleanly onto y_floor
-		var half_h := (PORTER_SIZE.y if porter else CITIZEN_SIZE.y) * 0.5
-		var draw_pos := Vector2(pos.x, pos.y - half_h + 2.0)
-		_world_positions[i] = draw_pos
+		var half_h := por_half_h if porter else cit_half_h
+		var draw_pos := Vector2(px, py - half_h + 2.0)
+		w_pos[i] = draw_pos
 
 		if is_front:
-			if (p_state == WorldState.POWER_BLACKOUT or p_state == WorldState.POWER_BROWNOUT) and flashlights.size() < 140:
-				flashlights.append({"pos": draw_pos, "facing": facing, "dim": p_state == WorldState.POWER_BROWNOUT})
-			if cur == tgt and (c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT) and (i % 2 == 0) and placards.size() < 96:
-				placards.append({"pos": draw_pos, "riot": c_state == VaultAndCrises.CRISIS_RIOT, "bob": sin(elapsed_time * 6.0 + float(i)) * 3.5})
+			if (p_code == 2 or p_code == 1) and fl_cnt < 140:
+				flashlights.append({"pos": draw_pos, "facing": facing, "dim": p_code == 1})
+				fl_cnt += 1
+			if cur == tgt and (c_code == 1 or c_code == 2) and (i % 2 == 0) and pl_cnt < 96:
+				placards.append({"pos": draw_pos, "riot": c_code == 2, "bob": sin(elapsed_time * 6.0 + float(i)) * 3.5})
+				pl_cnt += 1
 
 		# Determine jumpsuit color + covert role & grievance / badge-revoked tells
-		var rflag := int(dwellers.role_flags[i])
-		var base_col := COL_PORTER if porter else DEPT_COLORS[clampi(dwellers.department[i], 0, DEPT_COLORS.size() - 1)]
+		var rflag := int(d_rflag[i])
+		var base_col := COL_PORTER if porter else dept_cols[clampi(d_dept[i], 0, dept_cnt - 1)]
 		if (rflag & DwellerStore.ROLE_AGITATOR) != 0:
 			base_col = COL_AGGRIEVED.lerp(COL_AGITATOR_HI, pulse)
 			markers.append({"pos": draw_pos, "col": base_col, "size": 7.0})
@@ -259,11 +374,12 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 			markers.append({"pos": draw_pos, "col": COL_INFORMANT, "size": 5.0})
 		elif (rflag & DwellerStore.ROLE_RIVAL_SHADOW) != 0:
 			base_col = base_col.lerp(COL_RIVAL_SHADOW, 0.48)
-		elif (dwellers.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
+		elif (d_bflag[i] & DwellerStore.BADGE_REVOKED) != 0:
 			base_col = base_col.lerp(COL_REVOKED, 0.65)
-		elif dwellers.grievance[i] > 65.0:
-			var heat := clampf((dwellers.grievance[i] - 65.0) / 35.0, 0.0, 0.85)
-			base_col = base_col.lerp(COL_AGGRIEVED, heat)
+		else:
+			var gv := d_griev[i]
+			if gv > 65.0:
+				base_col = base_col.lerp(COL_AGGRIEVED, clampf((gv - 65.0) / 35.0, 0.0, 0.85))
 		if not is_front:
 			base_col = base_col * COL_BACK_TINT
 
@@ -293,8 +409,9 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	bp_mm.visible_instance_count = bp_i
 	fp_mm.visible_instance_count = fp_i
 
-	last_flashlight_count = flashlights.size()
-	last_placard_count = placards.size()
+	last_flashlight_count = fl_cnt
+	last_placard_count = pl_cnt
+	last_hurried_count = hurried_cnt
 	_reticle_drawer.markers = markers
 	_reticle_drawer.flashlights = flashlights
 	_reticle_drawer.placards = placards

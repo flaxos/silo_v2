@@ -8,6 +8,8 @@ const CRISIS_NONE := "none"
 const CRISIS_STRIKE := "strike"
 const CRISIS_RIOT := "riot"
 const CRISIS_RAID := "raid"
+const MAX_DOSSIERS := 24
+const MAX_COMPLETED_PLAYS := 32
 
 var _cfg: Dictionary = {}
 var _chains_cfg: Dictionary = {}
@@ -495,8 +497,13 @@ func _step_strikes_and_riots(ws: WorldState, cycle_dt: float) -> void:
 	var riot_unrest := float(ccfg.get("riot_unrest_per_cycle", 3.0))
 	var riot_wear := float(ccfg.get("riot_wear_per_cycle", 7.5))
 
-	for rid in ws.room_order:
-		if rid in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]:
+	var occ_arr := ws.dwellers.room_occupant_counts
+	var gsum_arr := ws.dwellers.room_grievance_sum
+	var r_order := ws.room_order
+	var has_fast := occ_arr.size() == r_order.size() and gsum_arr.size() == r_order.size()
+	for r_i in range(r_order.size()):
+		var rid := r_order[r_i]
+		if rid == "l03_legacy_vault" or rid == "l10_sealed_bedrock_vault":
 			continue
 		var r: Dictionary = ws.rooms[rid]
 		if audit_active and rid == "l03_it_core":
@@ -507,9 +514,10 @@ func _step_strikes_and_riots(ws: WorldState, cycle_dt: float) -> void:
 			riot_rooms.erase(rid)
 			r["crisis_state"] = CRISIS_NONE
 			continue
-		var occ := ws.dwellers.get_room_occupant_count(rid)
-		var avg_g := ws.dwellers.get_room_avg_grievance(rid)
-		var is_dark := str(r.get("power_state", WorldState.POWER_POWERED)) in [WorldState.POWER_BLACKOUT, WorldState.POWER_BROWNOUT]
+		var occ := occ_arr[r_i] if has_fast else ws.dwellers.get_room_occupant_count(rid)
+		var avg_g := ((gsum_arr[r_i] / float(occ)) if occ > 0 else 0.0) if has_fast else ws.dwellers.get_room_avg_grievance(rid)
+		var pwr_str := str(r.get("power_state", WorldState.POWER_POWERED))
+		var is_dark := (pwr_str == WorldState.POWER_BLACKOUT or pwr_str == WorldState.POWER_BROWNOUT)
 		var eff_strike_th := dark_strike_th if is_dark else strike_th
 
 		if riot_rooms.has(rid):
@@ -608,6 +616,15 @@ func _add_dossier(
 		"cycle_found": cycle_found,
 		"status": "active",
 	})
+	while dossiers.size() > MAX_DOSSIERS:
+		var pruned := false
+		for i in range(dossiers.size() - 1, -1, -1):
+			if str(dossiers[i].get("status", "")) != "active":
+				dossiers.remove_at(i)
+				pruned = true
+				break
+		if not pruned:
+			dossiers.pop_back()
 	return did
 
 
@@ -618,6 +635,8 @@ func _record_play(ws: WorldState, play_id: String, play_name: String, detail: St
 		"detail": detail,
 		"cycle": ws.clock.format_label(),
 	})
+	if completed_plays.size() > MAX_COMPLETED_PLAYS:
+		completed_plays.resize(MAX_COMPLETED_PLAYS)
 	ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "SMOKE & MIRRORS: %s" % play_name.to_upper(), detail, "l03_legacy_vault")
 
 

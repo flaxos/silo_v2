@@ -229,17 +229,32 @@ func promote_rival_shadow(
 	var chosen: Dictionary = {}
 	var sid := int(h.get("shadow_dweller_id", -1))
 	for c in cands:
-		if int(c.get("dweller_id", -2)) == sid:
+		var cid := int(c.get("dweller_id", -2))
+		if cid >= 0:
+			dwellers.set_role_flag(cid, DwellerStore.ROLE_RIVAL_SHADOW, false)
+		if cid == sid and chosen.is_empty():
 			chosen = c
-			break
 	if chosen.is_empty() and not cands.is_empty():
 		chosen = cands[0]
 		sid = int(chosen.get("dweller_id", -1))
-	if chosen.is_empty():
-		return false
 
 	var old_name := str(h.get("name", dept_id))
-	var affinity := float(chosen.get("it_affinity", 55.0))
+	if chosen.is_empty():
+		var fn: String = DwellerStore.FIRST_NAMES[rng.range_int(0, DwellerStore.FIRST_NAMES.size() - 1)]
+		var ln: String = DwellerStore.LAST_NAMES[rng.range_int(0, DwellerStore.LAST_NAMES.size() - 1)]
+		var portraits: Array = DEFAULT_RIVAL_PORTRAITS.get(dept_id, [
+			"res://assets/portraits/portrait_shadow_candidate_b.png",
+		])
+		chosen = {
+			"dweller_id": -1,
+			"name": "%s %s" % [fn, ln],
+			"age": rng.range_int(34, 42),
+			"it_affinity": 50.0,
+			"portrait": str(portraits[0]),
+		}
+		sid = -1
+
+	var affinity := float(chosen.get("it_affinity", 50.0))
 	if sid >= 0:
 		dwellers.set_role_flag(sid, DwellerStore.ROLE_RIVAL_SHADOW, false)
 
@@ -251,11 +266,17 @@ func promote_rival_shadow(
 	h["directive"] = "Assuming %s command following %s's retirement." % [str(h["title"]), old_name]
 	h["shadow_dweller_id"] = -1
 
-	var claimed: Array[int] = [sid]
+	var claimed: Array[int] = []
+	if sid >= 0:
+		claimed.append(sid)
 	for other_id in head_order:
 		var osid := int(heads[other_id].get("shadow_dweller_id", -1))
 		if osid >= 0:
 			claimed.append(osid)
+		for oc in heads[other_id].get("shadow_candidates", []):
+			var ocid := int(oc.get("dweller_id", -1))
+			if ocid >= 0 and ocid not in claimed:
+				claimed.append(ocid)
 	_build_shortlist_for_head(dept_id, dwellers, rng, claimed)
 
 	var lean := "pliant to IT" if affinity >= 60.0 else "skeptical of IT"

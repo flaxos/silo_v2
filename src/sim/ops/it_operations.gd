@@ -19,6 +19,8 @@ const CHANNEL_INFORMANT := "informant"
 const CHOICE_HONEST := "honest"
 const CHOICE_ALTER := "alter"
 const CHOICE_EXPIRED := "expired"
+const MAX_COMPLETED_INCIDENTS := 40
+const MAX_SIGNED_REPORTS := 40
 
 var _cfg: Dictionary = {}
 var opening_prompt_title: String = ""
@@ -511,6 +513,8 @@ func _finalize_incident(ws: WorldState, choice: String, summary: Dictionary) -> 
 	active_incident["outcome_summary"] = summary
 	recurring_timer = float(_cfg.get("recurring_cadence_cycles", 2.6))
 	completed_incidents.append({"id": str(active_incident.get("id", "")), "choice": choice, "cycle": ws.clock.total_cycles, "summary": summary.duplicate(true)})
+	while completed_incidents.size() > MAX_COMPLETED_INCIDENTS:
+		completed_incidents.pop_front()
 
 
 func _record_signed_report(ws: WorldState, room_id: String, kind: String, falsified: bool, summary: String) -> void:
@@ -521,6 +525,8 @@ func _record_signed_report(ws: WorldState, room_id: String, kind: String, falsif
 		"director_name": str(ws.heads.player_director.get("name", "Rowan Mercer")), "room_id": room_id,
 		"kind": kind, "falsified": falsified, "audited": false, "summary": summary,
 	})
+	if signed_reports.size() > MAX_SIGNED_REPORTS:
+		signed_reports.resize(MAX_SIGNED_REPORTS)
 
 
 func to_dict() -> Dictionary:

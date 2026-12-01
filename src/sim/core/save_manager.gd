@@ -271,6 +271,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"dwellers": {
 			"count": d.count,
 			"porter_count": d.porter_count,
+			"wellbeing_parity": d._wellbeing_parity,
 			"names": Array(d.names),
 			"ages": Array(d.ages),
 			"stratum": Array(d.stratum),
@@ -319,6 +320,8 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 			"tier_breakers_cut": h.tier_breakers_cut.duplicate(true),
 			"it_overclock_enabled": h.it_overclock_enabled,
 			"overclock_active_now": h.overclock_active_now,
+			"last_compute_regen": h.last_compute_regen,
+			"last_susp_delta": h.last_susp_delta,
 		},
 		"heads": {
 			"player_director": ws.heads.player_director.duplicate(true),
@@ -330,6 +333,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 			"active_frame_rumor": so.active_frame_rumor,
 			"active_frame_timer": so.active_frame_timer,
 			"alerts": so.alerts.duplicate(true),
+			"alert_seq": so.alert_seq,
 		},
 		"network": {
 			"it_shadow": n.it_shadow.duplicate(true),
@@ -409,6 +413,7 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	var cnt := int(dd["count"])
 	d.count = cnt
 	d.porter_count = int(dd["porter_count"])
+	d._wellbeing_parity = int(dd.get("wellbeing_parity", 0)) & 3
 	d._allocate_arrays(cnt)
 	d.names = _to_packed_str(dd["names"])
 	d.ages = _to_packed_i32(dd["ages"])
@@ -461,6 +466,8 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	h.tier_breakers_cut = (hd.get("tier_breakers_cut", {}) as Dictionary).duplicate(true)
 	h.it_overclock_enabled = bool(hd.get("it_overclock_enabled", false))
 	h.overclock_active_now = bool(hd.get("overclock_active_now", false))
+	h.last_compute_regen = float(hd.get("last_compute_regen", h.last_compute_regen))
+	h.last_susp_delta = float(hd.get("last_susp_delta", h.last_susp_delta))
 
 	# 6. DepartmentHeads
 	var hed: Dictionary = data["heads"]
@@ -475,6 +482,7 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	ws.shadow_ops.frame_cooldown_cycles = float(sod.get("frame_cooldown_cycles", 0.0))
 	ws.shadow_ops.active_frame_rumor = int(sod.get("active_frame_rumor", 0))
 	ws.shadow_ops.active_frame_timer = float(sod.get("active_frame_timer", 0.0))
+	ws.shadow_ops.alert_seq = int(sod.get("alert_seq", 0))
 	ws.shadow_ops.alerts.clear()
 	for a in sod["alerts"]:
 		if a is Dictionary:

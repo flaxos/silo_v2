@@ -583,18 +583,10 @@ func _process(delta: float) -> void:
 func _refresh_visuals(delta: float) -> void:
 	_ambient_modulate.color = _compute_shift_ambient(world_state.clock.phase)
 
-	var n_rooms := world_state.dwellers.room_ids.size()
-	var g_sums := PackedFloat32Array()
-	var g_cnts := PackedInt32Array()
-	g_sums.resize(n_rooms)
-	g_cnts.resize(n_rooms)
-	g_sums.fill(0.0)
-	g_cnts.fill(0)
-	for di in range(world_state.dwellers.count):
-		var ri := world_state.dwellers.current_room_idx[di]
-		if ri >= 0 and ri < n_rooms:
-			g_sums[ri] += world_state.dwellers.grievance[di]
-			g_cnts[ri] += 1
+	var dstore := world_state.dwellers
+	var n_rooms := dstore.room_ids.size()
+	var g_sums := dstore.room_grievance_sum
+	var g_cnts := dstore.room_occupant_counts
 
 	var wear_sum := 0.0
 	var wear_cnt := 0
@@ -611,9 +603,10 @@ func _refresh_visuals(delta: float) -> void:
 		if world_state.habitat.machines.has(room_id):
 			wear_sum += m_wear
 			wear_cnt += 1
-		var r_idx := int(world_state.dwellers.room_id_to_idx.get(room_id, -1))
-		var avg_g := (g_sums[r_idx] / float(maxi(g_cnts[r_idx], 1))) if (r_idx >= 0 and r_idx < n_rooms) else 0.0
-		var r_cnt := g_cnts[r_idx] if (r_idx >= 0 and r_idx < n_rooms) else 0
+		var r_idx := int(dstore.room_id_to_idx.get(room_id, -1))
+		var has_occ := r_idx >= 0 and r_idx < n_rooms and g_cnts.size() == n_rooms
+		var r_cnt := g_cnts[r_idx] if has_occ else 0
+		var avg_g := (g_sums[r_idx] / float(maxi(r_cnt, 1))) if (has_occ and g_sums.size() == n_rooms) else 0.0
 		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes, m_wear, avg_g, door_locked)
 		_apply_room_lens(room_id, view, rdata, state, cctv_on, inf_eyes, tapped, avg_g, r_cnt)
 

@@ -15,6 +15,7 @@ const COAL_CONCEDE := "concede"
 
 const SHAD_REASSURE := "reassure"
 const SHAD_PURGE := "purge"
+const MAX_BURIED_ARCHIVE := 32
 
 var _cfg: Dictionary = {}
 var buried_archive: Array[Dictionary] = []
@@ -102,6 +103,15 @@ func archive_buried_secret(ws: WorldState, dos: Dictionary) -> void:
 		"cycle": ws.clock.total_cycles,
 		"surfaced": false,
 	})
+	while buried_archive.size() > MAX_BURIED_ARCHIVE:
+		var removed := false
+		for i in range(buried_archive.size()):
+			if bool(buried_archive[i].get("surfaced", false)):
+				buried_archive.remove_at(i)
+				removed = true
+				break
+		if not removed:
+			buried_archive.pop_front()
 
 
 func build_inherited_baggage(ws: WorldState) -> Dictionary:

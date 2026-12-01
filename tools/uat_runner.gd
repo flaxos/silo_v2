@@ -57,6 +57,8 @@ func _run_uat() -> void:
 	await _run_uat_sprint7b(stage)
 	# S8 UAT suite tests Art Pack 2 rooms/portraits/decals, reactive FX, cable pulses, slam shake/shockwaves, haze & crowd tells!
 	await _run_uat_sprint8(stage)
+	# S9 UAT suite tests mid-crisis save parity, simultaneous 5-Head retirements, interim succession, 0% power/100% unrest recovery, mid-op arrest & 1,200-dweller perf!
+	await _run_uat_sprint9(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -1059,6 +1061,128 @@ func _run_uat_sprint8(stage: SiloStage) -> void:
 		"S8-CrowdVisualTells",
 		"Crowd renders blackout flashlights (%d), protest placards (%d), hurried gait (%d) & >=12px UI" % [stage._crowd_renderer.last_flashlight_count, stage._crowd_renderer.last_placard_count, stage._crowd_renderer.last_hurried_count]
 	)
+
+
+func _run_uat_sprint9(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S9: DETERMINISM, HARDENING, INTERIM SUCCESSION & 1,200-DWELLER PERF ---")
+	# 1. Mid-crisis Save/Load Parity (+100 ticks at 1,200 dwellers)
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9090, "director", 1200)
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var ws := stage.world_state
+	ws.habitat.it_compute = 140.0
+	var sh_cand := 0
+	var inf_cand := 1
+	for idx in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[idx] == DwellerStore.ROLE_NONE:
+			if sh_cand == 0:
+				sh_cand = idx
+			else:
+				inf_cand = idx
+				break
+	ws.enqueue_command(WorldState.CMD_SPOOF_MASK_FAULT, {"room_id": "l06_water_reservoir_tanks"})
+	ws.enqueue_command(WorldState.CMD_SET_ALGO_BIAS, {"axis": "ration", "mode": HabitatSim.BIAS_A})
+	ws.enqueue_command(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	ws.enqueue_command(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_cand})
+	ws.enqueue_command(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": inf_cand})
+	for _t in range(37):
+		ws.step_fixed(0.20)
+	var save_path := "user://uat_s9_midcrisis.json"
+	var saved_ok := SaveManager.save_to_file(ws, save_path)
+	var loaded := WorldState.new(1111)
+	loaded.load_configs(stage.sim_config, stage.layout_config, stage.balance_config, stage.dept_config, stage.chains_config, stage.campaign_config, CampaignDirector.MODE_ENDLESS, true, stage.incidents_config, "director", 1200)
+	var loaded_ok := SaveManager.load_from_file(loaded, save_path)
+	var imm_match := loaded.compute_state_signature() == ws.compute_state_signature()
+	for _t2 in range(100):
+		ws.step_fixed(0.20)
+		loaded.step_fixed(0.20)
+	var post_match := loaded.compute_state_signature() == ws.compute_state_signature()
+	loaded.dispose()
+	_check(saved_ok and loaded_ok and imm_match and post_match, "S9-MidCrisisSaveParity", "1,200-dweller mid-crisis Save/Load + 100 fixed ticks maintains bit-exact parity")
+
+	# 2. Simultaneous 5-Head Retirements & 3. Missing-Shadow Interim Succession
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9102, "director", 800)
+	ws = stage.world_state
+	var old_names: Dictionary = {}
+	for hid in ws.heads.head_order:
+		old_names[hid] = str(ws.heads.heads[hid]["name"])
+		ws.heads.heads[hid]["age"] = int(ws.heads.heads[hid].get("retirement_age", ws.heads.head_retirement_age)) - 1
+	ws.heads.player_director["age"] = 35
+	var pret := ws.heads.step_annual_aging(ws.dwellers, ws.rng, ws._alert_cb)
+	var all_replaced := not pret
+	var seen_sh: Dictionary = {}
+	for hid in ws.heads.head_order:
+		var nh: Dictionary = ws.heads.heads[hid]
+		if str(nh["name"]) == str(old_names[hid]):
+			all_replaced = false
+		var sdid := int(nh.get("shadow_dweller_id", -1))
+		if sdid >= 0:
+			if seen_sh.has(sdid):
+				all_replaced = false
+			seen_sh[sdid] = true
+	_check(all_replaced, "S9-SimultaneousHeadRetire", "All 5 simultaneous Head retirements promote fresh non-duplicate replacements")
+
+	ws.network.it_shadow.clear()
+	var g0 := int(ws.heads.player_director.get("generation", 1))
+	var interim_ok := ws.network.execute_interim_succession(ws, "interim_retirement")
+	_check(interim_ok and int(ws.heads.player_director.get("generation", 1)) == g0 + 1 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.network.vault_handover_log.size() >= 1, "S9-InterimSuccession", "Missing-Shadow interim succession increments generation & preserves active watch")
+
+	# 4. 0% Power Recovery + 100% Unrest Recovery & Rebellion Gate
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9104, "director", 800)
+	ws = stage.world_state
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 100.0
+	ws.step(6.0)
+	var blk := ws.count_rooms_by_power()
+	var blacked_out: bool = (ws.habitat.power_output_mw < ws.habitat.power_demand_mw * 0.55 and int(blk[WorldState.POWER_BLACKOUT]) > 0 and not is_nan(ws.habitat.power_output_mw))
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 4.0
+	ws.habitat.water_air_pct = 92.0
+	ws.habitat.rations_pct = 92.0
+	ws.enqueue_command(WorldState.CMD_SET_ALL_ROOMS_POWER, {"power_state": WorldState.POWER_POWERED})
+	ws.step(6.0)
+	var rec := ws.count_rooms_by_power()
+	var pwr_recovered := blacked_out and ws.habitat.power_output_mw > 50.0 and int(rec[WorldState.POWER_POWERED]) > 0
+	ws.habitat.civil_unrest = 94.0
+	ws.dwellers.grievance.fill(8.0)
+	ws.dwellers._recompute_aggregates()
+	ws.network.agitators.clear()
+	ws.habitat.water_air_pct = 96.0
+	ws.habitat.rations_pct = 96.0
+	ws.step(12.0)
+	var unr_recovered := ws.habitat.civil_unrest < 94.0 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE
+	ws.dwellers.grievance.fill(100.0)
+	ws.dwellers._recompute_aggregates()
+	ws.habitat.civil_unrest = 100.0
+	ws.step(2.0)
+	_check(pwr_recovered and unr_recovered and ws.habitat.outcome == HabitatSim.OUTCOME_REBELLION, "S9-ZeroPowerAndUnrestRecovery", "0% power collapse & 94% unrest recover cleanly; sustained 100% unrest triggers open_rebellion")
+
+	# 5. Informant Mid-Op Arrest
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9105, "director", 800)
+	ws = stage.world_state
+	ws.habitat.it_compute = 120.0
+	var icand := 12
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			icand = i
+			break
+	ws.enqueue_command(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": icand})
+	ws.enqueue_command(WorldState.CMD_ORDER_INFORMANT, {"dweller_id": icand, "order": ShadowNetwork.ORDER_WATCH_HEAD, "department": "security"})
+	ws.step_fixed(0.20)
+	var susp_0 := ws.habitat.it_suspicion
+	ws.dwellers.badge_flags[icand] |= DwellerStore.BADGE_REVOKED
+	ws.dwellers._coh_ready = false
+	ws.step_fixed(0.20)
+	_check(not ws.network.informants.has(icand) and (ws.dwellers.role_flags[icand] & DwellerStore.ROLE_INFORMANT) == 0 and not ws.network.has_informant_watching_dept("security") and ws.habitat.it_suspicion > susp_0, "S9-InformantArrestMidOp", "Revoking informant badge mid-op arrests asset, drops dept watch & spikes suspicion")
+
+	# 6. 1,200-Dweller Sim Perf Gate (< 2.000 ms) on live stage
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9999, "director", 1200)
+	ws = stage.world_state
+	for _w in range(20):
+		ws.step_fixed(0.20)
+	var t0 := Time.get_ticks_usec()
+	for _m in range(200):
+		ws.step_fixed(0.20)
+	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 200.0
+	_check(avg_ms < 2.0, "S9-Perf1200Dwellers", "Live-stage 1,200-dweller WorldState.step_fixed(0.20) avg = %.3f ms (< 2.000 ms gate)" % avg_ms)
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

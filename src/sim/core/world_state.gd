@@ -120,6 +120,7 @@ var sim_accumulator: float = 0.0
 var _room_locked_buf: PackedByteArray = PackedByteArray()
 var _room_hazard_buf: PackedByteArray = PackedByteArray()
 var _room_power_buf: PackedByteArray = PackedByteArray()
+var _alert_cb: Callable
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -139,7 +140,12 @@ func _init(seed_value: int = 1337) -> void:
 	dynasty = DynastyPolitics.new()
 	telemetry = TelemetryMonitor.new()
 	auto_pause = AutoPauseRules.new()
+	_alert_cb = Callable(self, "_push_sim_alert")
 	_register_default_handlers()
+
+
+func _push_sim_alert(sev: String, title: String, detail: String, rid: String) -> void:
+	shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
 
 
 func _register_default_handlers() -> void:
@@ -363,8 +369,6 @@ func _advance_live_sim(sim_dt: float) -> void:
 			habitat.it_suspicion,
 			shadow_ops.active_frame_rumor
 		)
-		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
-			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
 		habitat.step(
 			cycle_dt,
 			rooms,
@@ -372,7 +376,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 			dwellers,
 			heads,
 			porter_stats,
-			alert_cb,
+			_alert_cb,
 			campaign.get_wear_multiplier(self),
 			campaign.get_unrest_multiplier(self),
 			dynasty.get_compute_regen_mult(self),

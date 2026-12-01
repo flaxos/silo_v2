@@ -1,18 +1,35 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
-PREVIOUS:      Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs & Save Slots (LOCKED — USER APPROVED, APK v0.7.5-sprint7b PUBLISHED)
-ART QUOTA:     Sprint 8 spent 8 / 8 generations
-TESTS:         439 passed, 0 failed across 14 suites (incl. 23 Sprint 8 tests; 0 script errors)
-AUTO UAT:      83 passed, 0 failed across S0-S8 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.8.0-sprint8.txt`)
-ANDROID APK:   builds/silo_v2_v0.8.0-sprint8.apk (com.flaxos.silov2, versionCode=10, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Performance Profiling (LOCKED — OWNER APPROVED LEGACY IT BASELINE)
+PREVIOUS:      Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED, APK v0.8.0-sprint8 PUBLISHED, commit 19c7069, PR #12)
+ART QUOTA:     Sprint 9 spent 0 / 0 generations
+TESTS:         470 passed, 0 failed across 15 suites (incl. 31 Sprint 9 tests; 0 script errors)
+SOAK (50-YR):  10/10 seeds PASSED (600 Watch Cycles / 50 yrs, 800 & 1,200 dwellers, Archivist/Director/Puppetmaster, gen=3, unrest=0.0%-0.1%, 159.0s)
+AUTO UAT:      89 passed, 0 failed across S0-S9 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.9.0-sprint9.txt`)
+ANDROID APK:   builds/silo_v2_v0.9.0-sprint9.apk (com.flaxos.silov2, versionCode=11, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.594-1.619 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.98 ms (91.0 FPS) | Android Touch 1.4x: 10.74 ms (93.1 FPS)
 ```
 
 ---
 
-## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED)*
+## Completed Sprint: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Profiling *(LOCKED — OWNER APPROVED LEGACY IT BASELINE)*
+
+### Completed Deliverables
+- [x] **1,200-Dweller Sim & Crowd Render Optimization (`src/sim/people/dweller_store.gd`, `src/sim/core/save_manager.gd`, `src/game/crowd_renderer.gd`, `src/game/room_fx_layer.gd`, `src/sim/ops/telemetry_monitor.gd`, `src/ui/monitor_tab_view.gd`):** Implemented exact `5.0 Hz` movement + 4-cohort staggered wellbeing (`1.25 Hz`/citizen, persisted via `wellbeing_parity` in `SaveManager`) plus zero-allocation `CrowdRenderer.update_crowd()` room caching & inline double-helix math, driving `1,200`-dweller `WorldState.step_fixed(0.20)` down to `1.594-1.619 ms` (`1,000` dwellers `1.469 ms`) and live Vulkan rendering to `91.0 FPS` Desktop (`10.98 ms`) / `93.1 FPS` Android Touch `1.4x` (`10.74 ms`).
+- [x] **Multi-Decade Bounded Archives & Endless Calibration (`src/sim/people/shadow_network.gd`, `it_operations.gd`, `dynasty_politics.gd`, `vault_and_crises.gd`, `data/campaign_config.json`, `src/sim/ops/campaign_director.gd`):** Added hard caps across all 6 multi-decade archives (`MAX_HANDOVER_LOG = 32`, `MAX_COMPLETED_INCIDENTS = 40`, `MAX_SIGNED_REPORTS = 40`, `MAX_BURIED_ARCHIVE = 32`, `MAX_DOSSIERS = 24`, `MAX_COMPLETED_PLAYS = 32`) and tuned Endless wear scaling (`0.004`/cycle over 30, capped `1.35x`; Campaign Acts 1–3 untouched).
+- [x] **Edge-Case & Staffing Hardening (`src/sim/people/department_heads.gd`, `shadow_network.gd`, `dweller_store.gd`, `shadow_ops.gd`, `world_state.gd`):** Hardened simultaneous 5-Head retirements, shortlist duplicate/role cleanup & depleted-pool fallback, missing-Shadow `execute_interim_succession()`, mid-op informant badge-revocation `arrest_informant()`, monotonic `alert_seq`, per-room 3-shift crew balancing, and the zero-RNG post-loop 33-worker Main Generator floor fixing unlucky 800-pop Cycle-1 brownout soft-locks.
+- [x] **10-Seed 50-Year Soak, Vulkan Profiler, Test Suite & S9 UAT (`tools/soak_50yr.gd`, `tools/profile_1200_dwellers.gd`, `tests/simulation/test_sprint9_hardening_soak_perf.gd`, `tools/uat_runner.gd`):** Added 31 Sprint 9 hardening/save-parity/soak/perf tests, standalone 10-seed 600-cycle soak CLI, live Vulkan GPU/sim profiler (`1,200` dwellers Desktop + Touch), and 6 live-scene S9 UAT scenarios.
+
+### Verification Split & Known Issues
+- **Automated Regression, 50-Year Soak & Live Vulkan Profiler:** **PASSED** (`470/470` headless tests across 15 suites, `10/10` 50-year soak seeds in `159.0s`, `1,200`-dweller `step_fixed(0.20)` avg `1.594 ms` in test runner / `1.619 ms` in live profiler, Desktop `91.0 FPS` / Touch `93.1 FPS`, `0` global `rand*` outside `SeededRandom`, `0` audio references, `0 / 0` AI art quota spent).
+- **Automated Live-Scene UAT (`tools/uat_runner.gd`):** **PASSED** (`89/89` checks across `S0–S9`, `0 failed`, `0` script errors; archived at `builds/uat_report_v0.9.0-sprint9.txt`).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.9.0-sprint9.apk` (`75M`, signed & verified with `apksigner` and `aapt2`).
+- **Owner Baseline Sign-Off:** **APPROVED (`DEC-01`)** — Locked as `v0.9.0-sprint9` and recovery tag `baseline/pre-pivot-legacy-it` prior to branching `feat/pivot-v3-systemic-silo`.
+
+---
+
+## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED, APK `v0.8.0-sprint8` PUBLISHED, commit `19c7069`, PR `#12`)*
 
 ### Completed Deliverables
 - [x] **Style-Locked Art Pack 2 (`8 / 8` Quota Used, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`):**
@@ -28,7 +45,7 @@ PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz 
 ### Verification Split & Known Issues
 - **Automated Regression & Live-Scene UAT:** **PASSED** (`439/439` headless tests across 14 suites, `83/83` live-scene UAT checks across S0–S8, `1,000-dweller` tick `2.843 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all new FX scripts `<= 321` lines and `room_bay_view.gd = 473` / `crowd_renderer.gd = 454` lines).
 - **Android APK (Release Artifact):** `builds/silo_v2_v0.8.0-sprint8.apk` built, signed, and verified with `apksigner` and `aapt2`.
-- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; publishing `v0.8.0-sprint8` and advancing to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; published `v0.8.0-sprint8` (commit `19c7069`, PR `#12`) and advanced to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
 
 ---
 
