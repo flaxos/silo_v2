@@ -65,12 +65,17 @@ silo_v2/
 
 Before concluding any work session or marking a sprint complete:
 
-1. **Run Headless Tests:**
+1. **Run Headless Regression & Automated Live-Scene UAT:**
    ```bash
    godot --headless -s tools/test_runner.gd
+   godot --headless -s tools/uat_runner.gd -- --report builds/uat_report_latest.txt
    ```
-   Confirm exit code `0` and zero script errors.
-2. **Verify Godot Scene Load / Visual Smoke Check:** Confirm `project.godot` imports cleanly (`godot --headless --import` if needed) and zero runtime errors occur when instantiating the main cutaway scene. Clearly separate **automated checks** from **human playtest sign-off** — never claim a human playtest passed unless the user ran it.
+   Confirm exit code `0`, zero script errors, and 100% UAT scenario pass.
+2. **Build & Verify Sprint Android APK Release:**
+   ```bash
+   ./tools/release_sprint.sh v0.<sprint>.0-sprint<N> [--publish]
+   ```
+   Confirm `project.godot` imports cleanly, the signed Android APK passes `apksigner` and `aapt2` verification, and attach the APK + UAT report to the sprint's GitHub Release upon sprint lock-in. Clearly separate **automated checks / automated UAT** from **human playtest sign-off**.
 3. **Update `docs/CURRENT_SPRINT.md`:** Check off completed tasks, record test counts, art quota spent, known issues, and the exact next task.
 4. **Log Architectural Choices:** Record non-trivial technical decisions in `docs/DECISIONS.md`.
 5. **Wait for Sprint Gate Approval:** At the end of a sprint, summarize what's playable, give the user a crisp 2-minute playtest checklist, and confirm before advancing to the next sprint.

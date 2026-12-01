@@ -1,59 +1,138 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 1 — Playable Core Loop (The Vertical Slice!)
-STATUS:        READY TO START (Sprint 0 Completed & Human Playtest Approved!)
-PREVIOUS:      Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1 (LOCKED & PASSED)
-ART QUOTA:     Sprint 0 spent 13/13 (25 compiled assets); Sprint 1 budget: <= 2 gens (modular dweller/porter silhouette sheet if needed)
-TESTS:         60 passed, 0 failed across 4 suites (0 errors, 0 import warnings)
+ACTIVE SPRINT: Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
+PREVIOUS:      Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs & Save Slots (LOCKED — USER APPROVED, APK v0.7.5-sprint7b PUBLISHED)
+ART QUOTA:     Sprint 8 spent 8 / 8 generations
+TESTS:         439 passed, 0 failed across 14 suites (incl. 23 Sprint 8 tests; 0 script errors)
+AUTO UAT:      83 passed, 0 failed across S0-S8 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.8.0-sprint8.txt`)
+ANDROID APK:   builds/silo_v2_v0.8.0-sprint8.apk (com.flaxos.silov2, versionCode=10, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
 ```
 
 ---
 
-## Active Sprint: Sprint 1 — Playable Core Loop (The Vertical Slice!)
+## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED)*
 
-### Player-Facing Goal
-Play a genuinely tense, fun 15-minute session keeping the 10-level Silo alive with **500–1,000 thin persistent dwellers** visibly living, eating, working near their stratum, and climbing the monumental double-helix Spine (with **Porter Brigades** hauling cargo — zero lifts!), while pulling off your first sneaky **Shadow-Ops deflections** against **Habitat Integrity**, **Civil Unrest**, and **IT Suspicion**.
+### Completed Deliverables
+- [x] **Style-Locked Art Pack 2 (`8 / 8` Quota Used, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`):**
+  - 6 new tier room backdrops compiled with Sobel normals & emission masks and wired into `data/silo_layout.json` while keeping `room_it_vault.tres` unique: `room_crown_clinic` (`l02_medical_hospital`), `room_security_post` (`l02_security_hq`), `room_crown_council_chamber` (`l01_council_gallery`), `room_topside_sensor_dome` (`l01_topside_airlock`), `room_deep_workshop` (`l08_engineering_shop`, `l09_turbine_control`, `l09_hv_substation`), and `room_deep_foundry` (`l08_foundry_reclamation`, `l10_sealed_bedrock_vault`).
+  - 1 expanded `3×3` diversity portrait sheet (`portraits_diversity_sheet` -> `9` new portraits reaching `27` total across `ShadowNetwork` & `DepartmentHeads` pools).
+  - 1 `3×2` chroma-key decal prop sheet (`decal_grime_stain`, `decal_riot_graffiti`, `decal_barricade_scrap`, `decal_spark_conduit`, `decal_warning_hazard`, `decal_steam_vent`).
+- [x] **Reactive Room Environmental States & CRT Static (`src/game/room_fx_layer.gd`, `src/game/shaders/crt_static.gdshader`, `src/game/room_bay_view.gd`):** Added per-room `GPUParticles2D` steam (`wear >= 40%`), electrical sparks (`wear >= 65%` / brownout / emergency), stuttering ceiling fluorescent tubes, sweeping crimson emergency strobe cones on lockdowns/riots, conditional grime/graffiti/barricade decals, and unshaded blind-spot CRT static overlay.
+- [x] **Cable-Signal Telemetry Pulses (`src/game/signal_pulse_overlay.gd`, `src/game/silo_stage.gd`):** HUD-dispatched IT commands trace color-coded orthogonal packets from `l03_it_core` down Spine risers to target rooms with an arrival ping ring.
+- [x] **Cutaway Shaft Depth Haze & Blast-Door Impact (`src/game/cutaway_atmosphere.gd`, `src/game/shaders/shaft_haze.gdshader`, `src/game/cutaway_camera.gd`, `src/game/cutaway_doors_overlay.gd`):** Added drifting translucent subterranean shaft haze (`alpha <= 0.16`) plus damped camera shake trauma and doorway shockwave arcs on blast-door locks.
+- [x] **Zero-Node Crowd Visual Tells (`src/game/crowd_renderer.gd`):** Added forward flashlight cones in blackout/brownout rooms, protest placards during strikes/riots, and hurried leaning gait during alarms/lockdowns across the batched `MultiMeshInstance2D` crowd.
+- [x] **Headless Tests, Live-Scene UAT & Rendered Verification (`tests/simulation/test_sprint8_art_pack2_atmosphere.gd`, `tools/uat_runner.gd`):** Added 23 Sprint 8 tests + 6 live-scene UAT scenarios (`S8-ArtPack2Assets`, `S8-ReactiveRoomFX`, `S8-CableSignalPulses`, `S8-DoorSlamShakeShockwave`, `S8-AtmosphereShader`, `S8-CrowdVisualTells`) + live Vulkan `1600×900` render inspection.
 
-### Deliverables Checklist
-- [ ] **Thin Dweller Engine (`src/sim/people/dweller_store.gd`):**
-  - Flat Structure-of-Arrays storing **500–1,000 persistent citizens** (`id, name, age, stratum, home_room, canteen_room, work_room, department, shift, current_room, travel_state, health, morale, grievance, trust_in_it, rumor_id, badge_flags, is_porter`).
-  - Deterministic population generator assigning residents to **neighborhood-local homes, canteens, and workplaces** across Crown, Mids, and Deep Mechanical (so citizens live, eat, and work near their tier; Porters traverse the full Spine hauling supplies!).
-  - `< 1 ms` tick budget; zero genetics/romance bloat.
-- [ ] **Visible Living Crowd (`src/game/crowd_renderer.gd`):**
-  - Single-draw-call `MultiMeshInstance2D` rendering all commuting citizens & pack-carrying **Porters** moving smoothly across room floors, through side-on cutaway doorways, across the Rear Circular Gallery, up/down `SpineShaftView`'s curved double-helix math (sorting cleanly behind/in front of the central truss core!), and down into the `L09/L10` Engineering Generator Cavern.
-  - Department jumpsuit color-coding + clickable citizen/room picking pulling up a crisp **IT Citizen Dossier** (name, home, job, shift, morale/grievance, badge logs, active rumor).
-- [ ] **Core 5-Resource & 3-Pressure Simulation (`src/sim/world/`):**
-  - **5 Resources:** Power (MW), Water & Air (%), Rations, Spare Parts, and IT Compute/Bandwidth.
-  - **3 Global Pressures:** Habitat Integrity, Civil Unrest, and IT Suspicion (0–100%).
-  - **<= 4-Link Causality:** Machine wear in Generator/Pumps/Scrubbers → output drop → localized tier brownouts/shortages (visibly triggering `RoomBayView` flicker/blackout!) → dweller grievance → unrest spikes.
-- [ ] **5 Department Heads (`src/sim/people/department_heads.gd`):**
-  - Engineering, Security, Medical, Council, and Deep Labor — wired with their compiled Art Pack 1 portraits, Loyalty & Suspicion meters, and autonomous crew dispatch behavior (engineers repairing worn machines using Parts hauled by Porters; security responding to unrest).
-- [ ] **First 4 Shadow-Ops Levers (`src/sim/ops/shadow_ops.gd`):**
-  1. **Telemetry Spoof** (mask a failing pump/generator or fake a sector hazard alarm to clear/redirect crews via The Spine)
-  2. **Frame / Spin Report** (redirect blame for an active shortage onto a rival Department, shifting Unrest away from IT)
-  3. **Algorithmic Bias** (quietly tilt ration, Porter dispatch, or maintenance priorities across Crown/Mids/Deep)
-  4. **Hard Override** (slam cutaway blast doors shut in crimson lockdown, cut floor power, or revoke a citizen's badge — instant effect, high IT Suspicion!)
-- [ ] **Diegetic Tactical HUD (`src/ui/`):**
-  - Replace Sprint 0's lighting demo bar with the real tactical HUD: Watch Cycle clock & speed controls, 3 Pressure gauges (Habitat / Unrest / Suspicion), 5 Resource chips, crisp 2-line live Alert Feed with click-to-locate camera fly-to, and compact right-side **Room / Citizen Inspector & Shadow-Ops Console**.
-- [ ] **Headless Tests & Performance Gate:**
-  - Determinism replay (`Run A == Run B` across 50 Watch Cycles), `< 1 ms` `DwellerStore` tick benchmark at 1,000 dwellers, resource causality invariants, Shadow-Ops command tests, and main scene smoke test.
-
-### Explicit Sprint 1 Exclusions
-- No Shadow recruitment / succession handover yet (Sprint 2).
-- No covert informant recruitment or emergent named Agitator promotion yet (Sprint 2).
-- No multi-stage blackmail chains or Legacy Vault UI yet (Sprint 3).
-- No Save/Load (Sprint 4) or Audio (deferred past Sprint 10).
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`439/439` headless tests across 14 suites, `83/83` live-scene UAT checks across S0–S8, `1,000-dweller` tick `2.843 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all new FX scripts `<= 321` lines and `room_bay_view.gd = 473` / `crowd_renderer.gd = 454` lines).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.8.0-sprint8.apk` built, signed, and verified with `apksigner` and `aapt2`.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; publishing `v0.8.0-sprint8` and advancing to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
 
 ---
 
-## Completed Previous Sprint: Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1 (LOCKED & APPROVED)
+## Completed Sprint: Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs, Auto-Pause & Named/Rolling Saves *(LOCKED — USER APPROVED, APK `v0.7.5-sprint7b` PUBLISHED)*
 
-- [x] Godot 4.4.1 project foundation (`project.godot`, `src/sim/core/` with `SeededRandom`, `SimClock` Watch Cycles, `CommandBus`, `WorldState`, headless `tools/test_runner.gd`).
-- [x] Quota-smart Style-A AI Art Pipeline (`art/style_bible.json`, `art/manifest.json`, `tools/art_pipeline/compile_assets.py` with chroma-excess `#FF00FF` despill, auto-gutter sheet slicing, palette harmonization, multi-scale Sobel normal maps, emission masks, Godot `.tres` bundler, 2×2 dynamic-light QA previews, and `art/.gdignore`).
-- [x] Compiled **25 production assets** from **13 generations** (5 core rooms + 4 specialty rooms: seamless Spine chasm, Crown Cafeteria w/ Topside Screen, Security HQ & Jail, Colossal Generator Cavern + 6 isolated props + 9 character portraits).
-- [x] 10-Level Multi-Bay Stratified Silo Cutaway (`data/silo_layout.json` — **31 rooms** including staggered 2-story Agro-Farm Atrium & Water Reservoir Tanks, unique Legacy Vault Annex, local tier neighborhoods, and Colossal Bottom Main Generator Cavern).
-- [x] Continuous walkable **Curved Double-Helix Spine** (`src/game/spine_shaft_view.gd`) at realistic ~28°–30° slope with Rear Circular Cross-Gallery, floor-flush cantilevered landings (`48px` measured inset), L09 full-width Generator Gantry + twin L09→L10 descent stairs, 2-story mezzanine stairs, and zero lifts.
-- [x] Full-bulkhead-width floor-flush **Side-On Cutaway Bulkhead Doorways** (`src/game/cutaway_doors_overlay.gd`).
-- [x] **Automated Verification:** `godot --headless --import --quit` (`0` errors/warnings); `godot --headless -s tools/test_runner.gd` (**60 passed, 0 failed** across 4 suites).
-- [x] **Human Desktop Playtest Gate:** Approved by user on desktop RTX 3060 build (Rev 4 final polish).
+### Completed Deliverables
+- [x] **Strategic Cutaway Lenses (`src/game/room_bay_view.gd`, `src/game/silo_stage.gd`, `src/ui/tactical_hud.gd`):** Added 6 live cutaway overlay modes (*Normal*, *Power & Breakers*, *Machinery Wear & Water*, *Civil Unrest Heatmap*, *CCTV Coverage & Blind Spots*, *Suspicion, Wiretaps & Locks*) controlled via the icon-tagged bottom Lens Bar (auto-scaled `>= 48px` in Touch Mode) or `F1–F6` hotkeys.
+- [x] **Unified Command & Search Palette (`src/ui/command_palette.gd`, `src/ui/tactical_hud.gd`, `src/game/silo_stage.gd`):** Added fuzzy search (`Ctrl+K` or `FIND` button) spanning all 31 rooms, 5 Department Heads, IT Shadow, Agitators, 800–1,200 dwellers, Vault dossiers, Cold Cases, and Strategic Lenses with instant Enter/tap jump.
+- [x] **Progressive Disclosure (`src/sim/ops/campaign_director.gd`, `src/ui/inspector_panel.gd`, `src/ui/save_slots_panel.gd`):** Stages advanced Campaign tabs (`VAULT` & `HEADS` Cycle 2, `SHAD` Cycle 3, `NET` Cycle 4 — or immediately when an item/crisis unlocks) while keeping all 8 tabs clickable anytime and offering a `GUIDED TABS: ON / ALL` toggle.
+- [x] **Smart Auto-Pause Engine (`src/sim/ops/auto_pause_rules.gd`, `src/sim/core/world_state.gd`, `src/ui/save_slots_panel.gd`):** Edge-triggered auto-pause watches *Pump/Generator/Scrubber Wear `>= 70%`*, *Emergent Agitator*, *IT Suspicion `>= 75%`*, and *Shadow Succession Ready* without re-pausing on manual resume or stalling headless soaks.
+- [x] **Named Save Slots, Rolling 3-Slot Cycle Autosaves & Ironman Mode (`src/sim/core/save_manager.gd`, `src/ui/save_slots_panel.gd`, `src/ui/hud_overlays.gd`):** Added `sanitize_slot_name`, `list_save_slots()`, rolling `autosave_1..3.json` rotation on live Watch Cycle rollovers, dedicated single-slot `ironman_active.json` mode, and full `SaveManager` state fidelity.
+- [x] **Headless Tests & Automated Live-Scene UAT (`tests/simulation/test_sprint7b_qol_lenses_autopause_saves.gd`, `tools/uat_runner.gd`):** Added 28 Sprint 7B tests + 6 live-scene UAT scenarios (`S7B-CutawayLenses`, `S7B-CommandPalette`, `S7B-ProgressiveTabs`, `S7B-SmartAutoPause`, `S7B-NamedRollingSaves`, `S7B-TouchAndFonts`).
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`416/416` headless tests across 13 suites, `77/77` live-scene UAT checks across S0–S7B, `1,000-dweller` tick `2.667 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 497` lines and `room_bay_view.gd = 456` / `auto_pause_rules.gd = 124` lines).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.7.5-sprint7b.apk` built, signed, and verified with `apksigner` and `aapt2`.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 7B; publishing `v0.7.5-sprint7b` and advancing to **Sprint 8 (Art Pack 2 & Reactive Cutaway Atmosphere)**.
+
+---
+
+## Completed Sprint: Sprint 7A — Look & Feel Lock-In, Android Touch Ergonomics, Cutaway Brightness, Pictogram Icons & IT Systems Monitor *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Deterministic Pictogram Icon System (`tools/art_pipeline/generate_icons.py`, `assets/icons/icon_*.png`, `src/ui/silo_ui_theme.gd`):** Generated 14 crisp 4x-supersampled `48×48` white-on-transparent industrial pictograms (`power`, `water`, `rations`, `parts`, `compute`, `habitat`, `unrest`, `suspicion`, `clock`, `population`, `informant`, `shadow`, `vault`, `monitor`), cached via `SiloUITheme.icon()` and tinted cleanly by semantic health colors.
+- [x] **Cutaway Lighting Calibration & Mobile Brightness Control (`data/sim_config.json`, `src/game/silo_stage.gd`, `src/ui/hud_overlays.gd`):** Lifted shift ambient floors (`[0.44, 0.48, 0.54]` work / `[0.28, 0.32, 0.39]` night + `mobile_ambient_boost: 0.14`) and wired live **Cutaway Brightness (`85%–160%`)** controls in `MODE [M]` so rooms remain legible on phones at normal ~50% brightness.
+- [x] **Responsive Android Touch Layout & Camera Gesture Guard (`src/game/silo_stage.gd`, `src/game/cutaway_camera.gd`, `src/ui/tactical_hud.gd`, `src/ui/inspector_panel.gd`, `src/ui/hud_overlays.gd`):** Auto-detects mobile/Android (`1.18` brightness, `1.40` UI scale, Touch Layout), enforces `>= 48px` touch targets across Row 1 controls, 8 Top-Bar metric pills, 10 Level Rail buttons, and 8 Console tabs (`4×2` responsive grid), provides a `CLOSE` drawer header + auto-collapsed initial drawer on touch, adds `UI 100%–160%` scaling + `ScrollContainer` modal support, and switches room picking to release-only (`< 16px` travel & not pinching/dragging).
+- [x] **Dedicated IT Systems Monitor & Telemetry Engine (`src/sim/ops/telemetry_monitor.gd`, `src/sim/world/habitat_sim.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager.gd`, `src/ui/sparkline_graph.gd`, `src/ui/monitor_tab_view.gd`):** Added rolling `0.25`-cycle ring-buffer history (`48` samples / 12-cycle window), live Production vs. Drain driver breakdowns, clickable root-cause diagnostics (`GO L09`, `GO L06`, etc.), and a filterable chronological IT System Log accessible via `MON [M]` or tapping any Top-Bar metric pill, with full determinism and `SaveManager` persistence.
+- [x] **Zero-Jargon De-Abbreviation & Diegetic Terminal Framing (`src/ui/tactical_hud.gd`, `src/ui/silo_ui_theme.gd`, `src/ui/*_tab_view.gd`):** Replaced unexplained Top-Bar/tab shorthands (`PWR`, `H2O/AIR`, `RAT`, `CMP`, `HAB`, `IT SUSP`, `14C`, `CYC`) with clickable icon pills and plain words (`Compute`, `Rations`, `Suspicion`, `Loyalty`, `Cycles`) framed in double-bevel metallic panels.
+- [x] **Headless Tests & Automated Live-Scene UAT (`tests/simulation/test_sprint7a_telemetry_icons_lighting.gd`, `tests/unit/test_stage_smoke.gd`, `tools/uat_runner.gd`):** Added 60 Sprint 7A assertions + 6 live-scene UAT scenarios (`S7A-IconsLoaded`, `S7A-BrightnessLift`, `S7A-SystemsMonitor`, `S7A-TouchLayout`, `S7A-DeAbbreviated`, `S7A-SaveLoadTelemetry`).
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`388/388` headless tests across 12 suites, `71/71` live-scene UAT checks across S0–S7A, `1,000-dweller` tick `2.518 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 481` lines and `telemetry_monitor.gd = 423` lines).
+- **Android APK (Local Preview Artifact):** `builds/silo_v2_v0.7.0-sprint7a.apk` built, signed, and verified with `apksigner` and `aapt2` (NOT committed or published yet).
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 7A Android & Desktop playtest gate; publishing `v0.7.0-sprint7a` and advancing to Sprint 7B.
+
+---
+
+## Completed Sprint: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Advanced Shadowcraft *(LOCKED — PHASE IV SIM-COMPLETE)*
+
+### Completed Deliverables
+- [x] **Data-Driven Sprint 6 Configs (`data/balance_config.json`, `project.godot`, `export_presets.cfg`):** Added `"sprint6"` block (`difficulty_presets` `archivist`/`director`/`puppetmaster`, `population_presets` `500`/`800`/`1200`, `shadow_perks`, `shadow_betrayal`, `generational_memory`, `informants_s6`, and `coalitions` blocs `order_bloc`, `deep_compact`, `civic_front`); bumped version to `0.6.0-sprint6` (`version/code=7`).
+- [x] **Generational Memory & Non-Reset Succession Baggage (`src/sim/ops/dynasty_politics.gd`, `src/sim/ops/vault_and_crises.gd`, `src/sim/people/shadow_network.gd`, `src/ui/hud_overlays.gd`, `src/ui/desk_tab_view.gd`):**
+  - Buried Vault dossiers and falsified IT reports persist across generational handovers (`buried_archive` + `inherited_baggage`), summarized inside the Legacy Vault Handover modal (`Inherited Perk` & `Inherited Baggage`) rather than wiping the slate clean.
+  - Past-generation secrets resurface as `active_cold_case` crises (`DESK!`) resolvable via `RE-BURY` (`CASE_SUPPRESS`), `DISOWN` (`CASE_DISOWN`), or `OWN IT` (`CASE_OWN`).
+- [x] **Shadow Specialization Perks & Disloyalty / Defection (`src/sim/people/shadow_network.gd`, `src/sim/ops/dynasty_politics.gd`, `src/ui/shadow_tab_view.gd`, `src/ui/inspector_panel.gd`):**
+  - Shadow task focus unlocks inheritable Gen 2+ Director Perks (`Ghost Archivist`, `Field Handler`, `Systems Architect`) shown in `SHADOW [U]` and Handover modals.
+  - Alienated or idle high-ambition IT Shadows build `betrayal_risk`; crossing `40%` flashes `SHAD!` with `REASSURE` or `PURGE SHADOW` actions, and hitting `100%` flips the heir into an emergent Whistleblower Agitator.
+- [x] **Informant Owed Favors & Security Mole Hunting (`src/sim/ops/dynasty_politics.gd`, `src/sim/people/shadow_network.gd`, `src/ui/network_tab_view.gd`):**
+  - Informants surface periodic `owed_favor` demands (`PAY FAVOR`) before doubling Security Mole flip risk; compromised moles leak Suspicion and halve `ORDER_COUNTER_RUMOR` relief until uncovered via `AUDIT (8C)` and countered via `STING MOLE (14C)`.
+- [x] **Department Coalitions (`src/sim/ops/dynasty_politics.gd`, `src/ui/heads_tab_view.gd`, `src/ui/inspector_panel.gd`):**
+  - Disgruntled or suspicious Department Heads form `ORDER & SECURITY BLOC`, `DEEP GUILD COMPACT`, or `CIVIC WELFARE FRONT` alliances (`HEADS!`) resolvable via `BROKER`, `SPLINTER`, or `CONCEDE`.
+- [x] **Difficulty Presets, Population Scaling & Deterministic Seeds (`src/sim/ops/campaign_director.gd`, `src/sim/people/dweller_store.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager.gd`, `src/ui/hud_overlays.gd`, `src/ui/tactical_hud.gd`, `src/game/silo_stage.gd`):**
+  - Added `MODE [M]` scenario setup (`ARCHIVIST` / `DIRECTOR` / `PUPPETMASTER`, `500` / `800` / `1200` dwellers, deterministic seed input + `RND SEED`), displayed on the top bar (`SEED #...`), persisted via `SaveManager`, and validated for bit-exact determinism and 30-cycle `Director` Campaign victory.
+- [x] **Headless Regression & Automated Live-Scene UAT (`tests/simulation/test_sprint6_generational_memory_coalitions.gd`, `tools/uat_runner.gd`):** Added 51 Sprint 6 unit/sim/balance assertions and 6 live-scene UAT scenarios (`S6-ScenarioSetup`, `S6-ShadowPerkBetrayal`, `S6-BaggageColdCase`, `S6-CoalitionBroker`, `S6-MoleHuntSting`, `S6-SaveLoadDynasty`), including `>= 12px` typography audit.
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`328/328` headless tests across 11 suites, `65/65` live-scene UAT checks across S0–S6, `1,000-dweller` tick `2.203 ms`, `0` global `rand*` calls in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 481` lines).
+- **Android APK (Local Preview Artifact):** `builds/silo_v2_v0.6.0-sprint6.apk` built, signed, and verified with `apksigner` and `aapt2` (NOT committed or published yet).
+- **Human Playtest Sign-Off:** Android hardware UAT (`v0.6.0-sprint6`) validated simulation depth and pivoted Phase V immediately to **Sprint 7A** (Android touch scaling `>= 48px`, cutaway ambient brightness & calibration slider, pictogram icon system replacing text abbreviations, and dedicated IT Systems Monitor; see **ADR-023**). Sprint 6 locked as Phase IV Sim-Complete without public release; moving to `feat/sprint-7a-visual-touch-icons-monitor`.
+
+---
+
+## Completed Sprint: Sprint 5B — Multi-Front Day-Job Tickets, Spine Logistics, Tier Power Breakers & Rival Counter-Espionage *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Data-Driven Sprint 5B Configs (`data/it_incidents.json`, `data/balance_config.json`):** Added recurring IT tickets (`badge_ration_sync`, `council_compliance_audit`, `pump_sensor_recal`, `recurring_cadence_cycles: 2.6`), Multi-Front Oversight Neglect thresholds/penalties (`neglect_front_threshold: 2`), Rival Counter-Espionage parameters (`counter_espionage`), Spine Logistics fatigue/congestion tuning (`spine_logistics`), Sub-Sector Tier Breakers (`tier_breakers`: `crown_nonessential`, `mid_hab`, `deep_dorms`, `mw_shed_per_tier: 6.5`), and IT Core Overclock (`it_overclock`: `min_surplus_mw: 6.0`, `compute_regen_mult: 1.35`, `it_core_wear_mult: 1.85`).
+- [x] **Multi-Front Day-Job Engine (`src/sim/ops/it_operations.gd`, `src/ui/desk_tab_view.gd`, `src/ui/inspector_panel.gd`):** After Ticket #01 resolves, routine cross-departmental IT tickets spawn on cadence; ignoring `>= 2` departments opens `neglect_fronts` and escalates Suspicion/Unrest (`⚠ MULTI-FRONT OVERSIGHT PRESSURE`), cleared (`-1 front`) via transparent Honest filings, with `DESK!` badge surfacing active tickets, probes, and multi-front pressure.
+- [x] **Spine Congestion, Porter Fatigue & Stand-Down (`src/sim/people/dweller_store.gd`, `src/sim/world/habitat_sim.gd`, `src/sim/ops/shadow_ops.gd`, `src/ui/ops_tab_view.gd`):** Tracks cross-floor `spine_commuters` into `spine_congestion_pct` and `porter_fatigue_pct`, throttles Porter ration/parts deliveries by `-35%` at `>= 65%` fatigue, and adds `BIAS_REST` (`REST ROTATE`) with `0` upfront or ongoing Suspicion penalty to recover fatigue rapidly.
+- [x] **Sub-Sector Tier Breakers & IT Core Overclock (`src/sim/world/habitat_sim.gd`, `src/sim/core/world_state.gd`, `src/ui/ops_tab_view.gd`):** Added `CMD_TOGGLE_TIER_BREAKER` (dropping tier MW load, blacking out non-essential dorm/cafeteria bays, and draining target Head loyalty) coupled with `CMD_TOGGLE_IT_OVERCLOCK` (`>= 6.0 MW` grid surplus activates `+35%` Compute regen at `1.85x` `l03_it_core` wear and `+1.8` Suspicion/Cycle).
+- [x] **Rival Counter-Espionage (`src/sim/ops/counter_espionage.gd`, `src/sim/core/save_manager.gd`, `src/ui/desk_tab_view.gd`, `src/ui/inspect_tab_view.gd`):** Added Signature Audit Probes triggered on falsified IT signatures (`>= 32%` Suspicion) or high heat (`>= 50%`) with `SCRUB` (`PROTO_SPOOF`), `DEFLECT` (`PROTO_WIRETAP`), and `ADMIT` responses, plus Canary Wiretap Traps (`>= 55%` Suspicion) with `CMD_CANCEL_WIRETAP` (`PULL WIRETAP SAFELY (2 CMP)`) in `INSP [I]`, atomic Save/Load & `compute_state_signature()` parity.
+- [x] **Headless & Live-Scene UAT Verification (`tests/simulation/test_sprint5b_day_job_logistics_breakers.gd`, `tools/uat_runner.gd`):** 36 new Sprint 5B assertions + 6 live-scene UAT checks (`S5B-TierBreakers`, `S5B-Overclock`, `S5B-PorterRest`, `S5B-RecurringDesk`, `S5B-AuditProbe`, `S5B-CanaryWiretap`) passing.
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** PASSED (`277/277` headless unit/sim/soak tests across 10 suites, `59/59` live-scene UAT checks across S0–S5B, `0` errors/warnings/leaks, `0` global `rand*` calls in `src/sim/`, `0` audio references).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.5.5-sprint5b.apk` built, signed, and verified with `apksigner` and `aapt2`.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 5B desktop/Android playtest gate; advancing to Sprint 6.
+
+---
+
+## Completed Sprint: Sprint 4 — "First Watch" Campaign Prototype & Release Gate *(LOCKED)*
+- User sign-off recorded: `#2` (Campaign lock & Vault decryption) **PASS**, `#3` (Fixed-timestep & Act I pacing) **PASS**, `#4` (Atomic Save/Load calendar & state) **PASS**, `#5` (Mode Switcher -> Endless) **PASS**, `#1` (Android APK in-place upgrade over `v0.3.0-sprint3`) **deferred / assumed good**.
+- Clean commit `ec836c1` published with verified APK + UAT report (`v0.4.0-sprint4`, PR `#6`).
+
+---
+
+## Completed Sprint: Sprint 5 — Vertical Slice: "The Contested Spare-Parts Shipment" & Mediated Evidence *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Data-Driven Incident & Multi-Channel Balance Config (`data/it_incidents.json`):** Zero magic numbers; defines `contested_parts_shipment` on `l06_water_reservoir_tanks` vs. `l09_main_generator_cavern` (`deadline_cycles: 1.65`, `hold_extension_cycles: 0.55`, stakeholder stances, plain-language Cycle-1 prompt and Channel 1–3 briefs explaining `CCTV`, `Badge Logs`, and `Deep Word`, Honest / Alter / Expire trade-offs, and problem-first Vault hook).
+- [x] **Mediated IT Operations & Repair-Hold Engine (`src/sim/ops/it_operations.gd`, `src/sim/core/world_state.gd`, `src/sim/world/habitat_sim.gd`, `src/sim/core/save_manager.gd`, `src/sim/people/shadow_network.gd`):**
+  - `L06` begins in a CCTV blind spot with an active `repair_hold_cycles` window so Engineering genuinely waits for IT's verification rather than bypassing the choice.
+  - Multi-channel evidence model: **Sensor Trend** (falling pressure ±18% unverified), **CCTV & Badge Logs** (`CMD_REPAIR_CCTV_RELAY` / 10 CMP restores camera & badge swipes; an Informant physically in the blind room provides free `HUMAN EYES · INF` feed), and **Deep Informant Word** (0 CMP with a Deep Informant or 8 CMP contact query, cutting Labor ration-panic grievance by >50% when filing honestly).
+  - Three defensible filings (**File Honestly**, **Alter Report**, **Hold / Stall**), full atomic Save/Load & `WorldState.compute_state_signature()` parity, plus `ShadowNetwork.acknowledge_handover()` dictionary-aliasing fix preserving `vault_handover_log`.
+- [x] **M1/M2A/M2B Game-UI Hierarchy, Bundled Typography & Semantic Palette (`assets/fonts/*`, `src/ui/silo_ui_theme.gd`, `src/ui/hud_overlays.gd`, `src/ui/tactical_hud.gd`, `src/ui/inspector_panel.gd`, `src/ui/*_tab_view.gd`):**
+  - Bundled open-source `DejaVuSans` & `DejaVuSansMono` TTFs (`assets/fonts/`) with strict `>= 12px` body/meta floor and `>= 14px` framed section headers (`SiloUITheme`), 2-row non-clipping `80px` top bar, auto-sizing Cycle-1 banner (`HUDOverlays`), and widened `560px` right console.
+  - Modularized all 7 console tabs (`InspectTabView`, `OpsTabView`, `VaultTabView`, `ShadowTabView`, `NetworkTabView`, `HeadsTabView`, `DeskTabView`, all `< 450` lines) with 1-line plain-language intros, unified red/amber/green/cyan semantic highlighting, and synchronous `remove_child()` cleanup.
+  - Upgraded `DeskTabView` (`DESK [T]`) with `2×2` live Room/Dept/Global provenance (`[ROOM L06]`, `[ROOM L09]`, `[TOP BAR · GLOBAL]`, `[DEPT · HEADS [H]]`), side-by-side 3-column filing cards (`FILE HONESTLY`, `ALTER REPORT`, `HOLD & STALL`) with `CASE FOR` / `RISKS` visible without hover, Visible Consequences Briefing, and Signed IT Reports Ledger.
+- [x] **M1–M3 Cutaway Blind-Spot Polish (`src/game/room_bay_view.gd`, `src/game/silo_stage.gd`):**
+  - High-contrast unshaded crimson `CCTV OFFLINE · SENSOR` (`#FF3B36`) & cyan `HUMAN EYES · INF` (`#4BC8D6`) cutaway chips, non-truncating room bay title tags (`[POWERED]` preserved cleanly across `1×1` & `2×2` rooms), and `0.34` focus zoom on `l09_main_generator_cavern`.
+- [x] **M3 Onboarding Documentation, Extended Automated Tests, Rendered Screenshots & Local APK (`docs/DECISIONS.md`, `docs/ONBOARDING_LESSONS.md`, `docs/ROADMAP.md`, `tests/unit/test_stage_smoke.gd`, `tools/uat_runner.gd`, `tools/capture_uat_screens.gd`):**
+  - Added **ADR-020** (`docs/DECISIONS.md`), synthesized Sprint 5 UI/copy takeaways in `docs/ONBOARDING_LESSONS.md`, and linked lessons into Sprint 5, Sprint 7, and Sprint 10 of `docs/ROADMAP.md`.
+  - Extended unit tests (`241/241` across 9 suites) and live-scene UAT (`53/53` across S0–S5, incl. `S4-HandoverLog`, `S5-Typography`, `S5-SemanticColors`, `S5-DeskComparison`, `S5-Provenance`, `S5-PlainCopy`), plus `1600×900` Vulkan screenshot harness `tools/capture_uat_screens.gd` and verified local APK `builds/silo_v2_v0.5.1-sprint5.apk`.
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** PASSED (`241/241` headless unit/sim/soak tests across 9 suites, `53/53` live-scene UAT checks across S0–S5, `10/10` rendered `1600×900` Vulkan screenshots verified, `0` errors/warnings/leaks, `0` global `rand*` calls in `src/sim/`, `0` audio references).
+- **Known Issues:** None blocking.
+- **User Playtest & Lock-In:** Sprint 5 locked after desktop UAT + M1–M3 game-UI, semantic color, plain-language copy, and side-by-side Ticket #01 overhaul; advancing to Sprint 5B.

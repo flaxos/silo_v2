@@ -4,7 +4,8 @@
   "quota_budget": {
     "sprint_0_max_generations": 13,
     "vertical_slice_target_generations": 17,
-    "notes": "Includes 4 targeted lore-authentic specialty backdrops (seamless Spine chasm, Crown Cafeteria w/ Surface Screen, Security Jail, Colossal Generator Cavern) plus Style-A Art Pack 1."
+    "sprint_8_max_generations": 8,
+    "notes": "Includes 4 targeted lore-authentic specialty backdrops (seamless Spine chasm, Crown Cafeteria w/ Surface Screen, Security Jail, Colossal Generator Cavern), Style-A Art Pack 1, and Sprint 8 Art Pack 2 (6 tier rooms + diversity 3x3 portraits + 3x2 decal prop sheet)."
   },
   "assets": [
     {
@@ -197,6 +198,167 @@
       "normal_strength": 2.6,
       "emission_threshold": 0.68,
       "prompt_subject": "colossal double-height subterranean main steam/geothermal turbine generator cavern anchoring the bottom of the silo with giant riveted turbine housing, copper coils, towering steam pipes, two-tier grated catwalks, and warm floodlights"
+    },
+    {
+      "id": "portraits_crowd_agitators_sheet",
+      "kind": "portrait_sheet",
+      "tier": "characters",
+      "raw_path": "art/raw/portraits_crowd_agitators_sheet_raw.png",
+      "out_dir": "assets/portraits",
+      "grid": [3, 3],
+      "cells": [
+        "portrait_crowd_agitator_deep",
+        "portrait_crowd_informant_porter",
+        "portrait_crowd_whistleblower",
+        "portrait_crowd_agitator_hydro",
+        "portrait_crowd_shadow_security",
+        "portrait_crowd_shadow_council",
+        "portrait_crowd_shadow_medical",
+        "portrait_crowd_shadow_engineering",
+        "portrait_crowd_informant_splicer"
+      ],
+      "target_size": [256, 256],
+      "cell_inset_px": 5,
+      "generate_normal": false,
+      "generate_emission": false,
+      "generate_godot_tres": false,
+      "palette_harmonize_strength": 0.10,
+      "prompt_subjects": "Sprint 2 3x3 contact sheet: deep boiler agitator, porter informant, whistleblower archivist, hydroponics union agitator, rival security/council/medical/engineering shadows, down-deep splicer informant"
+    },
+    {
+      "id": "room_crown_clinic",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_crown_clinic_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.2,
+      "emission_threshold": 0.70,
+      "prompt_subject": "sterile-industrial subterranean hospital and clinic ward with riveted steel medical cots, hung fabric privacy curtains, glass-fronted steel apothecary medicine cabinets, cool cyan-white overhead surgical fixtures, warm sodium wall sconces, tiled concrete floor, and a glowing vital-signs CRT monitor console on the right bulkhead"
+    },
+    {
+      "id": "room_security_post",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_security_post_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.5,
+      "emission_threshold": 0.68,
+      "prompt_subject": "armored subterranean Security HQ enforcement command post featuring a heavy reinforced poured-concrete command desk, a bank of glowing phosphor-green and amber CCTV surveillance CRTs mounted on dark gunmetal racks, steel tactical locker cabinets, heavy iron turnstile gate on the left, and warm caged ceiling lamps"
+    },
+    {
+      "id": "room_deep_workshop",
+      "kind": "room_backdrop",
+      "tier": "deep_mechanical",
+      "raw_path": "art/raw/room_deep_workshop_raw.png",
+      "out_dir": "assets/rooms/deep_mechanical",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.6,
+      "emission_threshold": 0.70,
+      "prompt_subject": "heavy deep-level subterranean engineering machine shop featuring bolted cast-iron metal lathes, overhead steel I-beam chain hoist pulley, oil-stained workbenches with organized wrench pegboards, spare riveted turbine gears strapped on pallets, caged warm amber drop lamps, and a recessed cyan diagnostic CRT terminal on the right wall"
+    },
+    {
+      "id": "room_deep_foundry",
+      "kind": "room_backdrop",
+      "tier": "deep_mechanical",
+      "raw_path": "art/raw/room_deep_foundry_raw.png",
+      "out_dir": "assets/rooms/deep_mechanical",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.7,
+      "emission_threshold": 0.66,
+      "prompt_subject": "cavernous deep-level subterranean scrap reclamation foundry and excavation bay with a heavy riveted iron smelting furnace glowing molten amber-orange behind protective grates, iron slag chutes, salvaged steel I-beams, soot-weathered concrete arches, overhead exhaust hood ductwork, and warm sodium caged work lamps"
+    },
+    {
+      "id": "room_crown_council_chamber",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_crown_council_chamber_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.3,
+      "emission_threshold": 0.72,
+      "prompt_subject": "austere subterranean Council Chamber and Mayor assembly hall featuring tall ribbed poured-concrete arches, tiered dark steel-and-oak council benches, elevated central speaker podium, warm recessed sodium wall sconces, and a recessed backlit panoramic Silo sector blueprint status display board on the rear concrete wall"
+    },
+    {
+      "id": "room_topside_sensor_dome",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_topside_sensor_dome_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.5,
+      "emission_threshold": 0.66,
+      "prompt_subject": "armored subterranean Topside Airlock and Surface Sensor Dome chamber featuring a massive circular bolted steel airlock decontamination bulkhead on the left, heavy vertical atmospheric pressure manifold pipes, a recessed glowing cyan surface-optics radar CRT console on the right wall, and caged amber and cyan status beacons"
+    },
+    {
+      "id": "portraits_diversity_sheet",
+      "kind": "portrait_sheet",
+      "tier": "characters",
+      "raw_path": "art/raw/portraits_diversity_sheet_raw.png",
+      "out_dir": "assets/portraits",
+      "grid": [3, 3],
+      "cells": [
+        "portrait_div_elder_council",
+        "portrait_div_clinic_nurse",
+        "portrait_div_young_porter",
+        "portrait_div_deep_welder",
+        "portrait_div_hydro_botanist",
+        "portrait_div_security_warden",
+        "portrait_div_it_archivist",
+        "portrait_div_foundry_smith",
+        "portrait_div_mid_teacher"
+      ],
+      "target_size": [256, 256],
+      "cell_inset_px": 5,
+      "generate_normal": false,
+      "generate_emission": false,
+      "generate_godot_tres": false,
+      "palette_harmonize_strength": 0.10,
+      "prompt_subjects": "Row 1: (1) weathered 64s senior council clerk woman in charcoal wool vest with spectacles, (2) calm 34s hospital clinic nurse man in muted grey-teal medical smock, (3) determined 22s young porter runner woman with knit cap and canvas strap; Row 2: (4) scarred 42s deep-deck pipe welder man with welding goggles pushed onto forehead, (5) observant 36s hydroponics botanist woman in dusty olive apron, (6) stoic 52s security warden woman in slate reinforced collar; Row 3: (7) sharp 48s IT tape archivist man illuminated by subtle phosphor green glow, (8) soot-streaked 44s foundry smith woman in heavy leather-and-canvas apron, (9) kind 39s mid-deck school teacher man in faded slate coveralls"
+    },
+    {
+      "id": "props_decals_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_decals_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "decal_grime_stain",
+        "decal_riot_graffiti",
+        "decal_barricade_scrap",
+        "decal_spark_conduit",
+        "decal_warning_hazard",
+        "decal_steam_vent"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.3,
+      "emission_threshold": 0.68,
+      "prompt_items": "Row 1 left: jagged dark oil and rust grime drip stain cluster on a cracked metal plate; Row 1 center: weathered rebellious concrete wall stencil and red-amber protest smear stripes (no readable letters or words); Row 1 right: makeshift welded scrap iron doorway barricade with crossed steel beams and sandbags; Row 2 left: ruptured armored wall electrical junction conduit box arcing bright amber-white sparks; Row 2 center: bent industrial yellow-and-black hazard stripe floor stanchion barrier with a small glowing amber light; Row 2 right: corroded riveted high-pressure steam manifold valve venting pale grey vapor plume"
     }
   ]
 }

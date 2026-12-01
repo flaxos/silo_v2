@@ -1,0 +1,454 @@
+class_name CrowdRenderer
+extends Node2D
+## High-performance MultiMeshInstance2D renderer for 500-1,200 persistent dwellers & Porters (ADR-003).
+## Splits instances cleanly into Back (behind central Spine truss core & on rear gallery)
+## and Front (inside rooms, on landings, and on front double-helix stair flights).
+## Zero per-citizen scene nodes!
+
+const CITIZEN_SIZE := Vector2(26.0, 46.0)
+const PORTER_SIZE := Vector2(32.0, 46.0)
+
+const DEPT_COLORS: Array[Color] = [
+	Color(0.84, 0.74, 0.52, 1.0), # 0: Council (warm gold-slate)
+	Color(0.42, 0.64, 0.88, 1.0), # 1: Security (tactical steel-blue)
+	Color(0.76, 0.90, 0.90, 1.0), # 2: Medical (pale clinical mint)
+	Color(0.32, 0.88, 0.62, 1.0), # 3: IT (phosphor green)
+	Color(0.90, 0.56, 0.28, 1.0), # 4: Engineering (industrial rust-amber)
+	Color(0.70, 0.64, 0.56, 1.0), # 5: Deep Labor (weathered ochre-slate)
+]
+const COL_PORTER := Color(0.96, 0.76, 0.34, 1.0)
+const COL_AGGRIEVED := Color(0.96, 0.32, 0.26, 1.0)
+const COL_REVOKED := Color(0.72, 0.28, 0.78, 1.0)
+const COL_IT_SHADOW := Color(0.30, 1.0, 0.68, 1.0)
+const COL_INFORMANT := Color(0.28, 0.92, 0.98, 1.0)
+const COL_RIVAL_SHADOW := Color(0.98, 0.78, 0.34, 1.0)
+const COL_AGITATOR_HI := Color(1.0, 0.78, 0.22, 1.0)
+const COL_BACK_TINT := Color(0.55, 0.58, 0.64, 0.92)
+
+var _back_citizens: MultiMeshInstance2D
+var _front_citizens: MultiMeshInstance2D
+var _back_porters: MultiMeshInstance2D
+var _front_porters: MultiMeshInstance2D
+var _reticle_drawer: _SelectionReticle
+
+var _room_rects: Array[Rect2] = []
+var _room_levels: PackedInt32Array = PackedInt32Array()
+var _room_wings: PackedInt32Array = PackedInt32Array() # -1=left, 0=center_mega, +1=right
+var _spine_view: SpineShaftView
+var _floor_inset: float = 48.0
+var _world_positions: PackedVector2Array = PackedVector2Array()
+var _selected_dweller_id: int = -1
+
+var last_flashlight_count: int = 0
+var last_placard_count: int = 0
+var last_hurried_count: int = 0
+
+
+func setup(
+	room_order: Array[String],
+	room_rect_map: Dictionary,
+	rooms_dict: Dictionary,
+	spine: SpineShaftView,
+	max_population: int
+) -> void:
+	_spine_view = spine
+	_floor_inset = spine.floor_inset_from_bottom
+
+	var n_rooms := room_order.size()
+	_room_rects.resize(n_rooms)
+	_room_levels.resize(n_rooms)
+	_room_wings.resize(n_rooms)
+	for i in range(n_rooms):
+		var rid := room_order[i]
+		var r: Rect2 = room_rect_map.get(rid, Rect2())
+		_room_rects[i] = r
+		var rinfo: Dictionary = rooms_dict.get(rid, {})
+		var lvl := int(rinfo.get("level", 1))
+		var rspan := maxi(int(rinfo.get("row_span", 1)), 1)
+		# Dwellers walk on the ground floor of multi-story rooms (bottom level of row_span!)
+		_room_levels[i] = lvl + rspan - 1
+		var w_str := str(rinfo.get("wing", "left"))
+		if w_str == "left":
+			_room_wings[i] = -1
+		elif w_str == "right":
+			_room_wings[i] = 1
+		else:
+			_room_wings[i] = 0
+
+	var cap := maxi(max_population, 128)
+	_world_positions.resize(cap)
+
+	var citizen_tex := _build_silhouette_texture(false)
+	var porter_tex := _build_silhouette_texture(true)
+
+	# Back batches sit at global z_index = 3 (in front of Back Stairs @ z=2, BEHIND central core @ z=4!)
+	_back_citizens = _create_batch("BackCitizens", citizen_tex, CITIZEN_SIZE, cap, 3)
+	_back_porters = _create_batch("BackPorters", porter_tex, PORTER_SIZE, cap, 3)
+	# Front batches sit at global z_index = 7 (in front of rooms, landings, front stairs & gantry!)
+	_front_citizens = _create_batch("FrontCitizens", citizen_tex, CITIZEN_SIZE, cap, 7)
+	_front_porters = _create_batch("FrontPorters", porter_tex, PORTER_SIZE, cap, 7)
+
+	_reticle_drawer = _SelectionReticle.new()
+	_reticle_drawer.name = "CitizenReticle"
+	_reticle_drawer.z_as_relative = false
+	_reticle_drawer.z_index = 9
+	var rmat := CanvasItemMaterial.new()
+	rmat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_reticle_drawer.material = rmat
+	add_child(_reticle_drawer)
+
+
+func set_selected_dweller(dweller_id: int) -> void:
+	_selected_dweller_id = dweller_id
+	_reticle_drawer.queue_redraw()
+
+
+func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary = {}, sim_interp_dt: float = 0.0) -> void:
+	var n := dwellers.count
+	if _world_positions.size() < n:
+		_world_positions.resize(n)
+
+	var bc_mm := _back_citizens.multimesh
+	var fc_mm := _front_citizens.multimesh
+	var bp_mm := _back_porters.multimesh
+	var fp_mm := _front_porters.multimesh
+	if bc_mm.instance_count < n:
+		bc_mm.instance_count = n
+		fc_mm.instance_count = n
+		bp_mm.instance_count = n
+		fp_mm.instance_count = n
+
+	var bc_i := 0
+	var fc_i := 0
+	var bp_i := 0
+	var fp_i := 0
+
+	var spine_hw := _spine_view.spine_width * 0.5
+	var helix_r := spine_hw * 0.656
+	var pulse := 0.5 + 0.5 * sin(elapsed_time * 6.5)
+	var interp_base := sim_interp_dt / 15.36
+	var interp_porter := sim_interp_dt / 23.04
+	var markers: Array[Dictionary] = []
+	var flashlights: Array[Dictionary] = []
+	var placards: Array[Dictionary] = []
+	last_flashlight_count = 0
+	last_placard_count = 0
+	last_hurried_count = 0
+
+	for i in range(n):
+		var cur := dwellers.current_room_idx[i]
+		var tgt := dwellers.target_room_idx[i]
+		var porter := dwellers.is_porter[i] == 1
+		var prog := clampf(dwellers.travel_progress[i] + (interp_porter if porter else interp_base), 0.0, 1.0) if cur != tgt else dwellers.travel_progress[i]
+		var slot_x := dwellers.room_slot_x[i]
+
+		var pos := Vector2.ZERO
+		var is_front := true
+		var facing := 1.0
+		var rid_cur := dwellers.room_ids[cur]
+		var rinfo_cur: Dictionary = rooms.get(rid_cur, {})
+		var c_state := str(rinfo_cur.get("crisis_state", VaultAndCrises.CRISIS_NONE))
+		var p_state := str(rinfo_cur.get("power_state", WorldState.POWER_POWERED))
+		var d_locked := bool(rinfo_cur.get("door_locked", false))
+		var hurried := d_locked or p_state == WorldState.POWER_EMERGENCY or c_state == VaultAndCrises.CRISIS_RIOT or c_state == VaultAndCrises.CRISIS_RAID
+
+		if cur == tgt:
+			# Inside room: gentle living idle stroll (or tight agitated crowd gathering during Strike/Riot!)
+			var rr := _room_rects[cur]
+			var py := rr.end.y - _floor_inset
+			if c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT:
+				var tight_x := slot_x * rr.size.x * 0.34
+				var jitter := sin(elapsed_time * 4.8 + float(i) * 1.9) * 14.0
+				var px := clampf(rr.get_center().x + tight_x + jitter, rr.position.x + 88.0, rr.end.x - 88.0)
+				py -= absf(sin(elapsed_time * 7.5 + float(i))) * (5.5 if c_state == VaultAndCrises.CRISIS_RIOT else 3.2)
+				pos = Vector2(px, py)
+				facing = -1.0 if tight_x > 0.0 else 1.0
+			else:
+				var drift := sin(elapsed_time * (0.55 + float(i % 7) * 0.08) + float(i) * 1.37) * 26.0
+				var px := clampf(rr.get_center().x + slot_x * rr.size.x + drift, rr.position.x + 76.0, rr.end.x - 76.0)
+				pos = Vector2(px, py)
+				facing = 1.0 if cos(elapsed_time * 0.55 + float(i) * 1.37) >= 0.0 else -1.0
+		else:
+			var ra := _room_rects[cur]
+			var rb := _room_rects[tgt]
+			var lvl_a := _room_levels[cur]
+			var lvl_b := _room_levels[tgt]
+			var wing_a := _room_wings[cur]
+			var wing_b := _room_wings[tgt]
+
+			var start_x := clampf(ra.get_center().x + slot_x * ra.size.x, ra.position.x + 76.0, ra.end.x - 76.0)
+			var end_x := clampf(rb.get_center().x + slot_x * rb.size.x, rb.position.x + 76.0, rb.end.x - 76.0)
+			var start_y := ra.end.y - _floor_inset
+			var end_y := rb.end.y - _floor_inset
+
+			if lvl_a == lvl_b:
+				# Same floor horizontal traversal: through side-on doorways and Rear Circular Gallery!
+				var px := lerpf(start_x, end_x, prog)
+				pos = Vector2(px, start_y)
+				facing = 1.0 if end_x >= start_x else -1.0
+				# Crossing inside Spine shaft between wings -> visibly walk along Rear Circular Gallery behind core!
+				if wing_a != wing_b and absf(px) < helix_r:
+					is_front = false
+			else:
+				# Multi-floor climb/descent along the continuous Curved Double-Helix Spine!
+				var helix_idx := i & 1
+				var spine_lvl_a := mini(lvl_a, 9)
+				var spine_lvl_b := mini(lvl_b, 9)
+				var entry_pt := _spine_view.sample_helix_point(float(spine_lvl_a), helix_idx)["pos"] as Vector2
+				var exit_pt := _spine_view.sample_helix_point(float(spine_lvl_b), helix_idx)["pos"] as Vector2
+
+				if prog < 0.20:
+					var u := prog / 0.20
+					var px := lerpf(start_x, entry_pt.x, u)
+					var py := lerpf(start_y, entry_pt.y, u)
+					pos = Vector2(px, py)
+					facing = 1.0 if entry_pt.x >= start_x else -1.0
+					if absf(px) < helix_r and signf(start_x) != signf(entry_pt.x):
+						is_front = false
+				elif prog < 0.80:
+					var u := (prog - 0.20) / 0.60
+					var lf := lerpf(float(spine_lvl_a), float(spine_lvl_b), u)
+					var sample := _spine_view.sample_helix_point(lf, helix_idx)
+					pos = sample["pos"]
+					is_front = bool(sample["is_front"])
+					# Subtle walking bob along stair steps
+					pos.y -= absf(sin(u * 26.0 + float(i))) * 2.5
+					facing = 1.0 if (is_front == (spine_lvl_b > spine_lvl_a)) else -1.0
+				else:
+					var u := (prog - 0.80) / 0.20
+					var px := lerpf(exit_pt.x, end_x, u)
+					var py := lerpf(exit_pt.y, end_y, u)
+					pos = Vector2(px, py)
+					facing = 1.0 if end_x >= exit_pt.x else -1.0
+					if absf(px) < helix_r and signf(end_x) != signf(exit_pt.x):
+						is_front = false
+
+		# Walking stride vertical bob (hurried gait during alarms/lockdowns)
+		if cur != tgt:
+			var stride_hz := 15.0 if hurried else 9.5
+			var stride_amp := 3.6 if hurried else 2.2
+			pos.y -= absf(sin(elapsed_time * stride_hz + float(i) * 0.9)) * stride_amp
+		elif hurried:
+			pos.y -= absf(sin(elapsed_time * 13.0 + float(i) * 1.1)) * 2.4
+
+		if hurried:
+			last_hurried_count += 1
+
+		# Anchor figure feet cleanly onto y_floor
+		var half_h := (PORTER_SIZE.y if porter else CITIZEN_SIZE.y) * 0.5
+		var draw_pos := Vector2(pos.x, pos.y - half_h + 2.0)
+		_world_positions[i] = draw_pos
+
+		if is_front:
+			if (p_state == WorldState.POWER_BLACKOUT or p_state == WorldState.POWER_BROWNOUT) and flashlights.size() < 140:
+				flashlights.append({"pos": draw_pos, "facing": facing, "dim": p_state == WorldState.POWER_BROWNOUT})
+			if cur == tgt and (c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT) and (i % 2 == 0) and placards.size() < 96:
+				placards.append({"pos": draw_pos, "riot": c_state == VaultAndCrises.CRISIS_RIOT, "bob": sin(elapsed_time * 6.0 + float(i)) * 3.5})
+
+		# Determine jumpsuit color + covert role & grievance / badge-revoked tells
+		var rflag := int(dwellers.role_flags[i])
+		var base_col := COL_PORTER if porter else DEPT_COLORS[clampi(dwellers.department[i], 0, DEPT_COLORS.size() - 1)]
+		if (rflag & DwellerStore.ROLE_AGITATOR) != 0:
+			base_col = COL_AGGRIEVED.lerp(COL_AGITATOR_HI, pulse)
+			markers.append({"pos": draw_pos, "col": base_col, "size": 7.0})
+		elif (rflag & DwellerStore.ROLE_IT_SHADOW) != 0:
+			base_col = COL_IT_SHADOW
+			markers.append({"pos": draw_pos, "col": COL_IT_SHADOW, "size": 6.5})
+		elif (rflag & DwellerStore.ROLE_INFORMANT) != 0:
+			base_col = COL_INFORMANT
+			markers.append({"pos": draw_pos, "col": COL_INFORMANT, "size": 5.0})
+		elif (rflag & DwellerStore.ROLE_RIVAL_SHADOW) != 0:
+			base_col = base_col.lerp(COL_RIVAL_SHADOW, 0.48)
+		elif (dwellers.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
+			base_col = base_col.lerp(COL_REVOKED, 0.65)
+		elif dwellers.grievance[i] > 65.0:
+			var heat := clampf((dwellers.grievance[i] - 65.0) / 35.0, 0.0, 0.85)
+			base_col = base_col.lerp(COL_AGGRIEVED, heat)
+		if not is_front:
+			base_col = base_col * COL_BACK_TINT
+
+		var lean := (-0.14 * facing) if hurried else 0.0
+		var xform := Transform2D(Vector2(facing, 0.0), Vector2(lean, 1.0), draw_pos)
+		if porter:
+			if is_front:
+				fp_mm.set_instance_transform_2d(fp_i, xform)
+				fp_mm.set_instance_color(fp_i, base_col)
+				fp_i += 1
+			else:
+				bp_mm.set_instance_transform_2d(bp_i, xform)
+				bp_mm.set_instance_color(bp_i, base_col)
+				bp_i += 1
+		else:
+			if is_front:
+				fc_mm.set_instance_transform_2d(fc_i, xform)
+				fc_mm.set_instance_color(fc_i, base_col)
+				fc_i += 1
+			else:
+				bc_mm.set_instance_transform_2d(bc_i, xform)
+				bc_mm.set_instance_color(bc_i, base_col)
+				bc_i += 1
+
+	bc_mm.visible_instance_count = bc_i
+	fc_mm.visible_instance_count = fc_i
+	bp_mm.visible_instance_count = bp_i
+	fp_mm.visible_instance_count = fp_i
+
+	last_flashlight_count = flashlights.size()
+	last_placard_count = placards.size()
+	_reticle_drawer.markers = markers
+	_reticle_drawer.flashlights = flashlights
+	_reticle_drawer.placards = placards
+	if _selected_dweller_id >= 0 and _selected_dweller_id < n:
+		_reticle_drawer.target_pos = _world_positions[_selected_dweller_id]
+		_reticle_drawer.active = true
+	else:
+		_reticle_drawer.active = false
+	_reticle_drawer.queue_redraw()
+
+
+func pick_citizen_at(world_pos: Vector2, max_radius: float = 26.0) -> int:
+	var best_idx := -1
+	var best_d2 := max_radius * max_radius
+	for i in range(_world_positions.size()):
+		var d2 := world_pos.distance_squared_to(_world_positions[i])
+		if d2 < best_d2:
+			best_d2 = d2
+			best_idx = i
+	return best_idx
+
+
+func get_citizen_world_pos(dweller_id: int) -> Vector2:
+	if dweller_id >= 0 and dweller_id < _world_positions.size():
+		return _world_positions[dweller_id]
+	return Vector2.ZERO
+
+
+func _create_batch(node_name: String, tex: Texture2D, quad_size: Vector2, capacity: int, z: int) -> MultiMeshInstance2D:
+	var quad := QuadMesh.new()
+	quad.size = quad_size
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_2D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = capacity
+	mm.visible_instance_count = 0
+
+	var inst := MultiMeshInstance2D.new()
+	inst.name = node_name
+	inst.multimesh = mm
+	inst.texture = tex
+	inst.z_as_relative = false
+	inst.z_index = z
+	add_child(inst)
+	return inst
+
+
+func _build_silhouette_texture(with_pack: bool) -> ImageTexture:
+	## Creates a crisp hand-inked-style industrial worker/porter silhouette texture
+	## (light neutral body tinted per-instance + dark ink outline + cargo pack for Porters).
+	var w := 32 if with_pack else 26
+	var h := 46
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	var cx := w / 2 + (2 if with_pack else 0)
+	var ink := Color(0.08, 0.10, 0.12, 1.0)
+	var suit := Color(0.92, 0.93, 0.94, 1.0)
+	var skin := Color(0.84, 0.76, 0.68, 1.0)
+	var pack_col := Color(0.76, 0.66, 0.48, 1.0)
+
+	# Helper lambda to paint a filled rectangle safely
+	var fill_rect := func(x0: int, y0: int, rw: int, rh: int, col: Color) -> void:
+		for yy in range(maxi(0, y0), mini(h, y0 + rh)):
+			for xx in range(maxi(0, x0), mini(w, x0 + rw)):
+				img.set_pixel(xx, yy, col)
+
+	# Porter heavy back pack-frame
+	if with_pack:
+		fill_rect.call(cx - 13, 10, 10, 22, ink)
+		fill_rect.call(cx - 12, 11, 8, 20, pack_col)
+		fill_rect.call(cx - 12, 17, 8, 2, ink)
+		fill_rect.call(cx - 12, 23, 8, 2, ink)
+
+	# Head + dark outline
+	fill_rect.call(cx - 4, 4, 9, 9, ink)
+	fill_rect.call(cx - 3, 5, 7, 7, skin)
+	# Cap/hair top band
+	fill_rect.call(cx - 3, 5, 7, 2, ink)
+
+	# Torso coveralls
+	fill_rect.call(cx - 6, 13, 13, 18, ink)
+	fill_rect.call(cx - 5, 14, 11, 16, suit)
+	# Belt line
+	fill_rect.call(cx - 5, 25, 11, 2, ink)
+
+	# Legs / boots
+	fill_rect.call(cx - 5, 31, 5, 14, ink)
+	fill_rect.call(cx + 1, 31, 5, 14, ink)
+	fill_rect.call(cx - 4, 31, 3, 11, suit.darkened(0.18))
+	fill_rect.call(cx + 2, 31, 3, 11, suit.darkened(0.18))
+
+	# QuadMesh in Godot 2D MultiMeshInstance2D maps UV v=0 to +Y (bottom on screen)
+	# and v=1 to -Y (top on screen). Flip vertically so boots stand on the floor!
+	img.flip_y()
+	return ImageTexture.create_from_image(img)
+
+
+class _SelectionReticle extends Node2D:
+	var active: bool = false
+	var target_pos: Vector2 = Vector2.ZERO
+	var markers: Array[Dictionary] = []
+	var flashlights: Array[Dictionary] = []
+	var placards: Array[Dictionary] = []
+
+	func _draw() -> void:
+		for fl in flashlights:
+			var fp: Vector2 = fl["pos"]
+			var dir: float = float(fl["facing"])
+			var dim: bool = bool(fl["dim"])
+			var beam_origin := fp + Vector2(dir * 7.0, -4.0)
+			var alpha_near := 0.14 if dim else 0.28
+			var beam := PackedVector2Array([
+				beam_origin,
+				beam_origin + Vector2(dir * 46.0, -14.0),
+				beam_origin + Vector2(dir * 46.0, 14.0),
+			])
+			draw_colored_polygon(beam, Color(1.0, 0.94, 0.76, alpha_near))
+		for pl in placards:
+			var pp: Vector2 = pl["pos"]
+			var bob: float = float(pl["bob"])
+			var is_riot: bool = bool(pl["riot"])
+			var base := pp + Vector2(0.0, -18.0 + bob)
+			draw_line(base, base + Vector2(0.0, -24.0), Color(0.55, 0.44, 0.30, 0.95), 2.2)
+			var sign_col := Color(0.95, 0.24, 0.20, 0.96) if is_riot else Color(0.94, 0.72, 0.24, 0.96)
+			var sign_rect := Rect2(base + Vector2(-12.0, -34.0), Vector2(24.0, 13.0))
+			draw_rect(sign_rect, sign_col, true)
+			draw_rect(sign_rect, Color(0.08, 0.10, 0.12, 0.95), false, 1.5)
+			draw_line(sign_rect.position + Vector2(4.0, 6.5), sign_rect.end - Vector2(4.0, 6.5), Color(0.10, 0.10, 0.12, 0.9), 2.0)
+		for m in markers:
+			var p: Vector2 = m["pos"]
+			var c: Color = m["col"]
+			var sz: float = float(m["size"])
+			var top := p + Vector2(0.0, -34.0)
+			var pts := PackedVector2Array([
+				top + Vector2(0.0, -sz),
+				top + Vector2(sz * 0.78, 0.0),
+				top + Vector2(0.0, sz),
+				top + Vector2(-sz * 0.78, 0.0),
+			])
+			draw_colored_polygon(pts, c)
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.05, 0.07, 0.09, 0.9), 1.4)
+		if not active:
+			return
+		var col := Color(0.28, 0.92, 0.58, 0.96)
+		var r := Rect2(target_pos - Vector2(20.0, 28.0), Vector2(40.0, 56.0))
+		var b := 9.0
+		# Four crisp tactical corner brackets
+		draw_line(r.position, r.position + Vector2(b, 0), col, 2.2)
+		draw_line(r.position, r.position + Vector2(0, b), col, 2.2)
+		draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x - b, r.position.y), col, 2.2)
+		draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.position.y + b), col, 2.2)
+		draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x + b, r.end.y), col, 2.2)
+		draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x, r.end.y - b), col, 2.2)
+		draw_line(r.end, r.end - Vector2(b, 0), col, 2.2)
+		draw_line(r.end, r.end - Vector2(0, b), col, 2.2)
