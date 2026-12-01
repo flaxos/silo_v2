@@ -55,8 +55,15 @@ func advance(real_delta_seconds: float) -> int:
 	## Returns the number of whole Watch Cycles completed during this step.
 	if paused or real_delta_seconds <= 0.0 or speed_multiplier <= 0.0:
 		return 0
+	return advance_sim_seconds(real_delta_seconds * speed_multiplier)
 
-	var sim_dt := real_delta_seconds * speed_multiplier
+
+func advance_sim_seconds(sim_dt: float) -> int:
+	## Advances the clock by exact simulated seconds (used by fixed-timestep loop so
+	## 1x/2x/4x speeds and 30/60/120 FPS execute identical fixed simulation increments).
+	if paused or sim_dt <= 0.0:
+		return 0
+
 	sim_elapsed_seconds += sim_dt
 	phase += sim_dt / seconds_per_cycle
 

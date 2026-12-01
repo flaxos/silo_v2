@@ -1,6 +1,9 @@
 # Godot 4 cache & local editor files
 .godot/
 *.tmp
+builds/
+*.apk
+*.aab
 
 # Python caches
 __pycache__/
