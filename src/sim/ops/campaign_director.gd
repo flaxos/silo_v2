@@ -68,6 +68,39 @@ func configure(campaign_cfg: Dictionary, p_mode: String = MODE_CAMPAIGN, p_unloc
 	endless_handoff_count = 0
 
 
+func get_tab_unlock_cycle(tab_idx: int) -> int:
+	match tab_idx:
+		0, 1, 6, 7: # INSP, OPS, DESK, MON
+			return 1
+		2: # VAULT
+			return 2
+		5: # HEADS
+			return 2
+		3: # SHAD
+			return 3
+		4: # NET
+			return 4
+	return 1
+
+
+func is_tab_introduced(ws: WorldState, tab_idx: int) -> bool:
+	if unlock_all_protocols or mode == MODE_ENDLESS or ws == null:
+		return true
+	var cur_cycle := ws.clock.total_cycles + 1
+	if cur_cycle >= get_tab_unlock_cycle(tab_idx):
+		return true
+	match tab_idx:
+		2:
+			return ws.vault.audit_active or ws.vault.get_active_dossier_count() > 0 or not ws.vault.relics.is_empty() or not ws.vault.active_topside_dilemma.is_empty()
+		3:
+			return not ws.network.it_shadow.is_empty() or ws.network.can_voluntary_succession()
+		4:
+			return not ws.network.informants.is_empty() or not ws.network.agitators.is_empty()
+		5:
+			return not ws.dynasty.active_coalition.is_empty()
+	return false
+
+
 func get_protocols() -> Array[Dictionary]:
 	return _protocols
 

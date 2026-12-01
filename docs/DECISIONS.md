@@ -231,6 +231,18 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   4. **Deterministic IT Systems Monitor (`src/sim/ops/telemetry_monitor.gd`, `src/ui/sparkline_graph.gd`, `src/ui/monitor_tab_view.gd`, `src/sim/core/save_manager.gd`):** Added `TelemetryMonitor` (`0` SceneTree deps, `0` RNG calls) recording `0.25`-cycle samples (`48`-point 12-cycle history), live Production vs. Drain driver breakdowns, actionable room-linked root causes, and categorized chronological logs persisted in `SaveManager`, surfaced via a new 8th tab `MON [M]` and clickable Top-Bar icon Metric Pills.
 - **Consequences:** All `388/388` headless tests (`2.518 ms` 1,000-dweller tick), `71/71` live-scene UAT assertions, zero-RNG/zero-audio guardrails, `< 500`-line module caps, and signed Android APK export/verification (`v0.7.0-sprint7a`) pass cleanly prior to Android/Desktop human playtest review.
 
+## ADR-025: Sprint 7B Strategic Cutaway Lenses, Fuzzy Search Palette, Staged Disclosure, Smart Auto-Pause & Multi-Slot Saves
+- **Date:** Sprint 7B
+- **Status:** Accepted
+- **Context:** With Sprint 7A locking in Android touch scaling, cutaway brightness, pictogram icons, and the IT Systems Monitor, players still needed rapid navigation across 31 rooms and 800–1,200 dwellers, whole-Silo visual diagnosis overlays, progressive onboarding clarity during Act I, edge-triggered tactical auto-pauses, and safe multi-slot / rolling / Ironman persistence.
+- **Decision:**
+  1. **6 Strategic Cutaway Lenses (`src/game/room_bay_view.gd`, `src/game/silo_stage.gd`, `src/ui/tactical_hud.gd`):** Extended `RoomBayView._draw_overlays_on()` with uniform tint + border + bottom-left status badges (`LENS_NORMAL`..`LENS_INTEL`), selectable from a compact touch-responsive bottom Lens Bar or `F1–F6` hotkeys so power bottlenecks, machine wear, unrest clusters, CCTV blind spots, and wiretaps/locks read across all 10 levels in one glance.
+  2. **Unified Fuzzy Command & Search Palette (`src/ui/command_palette.gd`):** Added a modal palette (`Ctrl+K` / `FIND` button) indexing all rooms, Department Heads, IT Shadow, Agitators, citizens, Vault dossiers, Cold Cases, and Strategic Lenses using data-driven activation entries cleanly decoupled from `WorldState`.
+  3. **Campaign Progressive Tab Disclosure (`src/sim/ops/campaign_director.gd`, `src/ui/inspector_panel.gd`):** Introduces core ops (`INSP`, `OPS`, `DESK`, `MON`) immediately on Cycle 1 while softly dimming unintroduced Campaign tabs (`VAULT`, `HEADS` Cycle 2; `SHAD` Cycle 3; `NET` Cycle 4 or upon urgent signal) without ever locking players out, toggleable via `GUIDED TABS: ON / ALL`.
+  4. **Edge-Triggered Smart Auto-Pause (`src/sim/ops/auto_pause_rules.gd`, `src/sim/core/world_state.gd`):** Evaluates four latched tactical triggers (`pump_critical`, `agitator_emerged`, `suspicion_high`, `succession_ready`) — defaulting `enabled = false` in headless `WorldState` tests so 30-cycle soak runs never stall, and persisting rule state via `SaveManager`.
+  5. **Named Manual Slots, 3-Slot Cycle Autosaves & Ironman Mode (`src/sim/core/save_manager.gd`, `src/ui/save_slots_panel.gd`):** Generalized `SaveManager` to manage sanitized named JSON slots (`user://saves/*.json`), automatic rolling `autosave_1..3.json` rotation on live Watch Cycle boundaries, and single-slot `ironman_active.json` persistence without breaking existing `slot_1.json` fixtures.
+- **Consequences:** Delivers complete Sprint 7B operational QoL across both Desktop and `>= 48px` Touch layouts (`416/416` headless tests, `77/77` live-scene UAT, `2.667 ms` 1,000-dweller tick) ready for human playtest verification prior to Sprint 8 (Art Pack 2 & environmental storytelling).
+
 
 
 

@@ -1,18 +1,35 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 7A — Look & Feel Lock-In: Android Touch, Cutaway Brightness, Pictogram Icons & IT Systems Monitor (LOCKED — USER APPROVED ANDROID & DESKTOP PLAYTEST SIGN-OFF)
-PREVIOUS:      Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Scenario Setup (LOCKED — PHASE IV SIM-COMPLETE, PR #9)
-ART QUOTA:     Sprint 7A spent 0 / 0 AI image generations (14 procedural 48x48 RGBA pictograms compiled via generate_icons.py -> assets/icons/)
-TESTS:         388 passed, 0 failed across 12 suites (incl. 60 Sprint 7A tests; 0 script errors)
-AUTO UAT:      71 passed, 0 failed across S0-S7A live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.7.0-sprint7a.txt`)
-ANDROID APK:   builds/silo_v2_v0.7.0-sprint7a.apk (com.flaxos.silov2, versionCode=8, arm64-v8a/armeabi-v7a, signed & verified local preview — NOT published; 68M; SHA256 ed19d647a6c9943a0dfe623bee530feca27b8ce2936b1534d702822015304749)
-PERF:          1,000-dweller full WorldState.step() avg = 2.518 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: Sprint 7B — Strategic Cutaway Lenses, Fuzzy Search Palette, Progressive Disclosure, Smart Auto-Pause & Save Slots (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
+PREVIOUS:      Sprint 7A — Look & Feel Lock-In, Android Touch Scaling, Brightness, Pictogram Icons & IT Systems Monitor (LOCKED — USER APPROVED, APK v0.7.0-sprint7a PUBLISHED)
+ART QUOTA:     Sprint 7B spent 0 / 0 generations
+TESTS:         416 passed, 0 failed across 13 suites (incl. 28 Sprint 7B tests; 0 script errors)
+AUTO UAT:      77 passed, 0 failed across S0-S7B live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.7.5-sprint7b.txt`)
+ANDROID APK:   builds/silo_v2_v0.7.5-sprint7b.apk (com.flaxos.silov2, versionCode=9, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,000-dweller full WorldState.step() avg = 2.667 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
 ```
 
 ---
 
-## Active Sprint: Sprint 7A — Look & Feel Lock-In, Android Touch Ergonomics, Cutaway Brightness, Pictogram Icons & IT Systems Monitor *(LOCKED — USER APPROVED)*
+## Completed Sprint: Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs, Auto-Pause & Named/Rolling Saves *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Strategic Cutaway Lenses (`src/game/room_bay_view.gd`, `src/game/silo_stage.gd`, `src/ui/tactical_hud.gd`):** Added 6 live cutaway overlay modes (*Normal*, *Power & Breakers*, *Machinery Wear & Water*, *Civil Unrest Heatmap*, *CCTV Coverage & Blind Spots*, *Suspicion, Wiretaps & Locks*) controlled via the icon-tagged bottom Lens Bar (auto-scaled `>= 48px` in Touch Mode) or `F1–F6` hotkeys.
+- [x] **Unified Command & Search Palette (`src/ui/command_palette.gd`, `src/ui/tactical_hud.gd`, `src/game/silo_stage.gd`):** Added fuzzy search (`Ctrl+K` or `FIND` button) spanning all 31 rooms, 5 Department Heads, IT Shadow, Agitators, 800–1,200 dwellers, Vault dossiers, Cold Cases, and Strategic Lenses with instant Enter/tap jump.
+- [x] **Progressive Disclosure (`src/sim/ops/campaign_director.gd`, `src/ui/inspector_panel.gd`, `src/ui/save_slots_panel.gd`):** Stages advanced Campaign tabs (`VAULT` & `HEADS` Cycle 2, `SHAD` Cycle 3, `NET` Cycle 4 — or immediately when an item/crisis unlocks) while keeping all 8 tabs clickable anytime and offering a `GUIDED TABS: ON / ALL` toggle.
+- [x] **Smart Auto-Pause Engine (`src/sim/ops/auto_pause_rules.gd`, `src/sim/core/world_state.gd`, `src/ui/save_slots_panel.gd`):** Edge-triggered auto-pause watches *Pump/Generator/Scrubber Wear `>= 70%`*, *Emergent Agitator*, *IT Suspicion `>= 75%`*, and *Shadow Succession Ready* without re-pausing on manual resume or stalling headless soaks.
+- [x] **Named Save Slots, Rolling 3-Slot Cycle Autosaves & Ironman Mode (`src/sim/core/save_manager.gd`, `src/ui/save_slots_panel.gd`, `src/ui/hud_overlays.gd`):** Added `sanitize_slot_name`, `list_save_slots()`, rolling `autosave_1..3.json` rotation on live Watch Cycle rollovers, dedicated single-slot `ironman_active.json` mode, and full `SaveManager` state fidelity.
+- [x] **Headless Tests & Automated Live-Scene UAT (`tests/simulation/test_sprint7b_qol_lenses_autopause_saves.gd`, `tools/uat_runner.gd`):** Added 28 Sprint 7B tests + 6 live-scene UAT scenarios (`S7B-CutawayLenses`, `S7B-CommandPalette`, `S7B-ProgressiveTabs`, `S7B-SmartAutoPause`, `S7B-NamedRollingSaves`, `S7B-TouchAndFonts`).
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`416/416` headless tests across 13 suites, `77/77` live-scene UAT checks across S0–S7B, `1,000-dweller` tick `2.667 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 497` lines and `room_bay_view.gd = 456` / `auto_pause_rules.gd = 124` lines).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.7.5-sprint7b.apk` built, signed, and verified with `apksigner` and `aapt2`.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 7B; publishing `v0.7.5-sprint7b` and advancing to **Sprint 8 (Art Pack 2 & Reactive Cutaway Atmosphere)**.
+
+---
+
+## Completed Sprint: Sprint 7A — Look & Feel Lock-In, Android Touch Ergonomics, Cutaway Brightness, Pictogram Icons & IT Systems Monitor *(LOCKED — USER APPROVED)*
 
 ### Completed Deliverables
 - [x] **Deterministic Pictogram Icon System (`tools/art_pipeline/generate_icons.py`, `assets/icons/icon_*.png`, `src/ui/silo_ui_theme.gd`):** Generated 14 crisp 4x-supersampled `48×48` white-on-transparent industrial pictograms (`power`, `water`, `rations`, `parts`, `compute`, `habitat`, `unrest`, `suspicion`, `clock`, `population`, `informant`, `shadow`, `vault`, `monitor`), cached via `SiloUITheme.icon()` and tinted cleanly by semantic health colors.

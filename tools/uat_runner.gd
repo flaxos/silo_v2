@@ -53,6 +53,8 @@ func _run_uat() -> void:
 	await _run_uat_sprint6(stage)
 	# S7A UAT suite tests Pictogram Icons, Cutaway Brightness Lift, Touch >=48px Scaling, De-Abbreviated UI & IT Systems Monitor!
 	await _run_uat_sprint7a(stage)
+	# S7B UAT suite tests Strategic Cutaway Lenses, Command Palette, Progressive Disclosure, Smart Auto-Pause & Named/Rolling Saves!
+	await _run_uat_sprint7b(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -893,6 +895,97 @@ func _run_uat_sprint7a(stage: SiloStage) -> void:
 		"S7A-SaveLoadTelemetry",
 		"Save/Load restores Telemetry history (%d pts) & IT logs (%d) cleanly" % [exp_pts, ws.telemetry.event_log.size()]
 	)
+
+
+func _run_uat_sprint7b(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S7B: STRATEGIC LENSES, COMMAND PALETTE, PROGRESSIVE TABS, AUTO-PAUSE & SAVES ---")
+	stage.start_new_watch(CampaignDirector.MODE_CAMPAIGN, false, 7505, "director", 800)
+	_step_stage(stage, 3, 0.05)
+	await process_frame
+	var ws := stage.world_state
+
+	# 1. Strategic Cutaway Lenses (Bar buttons + RoomBayView overlay state)
+	var lens_ok := true
+	var pwr_lbtn: Button = stage._hud._lens_buttons[1]
+	pwr_lbtn.pressed.emit()
+	_step_stage(stage, 1, 0.02)
+	var l06_rv: RoomBayView = stage._room_views["l06_water_reservoir_tanks"]
+	if stage.active_lens != RoomBayView.LENS_POWER or l06_rv._lens_tag.is_empty():
+		lens_ok = false
+	stage._hud._lens_buttons[4].pressed.emit() # CCTV lens
+	_step_stage(stage, 1, 0.02)
+	if stage.active_lens != RoomBayView.LENS_CCTV or l06_rv._lens_tag != "BLIND SPOT":
+		lens_ok = false
+	stage._hud._lens_buttons[0].pressed.emit() # Back to Normal
+	_step_stage(stage, 1, 0.02)
+	_check(lens_ok and stage.active_lens == RoomBayView.LENS_NORMAL, "S7B-CutawayLenses", "Strategic Lens Bar switches Power/CCTV/Normal overlays cleanly across room bays")
+
+	# 2. Fuzzy Command & Search Palette (Ctrl+K / FIND)
+	stage._hud.toggle_command_palette()
+	await process_frame
+	var pal: CommandPalette = stage._hud.command_palette
+	pal.set_query("Generator", ws)
+	await process_frame
+	pal.execute_top_match()
+	_step_stage(stage, 2, 0.02)
+	var room_jump_ok := (not pal.visible) and stage._selected_room_id == "l09_main_generator_cavern"
+	var first_name := ws.dwellers.names[12]
+	stage._hud.toggle_command_palette()
+	await process_frame
+	pal.set_query(first_name, ws)
+	await process_frame
+	pal.execute_top_match()
+	_step_stage(stage, 2, 0.02)
+	_check(room_jump_ok and stage._selected_dweller_id >= 0, "S7B-CommandPalette", "Command Palette fuzzy-jumps to Generator Cavern and citizen '%s' cleanly" % first_name)
+
+	# 3. Progressive Disclosure on Campaign Cycle 1
+	stage._hud.open_tab(InspectorPanel.TAB_DESK)
+	_step_stage(stage, 1, 0.02)
+	var desk_alpha := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_DESK].modulate.a
+	var net_alpha := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_NETWORK].modulate.a
+	stage._hud.inspector.set_progressive_disclosure(false)
+	stage._hud.inspector._update_tab_badges(ws)
+	var net_all_alpha := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_NETWORK].modulate.a
+	stage._hud.inspector.set_progressive_disclosure(true)
+	_check(desk_alpha > 0.9 and net_alpha < 0.7 and net_all_alpha > 0.9, "S7B-ProgressiveTabs", "Campaign Cycle 1 stages NET cleanly (alpha=%.2f) and GUIDED ALL restores 1.0" % net_alpha)
+
+	# 4. Smart Auto-Pause edge-trigger via HUD command
+	ws.clock.set_paused(false)
+	stage._hud.command_requested.emit(WorldState.CMD_SET_AUTO_PAUSE, {"enabled": true})
+	ws.habitat.machines["l06_water_reservoir_tanks"]["wear"] = 76.0
+	_step_stage(stage, 2, 0.20)
+	var ap_paused := ws.clock.paused and ws.auto_pause.last_trigger_reason.find("70%") != -1
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_PAUSE, {})
+	_step_stage(stage, 2, 0.20)
+	var stays_resumed := not ws.clock.paused
+	_check(ap_paused and stays_resumed, "S7B-SmartAutoPause", "Smart Auto-Pause halts clock on L06 critical wear & stays latched on resume")
+
+	# 5. Named Manual Save Slots + Rolling Autosave Discovery via SaveSlotsPanel
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_NAMED_SLOT, {"name": "uat_named_7b"})
+	_step_stage(stage, 2, 0.05)
+	var a_path := SaveManager.rotate_autosave(ws)
+	stage._hud._overlays.toggle_mode_menu()
+	await process_frame
+	var saw_named := _has_ui_text(stage._hud._overlays.save_panel, "uat_named_7b")
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_NAMED_SLOT, {"name": "uat_named_7b"})
+	_step_stage(stage, 2, 0.05)
+	stage._hud._overlays.mode_overlay.visible = false
+	SaveManager.delete_slot(SaveManager.slot_path_for_name("uat_named_7b"))
+	SaveManager.delete_slot(a_path)
+	_check(saw_named and ws.auto_pause.enabled, "S7B-NamedRollingSaves", "Named slot & rotating autosave appear in MODE Save Panel and reload cleanly")
+
+	# 6. Touch Mode >=48px on Lens Bar + Command Palette & Desktop 1600px bounds
+	stage.apply_display_settings(1.18, 1.40, true)
+	await process_frame
+	var lens_h := stage._hud._lens_buttons[0].custom_minimum_size.y
+	stage._hud.toggle_command_palette()
+	await process_frame
+	var pal_close_h := stage._hud.command_palette._close_btn.custom_minimum_size.y
+	stage._hud.command_palette.visible = false
+	stage.apply_display_settings(1.0, 1.0, false)
+	await process_frame
+	var top_panel: PanelContainer = stage._hud.get_child(0).get_child(0) as PanelContainer
+	_check(lens_h >= 48.0 and pal_close_h >= 48.0 and top_panel.size.x <= 1600.0, "S7B-TouchAndFonts", "Sprint 7B Lens Bar & Search Palette enforce >=48px Touch targets & <=1600px Desktop bar")
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

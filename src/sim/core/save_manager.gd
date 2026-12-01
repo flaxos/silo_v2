@@ -6,7 +6,10 @@ extends RefCounted
 ## Agitators, Legacy Vault Dossiers/Relics/Chains, and Campaign/Endless progression.
 
 const SAVE_VERSION := 1
+const SAVES_DIR := "user://saves/"
 const DEFAULT_SAVE_PATH := "user://saves/slot_1.json"
+const IRONMAN_SAVE_PATH := "user://saves/ironman_active.json"
+const AUTOSAVE_SLOTS := 3
 const MAX_DWELLER_COUNT := 10000
 
 const REQUIRED_SECTIONS: Array[String] = [
@@ -254,6 +257,8 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"scenario_seed": ws.scenario_seed,
 		"difficulty_id": ws.difficulty_id,
 		"population_target": ws.population_target,
+		"ironman_mode": ws.ironman_mode,
+		"autosave_enabled": ws.autosave_enabled,
 		"tick_count": ws.tick_count,
 		"sim_accumulator": ws.sim_accumulator,
 		"rng": {
@@ -358,6 +363,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"counter_esp": ws.counter_esp.to_dict(),
 		"dynasty": ws.dynasty.to_dict(),
 		"telemetry": ws.telemetry.to_dict(),
+		"auto_pause": ws.auto_pause.to_dict(),
 	}
 
 
@@ -372,6 +378,8 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	ws.scenario_seed = int(data.get("scenario_seed", ws.rng.get_initial_seed()))
 	ws.difficulty_id = str(data.get("difficulty_id", "director"))
 	ws.population_target = int(data.get("population_target", ws.dwellers.count))
+	ws.ironman_mode = bool(data.get("ironman_mode", false))
+	ws.autosave_enabled = bool(data.get("autosave_enabled", false))
 	ws.tick_count = int(data.get("tick_count", 0))
 	ws.sim_accumulator = maxf(0.0, float(data.get("sim_accumulator", 0.0)))
 
@@ -521,8 +529,83 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	ws.dynasty.from_dict(data["dynasty"])
 	if data.has("telemetry") and data["telemetry"] is Dictionary:
 		ws.telemetry.from_dict(data["telemetry"])
+	if data.has("auto_pause") and data["auto_pause"] is Dictionary:
+		ws.auto_pause.from_dict(data["auto_pause"])
 	ws.telemetry.refresh_diagnostics(ws)
 	return true
+
+
+static func sanitize_slot_name(raw: String) -> String:
+	var out := ""
+	var low := raw.strip_edges().to_lower()
+	for i in range(low.length()):
+		var ch := low[i]
+		var code := ch.unicode_at(0)
+		var ok := (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or ch == "_" or ch == "-"
+		if ok:
+			out += ch
+		elif ch == " " and not out.ends_with("_"):
+			out += "_"
+		if out.length() >= 32:
+			break
+	out = out.strip_edges().trim_prefix("_").trim_suffix("_")
+	return out if not out.is_empty() else "watch_slot"
+
+
+static func slot_path_for_name(slot_name: String) -> String:
+	return SAVES_DIR + sanitize_slot_name(slot_name) + ".json"
+
+
+static func rotate_autosave(ws: WorldState) -> String:
+	if ws == null:
+		return ""
+	var target := IRONMAN_SAVE_PATH if ws.ironman_mode else (SAVES_DIR + "autosave_%d.json" % ((ws.clock.total_cycles % AUTOSAVE_SLOTS) + 1))
+	if save_to_file(ws, target):
+		return target
+	return ""
+
+
+static func delete_slot(path: String) -> bool:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return false
+	return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+
+
+static func list_save_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var abs_dir := ProjectSettings.globalize_path(SAVES_DIR)
+	var dir := DirAccess.open(abs_dir)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while not fname.is_empty():
+		if not dir.current_is_dir() and fname.ends_with(".json"):
+			var fpath := SAVES_DIR + fname
+			var f := FileAccess.open(fpath, FileAccess.READ)
+			if f != null:
+				var parsed: Variant = JSON.parse_string(f.get_as_text())
+				f.close()
+				if parsed is Dictionary:
+					var d := parsed as Dictionary
+					var cdata: Dictionary = d.get("clock", {})
+					var camp: Dictionary = d.get("campaign", {})
+					out.append({
+						"name": fname.trim_suffix(".json"),
+						"path": fpath,
+						"cycle_label": "Y%d·C%02d" % [int(cdata.get("year", 142)), int(cdata.get("cycle_in_year", 1))],
+						"mode": str(camp.get("mode", "campaign")),
+						"difficulty": str(d.get("difficulty_id", "director")),
+						"ironman": bool(d.get("ironman_mode", false)),
+						"is_autosave": fname.begins_with("autosave_"),
+						"modified_unix": int(FileAccess.get_modified_time(fpath)),
+					})
+		fname = dir.get_next()
+	dir.list_dir_end()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("modified_unix", 0)) > int(b.get("modified_unix", 0))
+	)
+	return out
 
 
 static func _is_num(val: Variant) -> bool:

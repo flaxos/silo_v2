@@ -9,6 +9,13 @@ const COL_HOVER_BORDER := Color(0.92, 0.68, 0.32, 0.85)
 const COL_SELECTED_BORDER := Color(0.27, 0.84, 0.54, 0.95)
 const COL_TAG_BG := Color(0.06, 0.08, 0.10, 0.88)
 
+const LENS_NORMAL := 0
+const LENS_POWER := 1
+const LENS_WATER := 2
+const LENS_UNREST := 3
+const LENS_CCTV := 4
+const LENS_INTEL := 5
+
 var room_id: String = ""
 var room_name: String = ""
 var level_num: int = 1
@@ -34,6 +41,10 @@ var _wiretapped: bool = false
 var _cctv_online: bool = true
 var _informant_eyes: bool = false
 var _last_elapsed: float = 0.0
+var _lens_id: int = 0
+var _lens_fill: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _lens_border: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _lens_tag: String = ""
 
 
 func setup(
@@ -163,6 +174,17 @@ func get_world_rect() -> Rect2:
 
 
 func _redraw_overlays() -> void:
+	if _overlay_node != null:
+		_overlay_node.queue_redraw()
+
+
+func set_lens_state(lens_id: int, fill_col: Color, border_col: Color, tag: String) -> void:
+	if _lens_id == lens_id and _lens_tag == tag and _lens_border.is_equal_approx(border_col):
+		return
+	_lens_id = lens_id
+	_lens_fill = fill_col
+	_lens_border = border_col
+	_lens_tag = tag
 	if _overlay_node != null:
 		_overlay_node.queue_redraw()
 	else:
@@ -334,6 +356,21 @@ func _draw_overlays_on(canvas: CanvasItem) -> void:
 		canvas.draw_rect(local_rect.grow(-2.0 * ui_s), COL_SELECTED_BORDER, false, 4.0 * ui_s)
 	elif _is_hovered:
 		canvas.draw_rect(local_rect.grow(-2.0 * ui_s), COL_HOVER_BORDER, false, 3.0 * ui_s)
+
+	if _lens_id != LENS_NORMAL:
+		canvas.draw_rect(local_rect.grow(-6.0 * ui_s), _lens_fill, true)
+		canvas.draw_rect(local_rect.grow(-5.0 * ui_s), _lens_border, false, 3.5 * ui_s)
+		if not _lens_tag.is_empty():
+			var l_fs := maxi(roundi(13.0 * ui_s), 13)
+			var mw := font.get_string_size(_lens_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, l_fs).x if font != null else 140.0 * ui_s
+			var lw := minf(mw + 28.0 * ui_s, room_size.x - 32.0 * ui_s)
+			var lh := 28.0 * ui_s
+			var lrect := Rect2(-room_size.x * 0.5 + pad, room_size.y * 0.5 - lh - pad, lw, lh)
+			canvas.draw_rect(lrect, Color(0.03, 0.05, 0.07, 0.94), true)
+			canvas.draw_rect(lrect, _lens_border, false, 2.0 * ui_s)
+			if font != null:
+				var ly := lrect.position.y + (lrect.size.y + font.get_ascent(l_fs) - font.get_descent(l_fs)) * 0.5
+				canvas.draw_string(font, Vector2(lrect.position.x + 12.0 * ui_s, ly), _lens_tag, HORIZONTAL_ALIGNMENT_LEFT, lw - 20.0 * ui_s, l_fs, _lens_border.lightened(0.25))
 
 	if _is_hovered or _is_selected or current_power_state != WorldState.POWER_POWERED or _crisis_state != VaultAndCrises.CRISIS_NONE:
 		var tag_data := compute_title_tag(font, right_reserved)

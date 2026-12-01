@@ -52,6 +52,8 @@ var _unshaded_add_mat: CanvasItemMaterial
 var brightness_scale: float = 1.0
 var ui_scale: float = 1.0
 var touch_mode: bool = false
+var active_lens: int = 0
+var _next_ironman: bool = false
 var _left_press_pos: Vector2 = Vector2.ZERO
 var _left_pressed: bool = false
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 
 	world_state = WorldState.new(1337)
 	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false, incidents_config)
+	world_state.autosave_enabled = (DisplayServer.get_name() != "headless")
 
 	_light_tex = _create_radial_light_texture()
 	_unshaded_add_mat = CanvasItemMaterial.new()
@@ -371,6 +374,16 @@ func _connect_hud() -> void:
 	_hud.scenario_launch_requested.connect(start_new_watch)
 	_hud.restart_requested.connect(_restart_watch)
 	_hud.display_settings_changed.connect(apply_display_settings)
+	_hud.lens_selected.connect(set_active_lens)
+	_hud.ironman_next_toggled.connect(func(en: bool) -> void: _next_ironman = en)
+
+
+func set_active_lens(lens_id: int) -> void:
+	active_lens = clampi(lens_id, RoomBayView.LENS_NORMAL, RoomBayView.LENS_INTEL)
+	if _hud != null:
+		_hud.set_active_lens_visual(active_lens)
+	if world_state != null:
+		_refresh_visuals(0.0)
 
 
 func apply_display_settings(p_brightness: float, p_ui_scale: float, p_touch: bool) -> void:
@@ -404,7 +417,8 @@ func start_new_watch(
 	if world_state != null:
 		world_state.dispose()
 	world_state = WorldState.new(seed_val)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config, difficulty_id, population)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config, difficulty_id, population, _next_ironman)
+	world_state.autosave_enabled = (DisplayServer.get_name() != "headless")
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
 	_set_selected_room("l06_water_reservoir_tanks")
@@ -430,6 +444,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
 		match ke.keycode:
+			KEY_K:
+				if ke.ctrl_pressed:
+					_hud.toggle_command_palette()
+					get_viewport().set_input_as_handled()
+			KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6:
+				set_active_lens(ke.keycode - KEY_F1)
+				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				world_state.enqueue_command(WorldState.CMD_TOGGLE_PAUSE)
 				get_viewport().set_input_as_handled()
@@ -516,10 +537,87 @@ func _refresh_visuals(_delta: float) -> void:
 		var cctv_on := bool(rdata.get("cctv_online", true))
 		var inf_eyes := world_state.it_ops.has_informant_in_room(world_state, room_id)
 		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes)
+		_apply_room_lens(room_id, view, rdata, state, cctv_on, inf_eyes, tapped)
 
 	var interp_dt := 0.0 if world_state.clock.paused else world_state.sim_accumulator
 	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms, interp_dt)
 	_hud.update_hud(world_state, _selected_room_id, _selected_dweller_id, int(Engine.get_frames_per_second()))
+
+
+func _apply_room_lens(room_id: String, view: RoomBayView, rdata: Dictionary, power_state: String, cctv_on: bool, inf_eyes: bool, tapped: bool) -> void:
+	if active_lens == RoomBayView.LENS_NORMAL:
+		view.set_lens_state(RoomBayView.LENS_NORMAL, Color(0, 0, 0, 0), Color(0, 0, 0, 0), "")
+		return
+	var fill := Color(0.10, 0.25, 0.20, 0.14)
+	var border := SiloUITheme.COL_OK
+	var tag := ""
+	match active_lens:
+		RoomBayView.LENS_POWER:
+			if power_state == WorldState.POWER_BLACKOUT:
+				fill = Color(0.90, 0.16, 0.16, 0.26)
+				border = SiloUITheme.COL_CRIT
+				tag = "BLACKOUT"
+			elif power_state == WorldState.POWER_BROWNOUT:
+				fill = Color(0.95, 0.65, 0.16, 0.22)
+				border = SiloUITheme.COL_WARN
+				tag = "BROWNOUT"
+			elif power_state == WorldState.POWER_EMERGENCY:
+				fill = Color(0.96, 0.30, 0.20, 0.24)
+				border = SiloUITheme.COL_CRIT
+				tag = "EMERGENCY"
+			else:
+				tag = "POWERED"
+		RoomBayView.LENS_WATER:
+			var m: Dictionary = world_state.habitat.machines.get(room_id, {})
+			if m.is_empty():
+				fill = Color(0.10, 0.16, 0.20, 0.08)
+				border = SiloUITheme.COL_BORDER_STEEL
+				tag = "WATER %d%%" % int(round(world_state.habitat.water_air_pct))
+			else:
+				var w := float(m.get("wear", 0.0))
+				border = SiloUITheme.COL_CRIT if w >= 70.0 else (SiloUITheme.COL_WARN if w >= 45.0 else SiloUITheme.COL_OK)
+				fill = Color(border.r, border.g, border.b, 0.22)
+				tag = "WEAR %d%% · %s" % [int(round(w)), str(m.get("role", "util")).to_upper()]
+		RoomBayView.LENS_UNREST:
+			var g_sum := 0.0
+			var g_cnt := 0
+			var r_idx := int(world_state.dwellers.room_id_to_idx.get(room_id, -1))
+			for i in range(world_state.dwellers.count):
+				if world_state.dwellers.current_room_idx[i] == r_idx:
+					g_sum += world_state.dwellers.grievance[i]
+					g_cnt += 1
+			var avg_g := g_sum / float(maxi(g_cnt, 1))
+			border = SiloUITheme.metric_color(avg_g, false)
+			fill = Color(border.r, border.g, border.b, 0.22)
+			tag = "GRIEV %d%% (%d)" % [int(round(avg_g)), g_cnt]
+		RoomBayView.LENS_CCTV:
+			if cctv_on:
+				border = SiloUITheme.COL_OK
+				fill = Color(0.15, 0.65, 0.42, 0.14)
+				tag = "CCTV LIVE"
+			elif inf_eyes:
+				border = SiloUITheme.COL_INTEL
+				fill = Color(0.18, 0.72, 0.84, 0.18)
+				tag = "HUMAN EYES · INF"
+			else:
+				border = SiloUITheme.COL_CUTAWAY_CRIT
+				fill = Color(0.88, 0.14, 0.16, 0.24)
+				tag = "BLIND SPOT"
+		RoomBayView.LENS_INTEL:
+			var locked := bool(rdata.get("door_locked", false))
+			if tapped:
+				border = SiloUITheme.COL_INTEL
+				fill = Color(0.18, 0.78, 0.88, 0.22)
+				tag = "WIRETAP ACTIVE"
+			elif locked:
+				border = SiloUITheme.COL_WARN
+				fill = Color(0.92, 0.56, 0.16, 0.20)
+				tag = "DOOR SEALED"
+			else:
+				border = SiloUITheme.COL_BORDER_STEEL
+				fill = Color(0.08, 0.12, 0.16, 0.08)
+				tag = "SUSP %d%%" % int(round(world_state.habitat.it_suspicion))
+	view.set_lens_state(active_lens, fill, border, tag)
 
 
 func _compute_shift_ambient(phase: float) -> Color:

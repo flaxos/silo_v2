@@ -20,8 +20,10 @@ const TAB_MONITOR := 7
 
 var _active_tab: int = TAB_INSPECT
 var _tab_buttons: Array[Button] = []
+var _base_tips: Array[String] = []
 var _tab_grid: GridContainer
 var _close_btn: Button
+var progressive_disclosure: bool = true
 
 var _inspect_tab: InspectTabView
 var _ops_tab: OpsTabView
@@ -91,6 +93,10 @@ func apply_touch_layout(enabled: bool) -> void:
 		_close_btn.custom_minimum_size = Vector2(96.0 if enabled else 72.0, 48.0 if enabled else 28.0)
 
 
+func set_progressive_disclosure(enabled: bool) -> void:
+	progressive_disclosure = enabled
+
+
 func refresh(ws: WorldState, selected_room_id: String, selected_dweller_id: int) -> void:
 	_update_tab_badges(ws)
 	match _active_tab:
@@ -157,6 +163,14 @@ func _update_tab_badges(ws: WorldState) -> void:
 	else:
 		_tab_buttons[TAB_DESK].text = "DESK"
 
+	for idx in range(_tab_buttons.size()):
+		var b := _tab_buttons[idx]
+		var intro := (not progressive_disclosure) or ws.campaign.is_tab_introduced(ws, idx)
+		var urgent_btn := b.text.ends_with("!") or b.text.ends_with("✓")
+		b.modulate.a = 1.0 if (intro or urgent_btn or idx == _active_tab) else 0.52
+		if idx < _base_tips.size():
+			b.tooltip_text = _base_tips[idx] if intro else ("STAGED FOR CYCLE %d (click anytime to preview)\n" % ws.campaign.get_tab_unlock_cycle(idx) + _base_tips[idx])
+
 
 func _build_layout() -> void:
 	var margin := MarginContainer.new()
@@ -207,6 +221,7 @@ func _build_layout() -> void:
 		var tab_i := idx
 		b.pressed.connect(func() -> void: set_tab(tab_i))
 		_tab_buttons.append(b)
+		_base_tips.append(str(tab_specs[idx][1]))
 		_tab_grid.add_child(b)
 
 	var scroll := ScrollContainer.new()

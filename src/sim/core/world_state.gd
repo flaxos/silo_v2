@@ -78,6 +78,12 @@ const CMD_FULFILL_INFORMANT_FAVOR := "fulfill_informant_favor"
 const CMD_AUDIT_INFORMANT := "audit_informant"
 const CMD_STING_MOLE := "sting_mole"
 
+# Sprint 7B: Smart Auto-Pause & Named/Rolling/Ironman Save Commands
+const CMD_SET_AUTO_PAUSE := "set_auto_pause"
+const CMD_SAVE_NAMED_SLOT := "save_named_slot"
+const CMD_LOAD_NAMED_SLOT := "load_named_slot"
+const CMD_SET_AUTOSAVE := "set_autosave"
+
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
 
@@ -95,11 +101,15 @@ var it_ops: ITOperations
 var counter_esp: CounterEspionage
 var dynasty: DynastyPolitics
 var telemetry: TelemetryMonitor
+var auto_pause: AutoPauseRules
 
 var silo_name: String = "SILO-09"
 var scenario_seed: int = 1337
 var difficulty_id: String = "director"
 var population_target: int = 800
+var ironman_mode: bool = false
+var autosave_enabled: bool = false
+var _last_autosave_cycle: int = 0
 var rooms: Dictionary = {} # room_id -> Dictionary
 var room_order: Array[String] = []
 var tick_count: int = 0
@@ -128,6 +138,7 @@ func _init(seed_value: int = 1337) -> void:
 	counter_esp = CounterEspionage.new()
 	dynasty = DynastyPolitics.new()
 	telemetry = TelemetryMonitor.new()
+	auto_pause = AutoPauseRules.new()
 	_register_default_handlers()
 
 
@@ -177,6 +188,10 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_FULFILL_INFORMANT_FAVOR, _handle_fulfill_informant_favor)
 	command_bus.register_handler(CMD_AUDIT_INFORMANT, _handle_audit_informant)
 	command_bus.register_handler(CMD_STING_MOLE, _handle_sting_mole)
+	command_bus.register_handler(CMD_SET_AUTO_PAUSE, _handle_set_auto_pause)
+	command_bus.register_handler(CMD_SAVE_NAMED_SLOT, _handle_save_named_slot)
+	command_bus.register_handler(CMD_LOAD_NAMED_SLOT, _handle_load_named_slot)
+	command_bus.register_handler(CMD_SET_AUTOSAVE, _handle_set_autosave)
 
 
 func load_configs(
@@ -190,13 +205,17 @@ func load_configs(
 	unlock_all: bool = true,
 	incidents_cfg: Dictionary = {},
 	p_difficulty: String = "director",
-	p_population: int = 0
+	p_population: int = 0,
+	p_ironman: bool = false
 ) -> void:
 	tick_count = 0
 	sim_accumulator = 0.0
 	scenario_seed = rng.get_initial_seed()
 	difficulty_id = p_difficulty if p_difficulty in ["archivist", "director", "puppetmaster"] else "director"
 	population_target = p_population if p_population > 0 else int(balance_cfg.get("population", {}).get("default_count", 800))
+	ironman_mode = p_ironman
+	_last_autosave_cycle = 0
+	auto_pause.configure(false)
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
 
@@ -371,6 +390,10 @@ func _advance_live_sim(sim_dt: float) -> void:
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			dynasty.step(self, cycle_dt)
 		telemetry.step(self, cycle_dt)
+		auto_pause.evaluate(self)
+		if autosave_enabled and clock.total_cycles > _last_autosave_cycle:
+			_last_autosave_cycle = clock.total_cycles
+			SaveManager.rotate_autosave(self)
 
 	if live_sim_enabled:
 		campaign.step(self)
@@ -616,7 +639,7 @@ func _handle_continue_endless(_p: Dictionary) -> bool:
 
 
 func _handle_save_snapshot(p: Dictionary) -> bool:
-	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var path := SaveManager.IRONMAN_SAVE_PATH if ironman_mode else str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
 	var ok := SaveManager.save_to_file(self, path)
 	if ok:
 		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT SAVED", "Saved full Silo state to %s." % path.get_file(), "l03_legacy_vault")
@@ -624,9 +647,10 @@ func _handle_save_snapshot(p: Dictionary) -> bool:
 
 
 func _handle_load_snapshot(p: Dictionary) -> bool:
-	var path := str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
+	var path := str(p.get("path", SaveManager.IRONMAN_SAVE_PATH if ironman_mode else SaveManager.DEFAULT_SAVE_PATH))
 	var ok := SaveManager.load_from_file(self, path)
 	if ok:
+		_last_autosave_cycle = clock.total_cycles
 		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT LOADED", "Restored full Silo state from %s (%s)." % [path.get_file(), clock.format_label()], "l03_legacy_vault")
 	else:
 		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, "l03_legacy_vault")
@@ -695,6 +719,38 @@ func _handle_audit_informant(p: Dictionary) -> bool:
 
 func _handle_sting_mole(p: Dictionary) -> bool:
 	return dynasty.sting_mole(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_set_auto_pause(p: Dictionary) -> bool:
+	var en := bool(p.get("enabled", not auto_pause.enabled))
+	var r: Variant = p.get("rules", {})
+	auto_pause.set_config(en, r if r is Dictionary else {})
+	return true
+
+
+func _handle_save_named_slot(p: Dictionary) -> bool:
+	var slot_name := str(p.get("name", "watch_slot"))
+	var path := SaveManager.IRONMAN_SAVE_PATH if ironman_mode else SaveManager.slot_path_for_name(slot_name)
+	var ok := SaveManager.save_to_file(self, path)
+	if ok:
+		shadow_ops.push_alert(clock.format_label(), "info", "SLOT SAVED: %s" % path.get_file(), "Snapshot written atomically (%s)." % clock.format_label(), "l03_legacy_vault")
+	return ok
+
+
+func _handle_load_named_slot(p: Dictionary) -> bool:
+	var path := str(p.get("path", ""))
+	if path.is_empty():
+		path = SaveManager.slot_path_for_name(str(p.get("name", "slot_1")))
+	var ok := SaveManager.load_from_file(self, path)
+	if ok:
+		_last_autosave_cycle = clock.total_cycles
+		shadow_ops.push_alert(clock.format_label(), "info", "SLOT LOADED: %s" % path.get_file(), "Restored Silo watch at %s." % clock.format_label(), "l03_legacy_vault")
+	return ok
+
+
+func _handle_set_autosave(p: Dictionary) -> bool:
+	autosave_enabled = bool(p.get("enabled", autosave_enabled))
+	return true
 
 
 func dispose() -> void:

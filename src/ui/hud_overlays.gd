@@ -9,6 +9,8 @@ signal mode_requested(mode: String, unlock_all: bool)
 signal scenario_launch_requested(mode: String, unlock_all: bool, seed_val: int, difficulty_id: String, population: int)
 signal restart_requested()
 signal display_settings_changed(brightness: float, ui_scale: float, touch_mode: bool)
+signal ironman_next_toggled(enabled: bool)
+signal progressive_toggled(enabled: bool)
 
 var opening_prompt_panel: PanelContainer
 var outcome_overlay: PanelContainer
@@ -37,6 +39,8 @@ var _touch_mode: bool = false
 var _bright_btns: Dictionary = {}
 var _scale_btns: Dictionary = {}
 var _layout_btns: Dictionary = {}
+var save_panel: SaveSlotsPanel
+var _last_ws: WorldState
 
 
 func _ready() -> void:
@@ -58,11 +62,16 @@ func setup() -> void:
 func toggle_mode_menu() -> void:
 	if mode_overlay != null:
 		mode_overlay.visible = not mode_overlay.visible
+		if mode_overlay.visible and save_panel != null and _last_ws != null:
+			save_panel.refresh(_last_ws)
 
 
 func refresh(ws: WorldState) -> void:
 	if ws == null or not _built:
 		return
+	_last_ws = ws
+	if mode_overlay.visible and save_panel != null:
+		save_panel.refresh(ws)
 	var h := ws.habitat
 	var inc_act := str(ws.it_ops.active_incident.get("state", ITOperations.STATE_NONE)) == ITOperations.STATE_ACTIVE
 	opening_prompt_panel.visible = inc_act and not ws.it_ops.opening_prompt_dismissed and h.outcome == HabitatSim.OUTCOME_ACTIVE
@@ -319,6 +328,17 @@ func _build_mode_modal() -> void:
 		)
 		lay_row.add_child(l_btn)
 		_layout_btns[is_t] = l_btn
+
+	save_panel = SaveSlotsPanel.new()
+	save_panel.setup()
+	save_panel.command_requested.connect(func(c: String, p: Dictionary) -> void:
+		command_requested.emit(c, p)
+		if _last_ws != null:
+			save_panel.refresh(_last_ws)
+	)
+	save_panel.ironman_toggled.connect(func(en: bool) -> void: ironman_next_toggled.emit(en))
+	save_panel.progressive_toggled.connect(func(en: bool) -> void: progressive_toggled.emit(en))
+	mv.add_child(save_panel)
 
 	var b_mclose := SiloUITheme.make_btn("RESUME CURRENT WATCH", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_BODY, "Close this menu and keep playing.")
 	b_mclose.pressed.connect(func() -> void: mode_overlay.visible = false)

@@ -13,11 +13,14 @@ signal mode_requested(mode: String, unlock_all: bool)
 signal scenario_launch_requested(mode: String, unlock_all: bool, seed_val: int, difficulty_id: String, population: int)
 signal restart_requested()
 signal display_settings_changed(brightness: float, ui_scale: float, touch_mode: bool)
+signal lens_selected(lens_id: int)
+signal ironman_next_toggled(enabled: bool)
 
 const MAX_VISIBLE_ALERTS := 4
 
 var inspector: InspectorPanel
 var _overlays: HUDOverlays
+var command_palette: CommandPalette
 
 var _opening_prompt_panel: PanelContainer
 var _outcome_overlay: PanelContainer
@@ -45,6 +48,10 @@ var _act_lbl: Label
 
 var _level_panel: PanelContainer
 var _level_buttons: Array[Button] = []
+var _lens_panel: PanelContainer
+var _lens_buttons: Array[Button] = []
+var _active_lens: int = 0
+var _last_ws: WorldState
 var _alert_box: VBoxContainer
 var _alert_hash: String = ""
 
@@ -128,26 +135,22 @@ func _build_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row1.add_child(sp)
 
-	var b_save := SiloUITheme.make_btn("SAVE", Color(0.14, 0.23, 0.19, 1.0), 28.0, SiloUITheme.FS_META, "Save complete world snapshot (dwellers, Shadows, Vault dossiers, RNG seed) to slot_1.json.")
-	b_save.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {}))
-	_row1_btns.append(b_save)
-	row1.add_child(b_save)
-	var b_load := SiloUITheme.make_btn("LOAD", Color(0.15, 0.21, 0.25, 1.0), 28.0, SiloUITheme.FS_META, "Restore saved world snapshot from slot_1.json cleanly.")
-	b_load.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {}))
-	_row1_btns.append(b_load)
-	row1.add_child(b_load)
-	var b_mode := SiloUITheme.make_btn("MODE", Color(0.22, 0.19, 0.13, 1.0), 28.0, SiloUITheme.FS_META, "Open Watch Mode, Difficulty, Population, Seed & Display Brightness/Touch Settings.")
-	b_mode.pressed.connect(func() -> void: _overlays.toggle_mode_menu())
-	_row1_btns.append(b_mode)
-	row1.add_child(b_mode)
+	var r1_actions := [
+		["SAVE", Color(0.14, 0.23, 0.19, 1.0), "Save complete world snapshot (dwellers, Shadows, Vault dossiers, RNG seed) to slot_1.json.", func() -> void: command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {})],
+		["LOAD", Color(0.15, 0.21, 0.25, 1.0), "Restore saved world snapshot from slot_1.json cleanly.", func() -> void: command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {})],
+		["MODE", Color(0.22, 0.19, 0.13, 1.0), "Open Watch Mode, Difficulty, Population, Seed & Display Brightness/Touch Settings.", func() -> void: _overlays.toggle_mode_menu()],
+		["FIND", SiloUITheme.COL_INTEL, "Open Fuzzy Search & Command Palette [Ctrl+K] to jump to any room, citizen, Head, or lens.", toggle_command_palette],
+		["FULL [0]", Color(0.15, 0.20, 0.24, 1.0), "Zoom out to the full 10-level Silo cutaway overview [Hotkey: 0 or Home].", func() -> void: full_silo_view_requested.emit()],
+	]
+	for spec in r1_actions:
+		var ab := SiloUITheme.make_btn(str(spec[0]), spec[1] as Color, 28.0, SiloUITheme.FS_META, str(spec[2]))
+		ab.pressed.connect(spec[3] as Callable)
+		_row1_btns.append(ab)
+		row1.add_child(ab)
 	_mon_btn = SiloUITheme.make_btn("MON [M]", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Open dedicated IT Systems Monitor for live telemetry trends, root causes, and logs [Hotkey: M].", "monitor")
 	_mon_btn.pressed.connect(func() -> void: open_monitor_channel("power"))
 	_row1_btns.append(_mon_btn)
 	row1.add_child(_mon_btn)
-	var b_full := SiloUITheme.make_btn("FULL [0]", Color(0.15, 0.20, 0.24, 1.0), 28.0, SiloUITheme.FS_META, "Zoom out to the full 10-level Silo cutaway overview [Hotkey: 0 or Home].")
-	b_full.pressed.connect(func() -> void: full_silo_view_requested.emit())
-	_row1_btns.append(b_full)
-	row1.add_child(b_full)
 	_console_btn = SiloUITheme.make_btn("CONSOLE [Tab]", Color(0.15, 0.23, 0.21, 1.0), 28.0, SiloUITheme.FS_META, "Show or hide the IT Operations Console [Hotkey: Tab].")
 	_console_btn.pressed.connect(toggle_inspector)
 	_row1_btns.append(_console_btn)
@@ -254,7 +257,40 @@ func _build_ui() -> void:
 	_overlays.scenario_launch_requested.connect(func(m: String, u: bool, s: int, d: String, p: int) -> void: scenario_launch_requested.emit(m, u, s, d, p))
 	_overlays.restart_requested.connect(func() -> void: restart_requested.emit())
 	_overlays.display_settings_changed.connect(func(b: float, u: float, t: bool) -> void: display_settings_changed.emit(b, u, t))
+	_overlays.ironman_next_toggled.connect(func(en: bool) -> void: ironman_next_toggled.emit(en))
+	_overlays.progressive_toggled.connect(func(en: bool) -> void:
+		inspector.set_progressive_disclosure(en)
+		if _last_ws != null: inspector._update_tab_badges(_last_ws)
+	)
 	root.add_child(_overlays)
+
+	# --- BOTTOM-CENTER STRATEGIC CUTAWAY LENS BAR (Hotkeys F1-F6) ---
+	_lens_panel = PanelContainer.new()
+	_lens_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_lens_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_lens_panel.offset_left = 440.0; _lens_panel.offset_right = -640.0; _lens_panel.offset_top = -46.0; _lens_panel.offset_bottom = -8.0
+	_lens_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(Color(0.043, 0.063, 0.082, 0.92), SiloUITheme.COL_BORDER_STEEL, 1, 3, 6, 4))
+	root.add_child(_lens_panel)
+	var lrow := HBoxContainer.new()
+	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	lrow.add_theme_constant_override("separation", 4)
+	_lens_panel.add_child(lrow)
+	_lens_buttons.clear()
+	for lspec in [[0, "Normal", "", "Normal Atmospheric View [F1]."], [1, "Power", "power", "Power & Breakers Lens [F2]."], [2, "Water", "water", "Machinery Wear & Water Lens [F3]."], [3, "Unrest", "unrest", "Unrest & Grievance Heatmap [F4]."], [4, "CCTV", "suspicion", "CCTV & Blind Spots Lens [F5]."], [5, "Intel", "informant", "Suspicion, Wiretaps & Locks Lens [F6]."]]:
+		var lid := int(lspec[0])
+		var lb_lens := SiloUITheme.make_btn(str(lspec[1]), SiloUITheme.COL_BORDER_STEEL, 26.0, SiloUITheme.FS_META, str(lspec[3]), str(lspec[2]))
+		lb_lens.pressed.connect(func() -> void: lens_selected.emit(lid))
+		_lens_buttons.append(lb_lens)
+		lrow.add_child(lb_lens)
+	set_active_lens_visual(0)
+
+	command_palette = CommandPalette.new()
+	command_palette.setup()
+	command_palette.focus_room_requested.connect(func(rid: String) -> void: focus_room_requested.emit(rid))
+	command_palette.focus_dweller_requested.connect(func(did: int) -> void: focus_dweller_requested.emit(did))
+	command_palette.open_tab_requested.connect(open_tab)
+	command_palette.lens_requested.connect(func(lid: int) -> void: lens_selected.emit(lid))
+	root.add_child(command_palette)
 
 	_opening_prompt_panel = _overlays.opening_prompt_panel
 	_outcome_overlay = _overlays.outcome_overlay
@@ -285,6 +321,22 @@ func open_monitor_channel(channel: String) -> void:
 	_reposition_level_rail()
 
 
+func toggle_command_palette() -> void:
+	if command_palette == null:
+		return
+	if command_palette.visible:
+		command_palette.visible = false
+	else:
+		command_palette.open_palette(_last_ws)
+
+
+func set_active_lens_visual(lens_id: int) -> void:
+	_active_lens = lens_id
+	for i in range(_lens_buttons.size()):
+		var b := _lens_buttons[i]
+		b.modulate = SiloUITheme.COL_OK.lightened(0.22) if i == _active_lens else Color(0.75, 0.80, 0.85, 1.0)
+
+
 func apply_touch_layout(enabled: bool) -> void:
 	_touch_mode = enabled
 	if not _ui_built:
@@ -303,6 +355,14 @@ func apply_touch_layout(enabled: bool) -> void:
 		pb.add_theme_constant_override("icon_max_width", 20 if enabled else 15)
 	for lb in _level_buttons:
 		lb.custom_minimum_size = Vector2(48.0, 48.0) if enabled else Vector2(36.0, 31.0)
+	for lb_l in _lens_buttons:
+		lb_l.custom_minimum_size.y = 48.0 if enabled else 26.0
+	if _lens_panel != null:
+		_lens_panel.offset_top = -62.0 if enabled else -44.0
+		_lens_panel.offset_left = 180.0 if enabled else 440.0
+		_lens_panel.offset_right = -180.0 if enabled else -640.0
+	if command_palette != null:
+		command_palette.apply_touch_layout(enabled)
 	var vw := get_viewport().get_visible_rect().size.x if get_viewport() != null else 1600.0
 	var cw := minf(580.0, maxf(440.0, vw - 70.0)) if enabled else 560.0
 	inspector.custom_minimum_size.x = cw
@@ -326,6 +386,7 @@ func refresh(ws: WorldState, selected_room_id: String = "", selected_dweller_id:
 func update_hud(ws: WorldState, selected_room_id: String, selected_dweller_id: int, fps: int) -> void:
 	if ws == null or not _ui_built:
 		return
+	_last_ws = ws
 	_clock_label.text = ws.clock.format_label()
 	_act_lbl.text = ws.campaign.get_act_label(ws)
 	_phase_bar.value = ws.clock.phase
