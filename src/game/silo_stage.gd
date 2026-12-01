@@ -26,8 +26,10 @@ var incidents_config: Dictionary = {}
 var _backdrop_frame: SiloBackdropFrame
 var _spine_view: SpineShaftView
 var _rooms_root: Node2D
+var _atmosphere: CutawayAtmosphere
 var _crowd_renderer: CrowdRenderer
 var _doors_overlay: CutawayDoorsOverlay
+var _signal_pulses: SignalPulseOverlay
 var _ambient_modulate: CanvasModulate
 var _camera: CutawayCamera
 var _hud: TacticalHUD
@@ -169,6 +171,12 @@ func _build_scene_graph() -> void:
 		_room_rect_map[rid] = rect
 		room_rects[rid] = {"rect": rect, "cfg": room_cfg}
 
+	# Mount continuous translucent cutaway shaft depth haze
+	_atmosphere = CutawayAtmosphere.new()
+	_atmosphere.name = "CutawayAtmosphere"
+	add_child(_atmosphere)
+	_atmosphere.setup(_shaft_rect)
+
 	# Mount single-draw-call MultiMesh2D Crowd & Porter Brigade renderer
 	_crowd_renderer = CrowdRenderer.new()
 	_crowd_renderer.name = "CrowdRenderer"
@@ -180,6 +188,13 @@ func _build_scene_graph() -> void:
 		_spine_view,
 		maxi(world_state.dwellers.count, 800)
 	)
+
+	# Mount illuminated cable-signal pulse overlay (L03 IT Core -> target rooms)
+	_signal_pulses = SignalPulseOverlay.new()
+	_signal_pulses.name = "SignalPulseOverlay"
+	add_child(_signal_pulses)
+	var it_rect: Rect2 = _room_rect_map.get("l03_it_core", Rect2(0, 0, 100, 100))
+	_signal_pulses.setup(it_rect.get_center(), spine_w * 0.5, _room_rect_map)
 
 	# Mount side-on cutaway bulkhead doorways (synced live with room door_locked state!)
 	_doors_overlay = CutawayDoorsOverlay.new()
@@ -353,18 +368,22 @@ func _sync_door_locks() -> void:
 	for d in _door_records:
 		var ra := str(d.get("room_a", ""))
 		var rb := str(d.get("room_b", ""))
+		var was_locked := bool(d.get("locked", false))
 		var should_lock := world_state.is_room_door_locked(ra) or world_state.is_room_door_locked(rb)
-		if bool(d.get("locked", false)) != should_lock:
+		if was_locked != should_lock:
 			d["locked"] = should_lock
 			changed = true
+			if should_lock and _doors_overlay != null:
+				var slam_pos := Vector2((float(d.get("x_left", 0.0)) + float(d.get("x_right", 0.0))) * 0.5, float(d.get("floor_y", 0.0)) - 67.0)
+				_doors_overlay.trigger_slam_shockwave(slam_pos)
+				if _camera != null:
+					_camera.add_shake(12.0, 0.28)
 	if changed or _doors_overlay.doorways.is_empty():
 		_doors_overlay.set_doorways(_door_records)
 
 
 func _connect_hud() -> void:
-	_hud.command_requested.connect(func(cmd_type: String, payload: Dictionary) -> void:
-		world_state.enqueue_command(cmd_type, payload)
-	)
+	_hud.command_requested.connect(_on_hud_command)
 	_hud.full_silo_view_requested.connect(_fly_to_overview)
 	_hud.level_jump_requested.connect(_fly_to_level)
 	_hud.focus_room_requested.connect(_focus_room)
@@ -376,6 +395,42 @@ func _connect_hud() -> void:
 	_hud.display_settings_changed.connect(apply_display_settings)
 	_hud.lens_selected.connect(set_active_lens)
 	_hud.ironman_next_toggled.connect(func(en: bool) -> void: _next_ironman = en)
+
+
+func _on_hud_command(cmd_type: String, payload: Dictionary) -> void:
+	world_state.enqueue_command(cmd_type, payload)
+	_emit_command_pulse(cmd_type, payload)
+
+
+func _emit_command_pulse(cmd_type: String, payload: Dictionary) -> void:
+	if _signal_pulses == null or world_state == null:
+		return
+	var target_room := str(payload.get("room_id", ""))
+	if target_room.is_empty() and payload.has("dweller_id"):
+		var did := int(payload.get("dweller_id", -1))
+		if did >= 0 and did < world_state.dwellers.count:
+			var r_idx := world_state.dwellers.current_room_idx[did]
+			if r_idx >= 0 and r_idx < world_state.dwellers.room_ids.size():
+				target_room = world_state.dwellers.room_ids[r_idx]
+	if target_room.is_empty() and cmd_type == WorldState.CMD_INCIDENT_FILE_REPORT:
+		target_room = "l06_water_reservoir_tanks"
+	if target_room.is_empty() and cmd_type == WorldState.CMD_INCIDENT_CHECK_EVIDENCE:
+		target_room = "l06_water_reservoir_tanks"
+	if target_room.is_empty():
+		return
+
+	var col := SiloUITheme.COL_INTEL
+	match cmd_type:
+		WorldState.CMD_TOGGLE_DOOR_LOCK, WorldState.CMD_TOGGLE_BREAKER, WorldState.CMD_SET_ROOM_POWER, WorldState.CMD_CYCLE_ROOM_POWER, WorldState.CMD_TOGGLE_BADGE:
+			col = SiloUITheme.COL_CRIT
+		WorldState.CMD_REPAIR_CCTV_RELAY, WorldState.CMD_INCIDENT_CHECK_EVIDENCE:
+			col = SiloUITheme.COL_OK
+		WorldState.CMD_INCIDENT_FILE_REPORT:
+			var choice := str(payload.get("choice", ""))
+			col = SiloUITheme.COL_CRIT if choice == "alter" else SiloUITheme.COL_OK
+		WorldState.CMD_FRAME_DEPARTMENT, WorldState.CMD_SET_ALGO_BIAS, WorldState.CMD_TOGGLE_TIER_BREAKER, WorldState.CMD_VAULT_DOSSIER_ACTION:
+			col = SiloUITheme.COL_WARN
+	_signal_pulses.emit_signal_pulse(target_room, col, cmd_type)
 
 
 func set_active_lens(lens_id: int) -> void:
@@ -525,9 +580,24 @@ func _process(delta: float) -> void:
 	_refresh_visuals(step_delta)
 
 
-func _refresh_visuals(_delta: float) -> void:
+func _refresh_visuals(delta: float) -> void:
 	_ambient_modulate.color = _compute_shift_ambient(world_state.clock.phase)
 
+	var n_rooms := world_state.dwellers.room_ids.size()
+	var g_sums := PackedFloat32Array()
+	var g_cnts := PackedInt32Array()
+	g_sums.resize(n_rooms)
+	g_cnts.resize(n_rooms)
+	g_sums.fill(0.0)
+	g_cnts.fill(0)
+	for di in range(world_state.dwellers.count):
+		var ri := world_state.dwellers.current_room_idx[di]
+		if ri >= 0 and ri < n_rooms:
+			g_sums[ri] += world_state.dwellers.grievance[di]
+			g_cnts[ri] += 1
+
+	var wear_sum := 0.0
+	var wear_cnt := 0
 	for room_id in _room_views.keys():
 		var view: RoomBayView = _room_views[room_id]
 		var rdata := world_state.get_room(room_id)
@@ -536,15 +606,41 @@ func _refresh_visuals(_delta: float) -> void:
 		var tapped := float(rdata.get("wiretap_cycles", 0.0)) > 0.0
 		var cctv_on := bool(rdata.get("cctv_online", true))
 		var inf_eyes := world_state.it_ops.has_informant_in_room(world_state, room_id)
-		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes)
-		_apply_room_lens(room_id, view, rdata, state, cctv_on, inf_eyes, tapped)
+		var door_locked := bool(rdata.get("door_locked", false))
+		var m_wear := float(world_state.habitat.machines.get(room_id, {}).get("wear", 0.0))
+		if world_state.habitat.machines.has(room_id):
+			wear_sum += m_wear
+			wear_cnt += 1
+		var r_idx := int(world_state.dwellers.room_id_to_idx.get(room_id, -1))
+		var avg_g := (g_sums[r_idx] / float(maxi(g_cnts[r_idx], 1))) if (r_idx >= 0 and r_idx < n_rooms) else 0.0
+		var r_cnt := g_cnts[r_idx] if (r_idx >= 0 and r_idx < n_rooms) else 0
+		view.update_lighting(state, _elapsed_time, cstate, tapped, cctv_on, inf_eyes, m_wear, avg_g, door_locked)
+		_apply_room_lens(room_id, view, rdata, state, cctv_on, inf_eyes, tapped, avg_g, r_cnt)
+
+	if _signal_pulses != null:
+		_signal_pulses.update_pulses(delta)
+	if _doors_overlay != null:
+		_doors_overlay.update_effects(delta)
+	if _atmosphere != null:
+		var avg_w := wear_sum / float(maxi(wear_cnt, 1))
+		_atmosphere.update_atmosphere(_elapsed_time, world_state.habitat.habitat_integrity, avg_w)
 
 	var interp_dt := 0.0 if world_state.clock.paused else world_state.sim_accumulator
 	_crowd_renderer.update_crowd(world_state.dwellers, _elapsed_time, world_state.rooms, interp_dt)
 	_hud.update_hud(world_state, _selected_room_id, _selected_dweller_id, int(Engine.get_frames_per_second()))
 
 
-func _apply_room_lens(room_id: String, view: RoomBayView, rdata: Dictionary, power_state: String, cctv_on: bool, inf_eyes: bool, tapped: bool) -> void:
+func _apply_room_lens(
+	room_id: String,
+	view: RoomBayView,
+	rdata: Dictionary,
+	power_state: String,
+	cctv_on: bool,
+	inf_eyes: bool,
+	tapped: bool,
+	avg_g: float = 0.0,
+	g_cnt: int = 0
+) -> void:
 	if active_lens == RoomBayView.LENS_NORMAL:
 		view.set_lens_state(RoomBayView.LENS_NORMAL, Color(0, 0, 0, 0), Color(0, 0, 0, 0), "")
 		return
@@ -579,14 +675,6 @@ func _apply_room_lens(room_id: String, view: RoomBayView, rdata: Dictionary, pow
 				fill = Color(border.r, border.g, border.b, 0.22)
 				tag = "WEAR %d%% · %s" % [int(round(w)), str(m.get("role", "util")).to_upper()]
 		RoomBayView.LENS_UNREST:
-			var g_sum := 0.0
-			var g_cnt := 0
-			var r_idx := int(world_state.dwellers.room_id_to_idx.get(room_id, -1))
-			for i in range(world_state.dwellers.count):
-				if world_state.dwellers.current_room_idx[i] == r_idx:
-					g_sum += world_state.dwellers.grievance[i]
-					g_cnt += 1
-			var avg_g := g_sum / float(maxi(g_cnt, 1))
 			border = SiloUITheme.metric_color(avg_g, false)
 			fill = Color(border.r, border.g, border.b, 0.22)
 			tag = "GRIEV %d%% (%d)" % [int(round(avg_g)), g_cnt]

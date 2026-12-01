@@ -55,6 +55,8 @@ func _run_uat() -> void:
 	await _run_uat_sprint7a(stage)
 	# S7B UAT suite tests Strategic Cutaway Lenses, Command Palette, Progressive Disclosure, Smart Auto-Pause & Named/Rolling Saves!
 	await _run_uat_sprint7b(stage)
+	# S8 UAT suite tests Art Pack 2 rooms/portraits/decals, reactive FX, cable pulses, slam shake/shockwaves, haze & crowd tells!
+	await _run_uat_sprint8(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -986,6 +988,77 @@ func _run_uat_sprint7b(stage: SiloStage) -> void:
 	await process_frame
 	var top_panel: PanelContainer = stage._hud.get_child(0).get_child(0) as PanelContainer
 	_check(lens_h >= 48.0 and pal_close_h >= 48.0 and top_panel.size.x <= 1600.0, "S7B-TouchAndFonts", "Sprint 7B Lens Bar & Search Palette enforce >=48px Touch targets & <=1600px Desktop bar")
+
+
+func _run_uat_sprint8(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S8: ART PACK 2, REACTIVE FX, PULSES, HAZE, SHAKE & CROWD TELLS ---")
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 8080, "director", 800)
+	_step_stage(stage, 3, 0.05)
+	await process_frame
+	var ws := stage.world_state
+
+	# 1. Art Pack 2 rooms, decals & diversity portraits loaded on live stage
+	var ap2_rooms: bool = (
+		(stage._room_views["l02_medical_hospital"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_crown_clinic.tres")
+		and (stage._room_views["l02_security_hq"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_security_post.tres")
+		and (stage._room_views["l08_engineering_shop"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_deep_workshop.tres")
+		and (stage._room_views["l08_foundry_reclamation"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_deep_foundry.tres")
+		and (stage._room_views["l01_council_gallery"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_crown_council_chamber.tres")
+		and (stage._room_views["l01_topside_airlock"] as RoomBayView)._backdrop_sprite.texture.resource_path.ends_with("room_topside_sensor_dome.tres")
+	)
+	var div_tex: Texture2D = load("res://assets/portraits/portrait_div_deep_welder.png")
+	var dec_tex: Texture2D = load("res://assets/props/decal_barricade_scrap.tres")
+	_check(ap2_rooms and div_tex != null and dec_tex != null, "S8-ArtPack2Assets", "All 6 Art Pack 2 room variants, diversity portraits & decal props load on live stage")
+
+	# 2. Reactive RoomFXLayer (steam, sparks, strobe, CRT static, grime, graffiti, barricade)
+	ws.habitat.machines["l06_water_reservoir_tanks"]["wear"] = 78.0
+	ws.habitat.civil_unrest = 75.0
+	ws.vault.riot_rooms["l06_water_reservoir_tanks"] = true
+	ws.rooms["l06_water_reservoir_tanks"]["cctv_online"] = false
+	_step_stage(stage, 4, 0.05)
+	var fx: RoomFXLayer = stage._room_views["l06_water_reservoir_tanks"].fx_layer
+	_check(
+		fx != null and fx.is_steam_active() and fx.is_sparks_active() and fx.is_strobe_active() and fx.is_crt_static_active() and fx.get_grime_alpha() > 0.5 and fx.is_graffiti_visible() and fx.is_barricade_visible(),
+		"S8-ReactiveRoomFX",
+		"Worn brownout blind-spot riot room activates steam, sparks, CRT static, grime, graffiti, barricade & strobe"
+	)
+
+	# 3. Cable-signal pulses from L03 IT Core
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_REPAIR_CCTV_RELAY, {"room_id": "l06_water_reservoir_tanks"})
+	var pulse_spawned := stage._signal_pulses.active_pulse_count() >= 1
+	_step_stage(stage, 10, 0.20)
+	_check(pulse_spawned and stage._signal_pulses.active_pulse_count() == 0, "S8-CableSignalPulses", "HUD IT command fires L03 -> L06 cable pulse and completes ping cleanly")
+
+	# 4. Blast-door slam shake & shockwave
+	ws.habitat.it_compute = 100.0
+	stage._hud.command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l02_security_hq"})
+	_step_stage(stage, 1, 0.05)
+	var shake_on := stage._camera.shake_trauma > 0.1
+	var wave_on := stage._doors_overlay.active_shockwave_count() >= 1
+	_check(shake_on and wave_on, "S8-DoorSlamShakeShockwave", "Blast-door lockdown triggers CutawayCamera shake trauma & doorway shockwave")
+
+	# 5. CutawayAtmosphere shaft depth haze shader
+	ws.habitat.habitat_integrity = 25.0
+	_step_stage(stage, 1, 0.05)
+	_check(stage._atmosphere != null and stage._atmosphere.has_shader_material() and stage._atmosphere.haze_intensity > 0.08, "S8-AtmosphereShader", "CutawayAtmosphere shaft haze shader mounted and reactive to Habitat Integrity")
+
+	# 6. Crowd visual tells (flashlights, placards, hurried gait) + >=12px UI typography preserved
+	var l06_idx: int = int(ws.dwellers.room_id_to_idx["l06_water_reservoir_tanks"])
+	for di in range(18):
+		ws.dwellers.current_room_idx[di] = l06_idx
+		ws.dwellers.target_room_idx[di] = l06_idx
+	ws.rooms["l06_water_reservoir_tanks"]["breaker_cut"] = true
+	ws.vault.riot_rooms["l06_water_reservoir_tanks"] = true
+	ws.habitat.civil_unrest = 75.0
+	_step_stage(stage, 4, 0.05)
+	var fstats := {"min_font": 999, "hdr_count": 0, "min_hdr": 999, "bad": []}
+	_audit_ui_fonts(stage._hud, fstats)
+	_check(
+		stage._crowd_renderer.last_flashlight_count > 0 and stage._crowd_renderer.last_placard_count > 0 and stage._crowd_renderer.last_hurried_count > 0 and int(fstats["min_font"]) >= 12,
+		"S8-CrowdVisualTells",
+		"Crowd renders blackout flashlights (%d), protest placards (%d), hurried gait (%d) & >=12px UI" % [stage._crowd_renderer.last_flashlight_count, stage._crowd_renderer.last_placard_count, stage._crowd_renderer.last_hurried_count]
+	)
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

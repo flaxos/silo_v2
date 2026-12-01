@@ -18,6 +18,11 @@ var _touches: Dictionary = {} # touch_idx -> Vector2
 var _touch_drag_accum: float = 0.0
 var _last_pinch_dist: float = 0.0
 
+var shake_trauma: float = 0.0
+var _shake_intensity: float = 12.0
+var _shake_decay: float = 3.2
+var _shake_phase: float = 0.0
+
 
 func _ready() -> void:
 	position = target_position
@@ -36,6 +41,12 @@ func configure_bounds(bounds: Rect2, initial_center: Vector2, overview_zoom: flo
 func fly_to(world_pos: Vector2, desired_zoom: float) -> void:
 	target_position = _clamp_pos(world_pos)
 	target_zoom = clampf(desired_zoom, ZOOM_MIN, ZOOM_MAX)
+
+
+func add_shake(intensity: float = 12.0, duration: float = 0.28) -> void:
+	_shake_intensity = maxf(intensity, 1.0)
+	_shake_decay = 1.0 / maxf(duration, 0.05)
+	shake_trauma = 1.0
 
 
 func is_gesture_active() -> bool:
@@ -109,6 +120,17 @@ func _process(delta: float) -> void:
 	position = position.lerp(target_position, t)
 	var next_z := lerpf(zoom.x, target_zoom, t)
 	zoom = Vector2(next_z, next_z)
+
+	if shake_trauma > 0.001:
+		shake_trauma = maxf(0.0, shake_trauma - _shake_decay * delta)
+		_shake_phase += delta
+		var amp := _shake_intensity * shake_trauma * shake_trauma
+		offset = Vector2(sin(_shake_phase * 47.0), cos(_shake_phase * 59.0)) * amp
+		if shake_trauma <= 0.001:
+			shake_trauma = 0.0
+			offset = Vector2.ZERO
+	elif offset != Vector2.ZERO:
+		offset = Vector2.ZERO
 
 
 func _zoom_at_cursor(factor: float) -> void:

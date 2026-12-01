@@ -243,6 +243,19 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   5. **Named Manual Slots, 3-Slot Cycle Autosaves & Ironman Mode (`src/sim/core/save_manager.gd`, `src/ui/save_slots_panel.gd`):** Generalized `SaveManager` to manage sanitized named JSON slots (`user://saves/*.json`), automatic rolling `autosave_1..3.json` rotation on live Watch Cycle boundaries, and single-slot `ironman_active.json` persistence without breaking existing `slot_1.json` fixtures.
 - **Consequences:** Delivers complete Sprint 7B operational QoL across both Desktop and `>= 48px` Touch layouts (`416/416` headless tests, `77/77` live-scene UAT, `2.667 ms` 1,000-dweller tick) ready for human playtest verification prior to Sprint 8 (Art Pack 2 & environmental storytelling).
 
+## ADR-026: Sprint 8 Art Pack 2, Reactive Room FX, Cable Signal Pulses, Shaft Haze & Crowd Visual Tells
+- **Date:** Sprint 8
+- **Status:** Accepted
+- **Context:** Locking Sprint 7A look/feel/icons and Sprint 7B lenses/search/saves completed Phase V operational usability. Phase V closes with Sprint 8 elevating cutaway environmental storytelling: replacing repeated tier backdrops with dedicated room art, surfacing machine wear and unrest physically inside room bays, visualizing IT intervention paths from `L03 IT Core`, adding subterranean shaft depth haze, giving Hard Override door locks tactile impact, and adding crisis/blackout tells to the 800–1,200 MultiMesh crowd.
+- **Decision:**
+  1. **Style-Locked Art Pack 2 (`8 / 8` Curated Generations via `tools/art_pipeline/compile_assets.py`):** Generated and visually QA'd 6 distinct tier room backdrops (`room_crown_clinic`, `room_security_post`, `room_deep_workshop`, `room_deep_foundry`, `room_crown_council_chamber`, `room_topside_sensor_dome`), 1 expanded `3×3` citizen diversity portrait sheet (`9` new portraits reaching `27` total across `ShadowNetwork` & `DepartmentHeads` pools), and 1 `3×2` chroma-key decal sheet (`decal_grime_stain`, `decal_riot_graffiti`, `decal_barricade_scrap`, `decal_spark_conduit`, `decal_warning_hazard`, `decal_steam_vent`), while keeping `room_it_vault.tres` unique to `l03_legacy_vault`.
+  2. **Per-Room `RoomFXLayer` & `crt_static.gdshader` (`src/game/room_fx_layer.gd`, `src/game/shaders/crt_static.gdshader`, `src/game/room_bay_view.gd`):** Renders wear-scaled `GPUParticles2D` steam (`wear >= 40%`), electrical sparks (`wear >= 65%` / brownout / emergency), sputtering overhead fluorescent tubes, sweeping crimson emergency strobe cones on lockdowns/riots, grime & riot decals, and an unshaded low-alpha CRT static shader on CCTV blind spots.
+  3. **Cable-Signal Pulses (`src/game/signal_pulse_overlay.gd`, `src/game/silo_stage.gd`):** HUD-dispatched IT commands trace color-coded orthogonal conduit pulses from `l03_it_core` down Spine risers to target rooms with an arrival ping ring.
+  4. **Cutaway Depth Haze & Slam Impact (`src/game/cutaway_atmosphere.gd`, `src/game/shaders/shaft_haze.gdshader`, `src/game/cutaway_camera.gd`, `src/game/cutaway_doors_overlay.gd`):** Adds subtle drifting subterranean shaft haze (`alpha <= 0.16` preserving mobile readability) plus damped camera shake trauma and doorway metallic shockwaves whenever blast doors slam locked.
+  5. **Zero-Node Crowd Visual Tells (`src/game/crowd_renderer.gd`):** Extends the batched unshaded crowd overlay and MultiMesh transforms with forward flashlight cones in blackout/brownout rooms, protest placards during strikes/riots, and leaned hurried gait during alarms/lockdowns.
+- **Consequences:** All `439/439` headless tests, `83/83` live-scene UAT assertions (S0–S8), zero-RNG/zero-audio guardrails, `< 500`-line new FX module caps, and signed Android APK export (`v0.8.0-sprint8`) pass prior to human Desktop/Android playtest gate.
+
+
 
 
 

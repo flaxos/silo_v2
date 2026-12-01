@@ -27,6 +27,7 @@ var current_power_state: String = WorldState.POWER_POWERED
 var _backdrop_sprite: Sprite2D
 var _emission_sprite: Sprite2D
 var _props_root: Node2D
+var fx_layer: RoomFXLayer
 var _lights_root: Node2D
 var _room_lights: Array[Dictionary] = [] # {node: PointLight2D, base_energy: float}
 var _prop_emissions: Array[Sprite2D] = []
@@ -93,6 +94,13 @@ func setup(
 		if em_tex != null and em_tex.get_width() > 0 and em_tex.get_height() > 0:
 			_emission_sprite.scale = Vector2(room_size.x / float(em_tex.get_width()), room_size.y / float(em_tex.get_height()))
 	add_child(_emission_sprite)
+
+	# 3b. Sprint 8 Reactive Environmental State & Blind-Spot CRT Shader Layer
+	fx_layer = RoomFXLayer.new()
+	fx_layer.name = "FXLayer"
+	fx_layer.z_index = 1
+	add_child(fx_layer)
+	fx_layer.setup(room_size, level_num, _flicker_seed, unshaded_add_mat)
 
 	# 4. Dynamic PointLight2D fixtures (normalized [-0.5..+0.5] positions relative to room_size)
 	_lights_root = Node2D.new()
@@ -209,7 +217,10 @@ func update_lighting(
 	crisis_state: String = VaultAndCrises.CRISIS_NONE,
 	wiretapped: bool = false,
 	cctv_online: bool = true,
-	informant_eyes: bool = false
+	informant_eyes: bool = false,
+	machine_wear: float = 0.0,
+	avg_grievance: float = 0.0,
+	door_locked: bool = false
 ) -> void:
 	_last_elapsed = elapsed_time
 	if (
@@ -228,6 +239,10 @@ func update_lighting(
 	elif _crisis_state != VaultAndCrises.CRISIS_NONE or _wiretapped or not _cctv_online:
 		_redraw_overlays()
 
+	var ballast_mult := 1.0
+	if fx_layer != null:
+		ballast_mult = fx_layer.update_fx(power_state, elapsed_time, crisis_state, cctv_online, informant_eyes, machine_wear, avg_grievance, door_locked)
+
 	var lamp_mult := 1.0
 	var emission_mod := Color(1.0, 1.0, 1.0, 1.0)
 	var emergency_energy := 0.0
@@ -239,19 +254,21 @@ func update_lighting(
 		WorldState.POWER_BROWNOUT:
 			var wave := sin(elapsed_time * 13.5 + _flicker_seed) * sin(elapsed_time * 29.0 + _flicker_seed * 1.9)
 			if wave > 0.42:
-				lamp_mult = 0.08
+				lamp_mult = 0.08 * clampf(ballast_mult, 0.2, 1.0)
 				emission_mod = Color(0.55, 0.65, 0.65, 0.45)
 			else:
-				lamp_mult = 0.42 + 0.22 * absf(sin(elapsed_time * 5.2 + _flicker_seed))
+				lamp_mult = (0.42 + 0.22 * absf(sin(elapsed_time * 5.2 + _flicker_seed))) * clampf(ballast_mult + 0.25, 0.35, 1.0)
 				emission_mod = Color(0.85, 0.78, 0.68, 0.72)
 		WorldState.POWER_BLACKOUT:
 			lamp_mult = 0.0
 			emission_mod = Color(0.38, 0.95, 0.78, 0.75)
 		WorldState.POWER_EMERGENCY:
 			lamp_mult = 0.16
-			var pulse := 0.5 + 0.5 * sin(elapsed_time * 5.4 + _flicker_seed)
-			emergency_energy = 0.35 + pulse * 1.65
 			emission_mod = Color(1.0, 0.42, 0.38, 0.85)
+
+	if current_power_state == WorldState.POWER_EMERGENCY or door_locked or crisis_state == VaultAndCrises.CRISIS_RIOT or crisis_state == VaultAndCrises.CRISIS_RAID:
+		var pulse := 0.5 + 0.5 * sin(elapsed_time * 5.4 + _flicker_seed)
+		emergency_energy = 0.35 + pulse * 1.65
 
 	for entry in _room_lights:
 		var pt: PointLight2D = entry["node"]

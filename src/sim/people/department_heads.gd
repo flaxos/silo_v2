@@ -7,22 +7,27 @@ const DEFAULT_RIVAL_PORTRAITS: Dictionary = {
 	"engineering": [
 		"res://assets/portraits/portrait_crowd_shadow_engineering.png",
 		"res://assets/portraits/portrait_shadow_candidate_c.png",
+		"res://assets/portraits/portrait_div_deep_welder.png",
 	],
 	"security": [
 		"res://assets/portraits/portrait_crowd_shadow_security.png",
 		"res://assets/portraits/portrait_shadow_candidate_b.png",
+		"res://assets/portraits/portrait_div_security_warden.png",
 	],
 	"medical": [
 		"res://assets/portraits/portrait_crowd_shadow_medical.png",
 		"res://assets/portraits/portrait_shadow_candidate_a.png",
+		"res://assets/portraits/portrait_div_clinic_nurse.png",
 	],
 	"council": [
 		"res://assets/portraits/portrait_crowd_shadow_council.png",
 		"res://assets/portraits/portrait_shadow_candidate_b.png",
+		"res://assets/portraits/portrait_div_elder_council.png",
 	],
 	"deep_labor": [
 		"res://assets/portraits/portrait_crowd_informant_splicer.png",
 		"res://assets/portraits/portrait_shadow_candidate_c.png",
+		"res://assets/portraits/portrait_div_foundry_smith.png",
 	],
 }
 

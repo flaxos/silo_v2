@@ -1,18 +1,38 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 7B — Strategic Cutaway Lenses, Fuzzy Search Palette, Progressive Disclosure, Smart Auto-Pause & Save Slots (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
-PREVIOUS:      Sprint 7A — Look & Feel Lock-In, Android Touch Scaling, Brightness, Pictogram Icons & IT Systems Monitor (LOCKED — USER APPROVED, APK v0.7.0-sprint7a PUBLISHED)
-ART QUOTA:     Sprint 7B spent 0 / 0 generations
-TESTS:         416 passed, 0 failed across 13 suites (incl. 28 Sprint 7B tests; 0 script errors)
-AUTO UAT:      77 passed, 0 failed across S0-S7B live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.7.5-sprint7b.txt`)
-ANDROID APK:   builds/silo_v2_v0.7.5-sprint7b.apk (com.flaxos.silov2, versionCode=9, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,000-dweller full WorldState.step() avg = 2.667 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
+PREVIOUS:      Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs & Save Slots (LOCKED — USER APPROVED, APK v0.7.5-sprint7b PUBLISHED)
+ART QUOTA:     Sprint 8 spent 8 / 8 generations
+TESTS:         439 passed, 0 failed across 14 suites (incl. 23 Sprint 8 tests; 0 script errors)
+AUTO UAT:      83 passed, 0 failed across S0-S8 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.8.0-sprint8.txt`)
+ANDROID APK:   builds/silo_v2_v0.8.0-sprint8.apk (com.flaxos.silov2, versionCode=10, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
 ```
 
 ---
 
-## Completed Sprint: Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs, Auto-Pause & Named/Rolling Saves *(LOCKED — USER APPROVED)*
+## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED)*
+
+### Completed Deliverables
+- [x] **Style-Locked Art Pack 2 (`8 / 8` Quota Used, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`):**
+  - 6 new tier room backdrops compiled with Sobel normals & emission masks and wired into `data/silo_layout.json` while keeping `room_it_vault.tres` unique: `room_crown_clinic` (`l02_medical_hospital`), `room_security_post` (`l02_security_hq`), `room_crown_council_chamber` (`l01_council_gallery`), `room_topside_sensor_dome` (`l01_topside_airlock`), `room_deep_workshop` (`l08_engineering_shop`, `l09_turbine_control`, `l09_hv_substation`), and `room_deep_foundry` (`l08_foundry_reclamation`, `l10_sealed_bedrock_vault`).
+  - 1 expanded `3×3` diversity portrait sheet (`portraits_diversity_sheet` -> `9` new portraits reaching `27` total across `ShadowNetwork` & `DepartmentHeads` pools).
+  - 1 `3×2` chroma-key decal prop sheet (`decal_grime_stain`, `decal_riot_graffiti`, `decal_barricade_scrap`, `decal_spark_conduit`, `decal_warning_hazard`, `decal_steam_vent`).
+- [x] **Reactive Room Environmental States & CRT Static (`src/game/room_fx_layer.gd`, `src/game/shaders/crt_static.gdshader`, `src/game/room_bay_view.gd`):** Added per-room `GPUParticles2D` steam (`wear >= 40%`), electrical sparks (`wear >= 65%` / brownout / emergency), stuttering ceiling fluorescent tubes, sweeping crimson emergency strobe cones on lockdowns/riots, conditional grime/graffiti/barricade decals, and unshaded blind-spot CRT static overlay.
+- [x] **Cable-Signal Telemetry Pulses (`src/game/signal_pulse_overlay.gd`, `src/game/silo_stage.gd`):** HUD-dispatched IT commands trace color-coded orthogonal packets from `l03_it_core` down Spine risers to target rooms with an arrival ping ring.
+- [x] **Cutaway Shaft Depth Haze & Blast-Door Impact (`src/game/cutaway_atmosphere.gd`, `src/game/shaders/shaft_haze.gdshader`, `src/game/cutaway_camera.gd`, `src/game/cutaway_doors_overlay.gd`):** Added drifting translucent subterranean shaft haze (`alpha <= 0.16`) plus damped camera shake trauma and doorway shockwave arcs on blast-door locks.
+- [x] **Zero-Node Crowd Visual Tells (`src/game/crowd_renderer.gd`):** Added forward flashlight cones in blackout/brownout rooms, protest placards during strikes/riots, and hurried leaning gait during alarms/lockdowns across the batched `MultiMeshInstance2D` crowd.
+- [x] **Headless Tests, Live-Scene UAT & Rendered Verification (`tests/simulation/test_sprint8_art_pack2_atmosphere.gd`, `tools/uat_runner.gd`):** Added 23 Sprint 8 tests + 6 live-scene UAT scenarios (`S8-ArtPack2Assets`, `S8-ReactiveRoomFX`, `S8-CableSignalPulses`, `S8-DoorSlamShakeShockwave`, `S8-AtmosphereShader`, `S8-CrowdVisualTells`) + live Vulkan `1600×900` render inspection.
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`439/439` headless tests across 14 suites, `83/83` live-scene UAT checks across S0–S8, `1,000-dweller` tick `2.843 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all new FX scripts `<= 321` lines and `room_bay_view.gd = 473` / `crowd_renderer.gd = 454` lines).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.8.0-sprint8.apk` built, signed, and verified with `apksigner` and `aapt2`.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; publishing `v0.8.0-sprint8` and advancing to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
+
+---
+
+## Completed Sprint: Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs, Auto-Pause & Named/Rolling Saves *(LOCKED — USER APPROVED, APK `v0.7.5-sprint7b` PUBLISHED)*
 
 ### Completed Deliverables
 - [x] **Strategic Cutaway Lenses (`src/game/room_bay_view.gd`, `src/game/silo_stage.gd`, `src/ui/tactical_hud.gd`):** Added 6 live cutaway overlay modes (*Normal*, *Power & Breakers*, *Machinery Wear & Water*, *Civil Unrest Heatmap*, *CCTV Coverage & Blind Spots*, *Suspicion, Wiretaps & Locks*) controlled via the icon-tagged bottom Lens Bar (auto-scaled `>= 48px` in Touch Mode) or `F1–F6` hotkeys.

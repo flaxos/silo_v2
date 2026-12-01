@@ -39,6 +39,10 @@ var _floor_inset: float = 48.0
 var _world_positions: PackedVector2Array = PackedVector2Array()
 var _selected_dweller_id: int = -1
 
+var last_flashlight_count: int = 0
+var last_placard_count: int = 0
+var last_hurried_count: int = 0
+
 
 func setup(
 	room_order: Array[String],
@@ -88,6 +92,9 @@ func setup(
 	_reticle_drawer.name = "CitizenReticle"
 	_reticle_drawer.z_as_relative = false
 	_reticle_drawer.z_index = 9
+	var rmat := CanvasItemMaterial.new()
+	rmat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_reticle_drawer.material = rmat
 	add_child(_reticle_drawer)
 
 
@@ -122,6 +129,11 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	var interp_base := sim_interp_dt / 15.36
 	var interp_porter := sim_interp_dt / 23.04
 	var markers: Array[Dictionary] = []
+	var flashlights: Array[Dictionary] = []
+	var placards: Array[Dictionary] = []
+	last_flashlight_count = 0
+	last_placard_count = 0
+	last_hurried_count = 0
 
 	for i in range(n):
 		var cur := dwellers.current_room_idx[i]
@@ -133,12 +145,16 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 		var pos := Vector2.ZERO
 		var is_front := true
 		var facing := 1.0
+		var rid_cur := dwellers.room_ids[cur]
+		var rinfo_cur: Dictionary = rooms.get(rid_cur, {})
+		var c_state := str(rinfo_cur.get("crisis_state", VaultAndCrises.CRISIS_NONE))
+		var p_state := str(rinfo_cur.get("power_state", WorldState.POWER_POWERED))
+		var d_locked := bool(rinfo_cur.get("door_locked", false))
+		var hurried := d_locked or p_state == WorldState.POWER_EMERGENCY or c_state == VaultAndCrises.CRISIS_RIOT or c_state == VaultAndCrises.CRISIS_RAID
 
 		if cur == tgt:
 			# Inside room: gentle living idle stroll (or tight agitated crowd gathering during Strike/Riot!)
 			var rr := _room_rects[cur]
-			var rid_cur := dwellers.room_ids[cur]
-			var c_state := str(rooms.get(rid_cur, {}).get("crisis_state", VaultAndCrises.CRISIS_NONE))
 			var py := rr.end.y - _floor_inset
 			if c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT:
 				var tight_x := slot_x * rr.size.x * 0.34
@@ -207,14 +223,27 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 					if absf(px) < helix_r and signf(end_x) != signf(exit_pt.x):
 						is_front = false
 
-		# Walking stride vertical bob
+		# Walking stride vertical bob (hurried gait during alarms/lockdowns)
 		if cur != tgt:
-			pos.y -= absf(sin(elapsed_time * 9.5 + float(i) * 0.9)) * 2.2
+			var stride_hz := 15.0 if hurried else 9.5
+			var stride_amp := 3.6 if hurried else 2.2
+			pos.y -= absf(sin(elapsed_time * stride_hz + float(i) * 0.9)) * stride_amp
+		elif hurried:
+			pos.y -= absf(sin(elapsed_time * 13.0 + float(i) * 1.1)) * 2.4
+
+		if hurried:
+			last_hurried_count += 1
 
 		# Anchor figure feet cleanly onto y_floor
 		var half_h := (PORTER_SIZE.y if porter else CITIZEN_SIZE.y) * 0.5
 		var draw_pos := Vector2(pos.x, pos.y - half_h + 2.0)
 		_world_positions[i] = draw_pos
+
+		if is_front:
+			if (p_state == WorldState.POWER_BLACKOUT or p_state == WorldState.POWER_BROWNOUT) and flashlights.size() < 140:
+				flashlights.append({"pos": draw_pos, "facing": facing, "dim": p_state == WorldState.POWER_BROWNOUT})
+			if cur == tgt and (c_state == VaultAndCrises.CRISIS_STRIKE or c_state == VaultAndCrises.CRISIS_RIOT) and (i % 2 == 0) and placards.size() < 96:
+				placards.append({"pos": draw_pos, "riot": c_state == VaultAndCrises.CRISIS_RIOT, "bob": sin(elapsed_time * 6.0 + float(i)) * 3.5})
 
 		# Determine jumpsuit color + covert role & grievance / badge-revoked tells
 		var rflag := int(dwellers.role_flags[i])
@@ -238,7 +267,8 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 		if not is_front:
 			base_col = base_col * COL_BACK_TINT
 
-		var xform := Transform2D(Vector2(facing, 0.0), Vector2(0.0, 1.0), draw_pos)
+		var lean := (-0.14 * facing) if hurried else 0.0
+		var xform := Transform2D(Vector2(facing, 0.0), Vector2(lean, 1.0), draw_pos)
 		if porter:
 			if is_front:
 				fp_mm.set_instance_transform_2d(fp_i, xform)
@@ -263,7 +293,11 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	bp_mm.visible_instance_count = bp_i
 	fp_mm.visible_instance_count = fp_i
 
+	last_flashlight_count = flashlights.size()
+	last_placard_count = placards.size()
 	_reticle_drawer.markers = markers
+	_reticle_drawer.flashlights = flashlights
+	_reticle_drawer.placards = placards
 	if _selected_dweller_id >= 0 and _selected_dweller_id < n:
 		_reticle_drawer.target_pos = _world_positions[_selected_dweller_id]
 		_reticle_drawer.active = true
@@ -364,8 +398,33 @@ class _SelectionReticle extends Node2D:
 	var active: bool = false
 	var target_pos: Vector2 = Vector2.ZERO
 	var markers: Array[Dictionary] = []
+	var flashlights: Array[Dictionary] = []
+	var placards: Array[Dictionary] = []
 
 	func _draw() -> void:
+		for fl in flashlights:
+			var fp: Vector2 = fl["pos"]
+			var dir: float = float(fl["facing"])
+			var dim: bool = bool(fl["dim"])
+			var beam_origin := fp + Vector2(dir * 7.0, -4.0)
+			var alpha_near := 0.14 if dim else 0.28
+			var beam := PackedVector2Array([
+				beam_origin,
+				beam_origin + Vector2(dir * 46.0, -14.0),
+				beam_origin + Vector2(dir * 46.0, 14.0),
+			])
+			draw_colored_polygon(beam, Color(1.0, 0.94, 0.76, alpha_near))
+		for pl in placards:
+			var pp: Vector2 = pl["pos"]
+			var bob: float = float(pl["bob"])
+			var is_riot: bool = bool(pl["riot"])
+			var base := pp + Vector2(0.0, -18.0 + bob)
+			draw_line(base, base + Vector2(0.0, -24.0), Color(0.55, 0.44, 0.30, 0.95), 2.2)
+			var sign_col := Color(0.95, 0.24, 0.20, 0.96) if is_riot else Color(0.94, 0.72, 0.24, 0.96)
+			var sign_rect := Rect2(base + Vector2(-12.0, -34.0), Vector2(24.0, 13.0))
+			draw_rect(sign_rect, sign_col, true)
+			draw_rect(sign_rect, Color(0.08, 0.10, 0.12, 0.95), false, 1.5)
+			draw_line(sign_rect.position + Vector2(4.0, 6.5), sign_rect.end - Vector2(4.0, 6.5), Color(0.10, 0.10, 0.12, 0.9), 2.0)
 		for m in markers:
 			var p: Vector2 = m["pos"]
 			var c: Color = m["col"]
