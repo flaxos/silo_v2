@@ -76,10 +76,14 @@ func _compute_sig(ws: WorldState) -> String:
 		var trust_i := int(round(ws.dwellers.trust_in_it[did])) if (did >= 0 and did < ws.dwellers.count) else 0
 		var cur_rid := ws.dwellers.room_ids[cur_idx] if (cur_idx >= 0 and cur_idx < ws.dwellers.room_ids.size()) else ""
 		var cctv_on := 1 if bool(ws.get_room(cur_rid).get("cctv_online", true)) else 0
-		parts.append("i%d:%s:%s:%d:%d:%d:%d:%d" % [
+		parts.append("i%d:%s:%s:%d:%d:%d:%d:%d:%d:%d:%d:%d" % [
 			did, str(inf["order"]), str(inf["watched_dept"]),
 			1 if float(inf["cooldown_cycles"]) > 0.0 else 0,
 			cur_idx, tgt_idx, trust_i, cctv_on,
+			1 if bool(inf.get("owed_favor", false)) else 0,
+			1 if bool(inf.get("mole_checked", false)) else 0,
+			1 if bool(inf.get("mole_exposed", false)) else 0,
+			int(ws.habitat.it_compute >= 8.0),
 		])
 	return "|".join(parts)
 
@@ -249,15 +253,26 @@ func _rebuild_informants(ws: WorldState) -> void:
 		var cctv_on := bool(ws.get_room(cur_rid).get("cctv_online", true)) if not cur_rid.is_empty() else true
 		var trust := float(ws.dwellers.trust_in_it[did]) if valid_d else 65.0
 		var is_tail := str(inf["order"]) == ShadowNetwork.ORDER_WATCH_HEAD
+		var owed := bool(inf.get("owed_favor", false))
+		var m_chk := bool(inf.get("mole_checked", false))
+		var m_exp := bool(inf.get("mole_exposed", false))
 		var order_txt := "TAILING %s (-40%% Rig)" % str(inf["watched_dept"]).to_upper() if is_tail else "WATCHING DECK (-0.35 Susp/Cyc)"
+		var s6_tags := ""
+		if owed:
+			s6_tags += "  %s" % SiloUITheme.bb_badge("FAVOR OWED", SiloUITheme.HEX_WARN)
+		if m_exp:
+			s6_tags += "  %s" % SiloUITheme.bb_badge("MOLE EXPOSED!", SiloUITheme.HEX_CRIT)
+		elif m_chk:
+			s6_tags += "  %s" % SiloUITheme.bb_badge("AUDIT CLEAN", SiloUITheme.HEX_OK)
 
 		var sub_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
-		sub_rt.text = "%s  %s\n%s  %s\n%s" % [
+		sub_rt.text = "%s  %s\n%s  %s\n%s%s" % [
 			SiloUITheme.bb_kv("ROOM", rname + (" (TRANSIT)" if in_transit else ""), SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_kv("EYES", "CCTV COVERED" if cctv_on else "HUMAN EYES (BLIND SPOT)", SiloUITheme.HEX_OK if cctv_on else SiloUITheme.HEX_INTEL),
 			SiloUITheme.bb_kv("TRUST", "%d%%" % int(round(trust)), SiloUITheme.metric_hex(trust, true)),
 			SiloUITheme.bb_kv("SMOKE COVER", "%.1f cyc (2x Decay)" % smoke if smoke > 0.0 else "INACTIVE", SiloUITheme.HEX_INTEL if smoke > 0.0 else SiloUITheme.HEX_MUTED),
 			SiloUITheme.bb_kv("ORDER", order_txt, SiloUITheme.HEX_INTEL if is_tail else SiloUITheme.HEX_OK),
+			s6_tags,
 		]
 		tv.add_child(sub_rt)
 
@@ -302,6 +317,24 @@ func _rebuild_informants(ws: WorldState) -> void:
 			command_requested.emit(WorldState.CMD_DISMISS_INFORMANT, {"dweller_id": did})
 		)
 		acts.add_child(b_cut)
+
+		var ci_row := HBoxContainer.new()
+		ci_row.add_theme_constant_override("separation", 5)
+		v.add_child(ci_row)
+		var b_aud := SiloUITheme.make_btn("AUDIT (8C)", SiloUITheme.COL_INTEL, 26.0, SiloUITheme.FS_META, "Cross-check Security badge pings to verify whether this Informant is a double-agent mole.")
+		b_aud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_aud.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_AUDIT_INFORMANT, {"dweller_id": did}))
+		ci_row.add_child(b_aud)
+		if owed:
+			var b_fav := SiloUITheme.make_btn("PAY FAVOR (8C·2R)", SiloUITheme.COL_WARN, 26.0, SiloUITheme.FS_META, "Settle owed favor (+18 Trust, -60% Mole flip risk).")
+			b_fav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_fav.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_FULFILL_INFORMANT_FAVOR, {"dweller_id": did}))
+			ci_row.add_child(b_fav)
+		if m_exp:
+			var b_stg := SiloUITheme.make_btn("STING MOLE (14C)", SiloUITheme.COL_CRIT_BORDER, 26.0, SiloUITheme.FS_META, "Feed false dossier through exposed mole (-7.5 Global Susp, -12 Sec Susp).")
+			b_stg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_stg.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_STING_MOLE, {"dweller_id": did}))
+			ci_row.add_child(b_stg)
 
 
 func _load_tex(path: String) -> Texture2D:

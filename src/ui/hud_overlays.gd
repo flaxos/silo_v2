@@ -6,6 +6,7 @@ extends Control
 signal command_requested(cmd_type: String, payload: Dictionary)
 signal open_desk_requested(room_id: String)
 signal mode_requested(mode: String, unlock_all: bool)
+signal scenario_launch_requested(mode: String, unlock_all: bool, seed_val: int, difficulty_id: String, population: int)
 signal restart_requested()
 
 var opening_prompt_panel: PanelContainer
@@ -23,6 +24,12 @@ var _outcome_desc: Label
 var _handover_portrait: TextureRect
 var _handover_title: Label
 var _handover_desc: Label
+var _sel_difficulty: String = "director"
+var _sel_population: int = 800
+var _diff_btns: Dictionary = {}
+var _pop_btns: Dictionary = {}
+var _seed_edit: LineEdit
+var _seed_seq: int = 4242
 
 
 func _ready() -> void:
@@ -60,15 +67,25 @@ func refresh(ws: WorldState) -> void:
 	if not ho.is_empty():
 		handover_overlay.visible = true
 		_handover_title.text = "LEGACY VAULT HANDOVER — GENERATION %d" % int(ho["incoming_gen"])
-		_handover_desc.text = "%s passed the air-gapped Vault key to %s (Age %d).\nInherited Tech %d · Discretion %d.\nFresh leadership reset IT Suspicion by -%d%%.\nSelect your next IT Shadow inside the SHADOW [U] tab." % [
+		var perk_lbl := ws.dynasty.get_perk_label(str(ho.get("inherited_perk", "")))
+		var bag: Dictionary = ho.get("inherited_baggage", {})
+		var bag_txt := str(bag.get("summary", "Hardware wear carries over"))
+		_handover_desc.text = "%s passed the air-gapped Vault key to %s (Age %d).\nInherited Tech %d · Discretion %d · Perk: %s.\nFresh leadership reset IT Suspicion by -%d%%.\nInherited Baggage: %s.\nSelect your next IT Shadow inside the SHADOW [U] tab." % [
 			str(ho["outgoing_name"]), str(ho["incoming_name"]), int(ho["incoming_age"]),
-			int(ho["tech_skill"]), int(ho["discretion"]), int(ho["suspicion_dropped"]),
+			int(ho["tech_skill"]), int(ho["discretion"]), perk_lbl, int(ho["suspicion_dropped"]), bag_txt,
 		]
 		var hp := str(ho.get("incoming_portrait", ""))
 		if ResourceLoader.exists(hp):
 			_handover_portrait.texture = load(hp)
 	else:
 		handover_overlay.visible = false
+
+	if not mode_overlay.visible:
+		_sel_difficulty = ws.difficulty_id
+		_sel_population = ws.population_target
+		if _seed_edit != null and _seed_edit.text.strip_edges().is_empty():
+			_seed_edit.text = str(ws.scenario_seed)
+		_sync_mode_btn_styles()
 
 	if h.outcome != HabitatSim.OUTCOME_ACTIVE:
 		outcome_overlay.visible = true
@@ -141,28 +158,87 @@ func _build_outcome_modal() -> void:
 
 
 func _build_mode_modal() -> void:
-	mode_overlay = _make_modal(-270.0, 270.0, SiloUITheme.COL_OK)
-	var mv := _make_modal_vbox(mode_overlay, 20, 18, 10)
+	mode_overlay = _make_modal(-290.0, 290.0, SiloUITheme.COL_OK)
+	var mv := _make_modal_vbox(mode_overlay, 20, 18, 8)
 
 	var m_title := Label.new()
-	m_title.text = "SILO-09 // WATCH MODE & SNAPSHOTS"
+	m_title.text = "SILO-09 // WATCH MODE & SCENARIO SETUP"
 	m_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m_title.add_theme_font_override("font", SiloUITheme.sans_bold())
 	m_title.add_theme_font_size_override("font_size", 16)
 	m_title.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
 	mv.add_child(m_title)
 
+	var dlbl := Label.new()
+	dlbl.text = "DIFFICULTY PRESET (Wear / Unrest / Suspicion / Moles)"
+	dlbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	dlbl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
+	mv.add_child(dlbl)
+
+	var d_row := HBoxContainer.new()
+	d_row.add_theme_constant_override("separation", 6)
+	mv.add_child(d_row)
+	_diff_btns.clear()
+	for did in ["archivist", "director", "puppetmaster"]:
+		var db := SiloUITheme.make_btn(did.to_upper(), SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cap := str(did)
+		db.pressed.connect(func() -> void:
+			_sel_difficulty = cap
+			_sync_mode_btn_styles()
+		)
+		d_row.add_child(db)
+		_diff_btns[cap] = db
+
+	var plbl := Label.new()
+	plbl.text = "INITIAL SILO POPULATION & DETERMINISTIC SEED"
+	plbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	plbl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
+	mv.add_child(plbl)
+
+	var p_row := HBoxContainer.new()
+	p_row.add_theme_constant_override("separation", 6)
+	mv.add_child(p_row)
+	_pop_btns.clear()
+	for pop_n in [500, 800, 1200]:
+		var pb := SiloUITheme.make_btn("%d DWELLERS" % pop_n, SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pcap := int(pop_n)
+		pb.pressed.connect(func() -> void:
+			_sel_population = pcap
+			_sync_mode_btn_styles()
+		)
+		p_row.add_child(pb)
+		_pop_btns[pcap] = pb
+
+	var s_row := HBoxContainer.new()
+	s_row.add_theme_constant_override("separation", 6)
+	mv.add_child(s_row)
+	_seed_edit = LineEdit.new()
+	_seed_edit.text = "1337"
+	_seed_edit.placeholder_text = "Seed (e.g. 1337)"
+	_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seed_edit.add_theme_font_size_override("font_size", SiloUITheme.FS_BODY)
+	s_row.add_child(_seed_edit)
+	var b_rnd := SiloUITheme.make_btn("RND SEED", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Cycle to a fresh deterministic seed.")
+	b_rnd.pressed.connect(func() -> void:
+		_seed_seq = (_seed_seq * 1103 + 12345) % 99991 + 100
+		_seed_edit.text = str(_seed_seq)
+	)
+	s_row.add_child(b_rnd)
+	_sync_mode_btn_styles()
+
 	var b_camp := SiloUITheme.make_btn("NEW: FIRST WATCH CAMPAIGN (30 CYCLES · VAULT TREE)", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_BODY, "3-Act 30-Cycle campaign with progressive Legacy Vault protocol decryption and 5 distinct endings.")
 	b_camp.pressed.connect(func() -> void:
 		mode_overlay.visible = false
-		mode_requested.emit(CampaignDirector.MODE_CAMPAIGN, false)
+		scenario_launch_requested.emit(CampaignDirector.MODE_CAMPAIGN, false, _parse_seed(), _sel_difficulty, _sel_population)
 	)
 	mv.add_child(b_camp)
 
 	var b_end := SiloUITheme.make_btn("NEW: ENDLESS GENERATIONS (ALL PROTOCOLS UNLOCKED)", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_BODY, "Open multi-generational Endless survival with all Shadowcraft & Vault protocols unlocked from Cycle 1.")
 	b_end.pressed.connect(func() -> void:
 		mode_overlay.visible = false
-		mode_requested.emit(CampaignDirector.MODE_ENDLESS, true)
+		scenario_launch_requested.emit(CampaignDirector.MODE_ENDLESS, true, _parse_seed(), _sel_difficulty, _sel_population)
 	)
 	mv.add_child(b_end)
 
@@ -176,6 +252,22 @@ func _build_mode_modal() -> void:
 	var b_mclose := SiloUITheme.make_btn("RESUME CURRENT WATCH", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_BODY, "Close this menu and keep playing.")
 	b_mclose.pressed.connect(func() -> void: mode_overlay.visible = false)
 	mv.add_child(b_mclose)
+
+
+func _parse_seed() -> int:
+	if _seed_edit == null:
+		return 1337
+	var s := _seed_edit.text.strip_edges()
+	return maxi(1, s.to_int()) if s.is_valid_int() else maxi(1, absi(s.hash()) % 99991 + 1)
+
+
+func _sync_mode_btn_styles() -> void:
+	for k in _diff_btns.keys():
+		var b: Button = _diff_btns[k]
+		b.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.25) if str(k) == _sel_difficulty else Color(0.72, 0.76, 0.80, 1.0)
+	for pk in _pop_btns.keys():
+		var pb: Button = _pop_btns[pk]
+		pb.modulate = SiloUITheme.COL_OK.lightened(0.20) if int(pk) == _sel_population else Color(0.72, 0.76, 0.80, 1.0)
 
 
 func _build_handover_modal() -> void:

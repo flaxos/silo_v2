@@ -108,21 +108,25 @@ func refresh(ws: WorldState) -> void:
 		return
 	var pd := ws.heads.player_director
 	var susp := ws.habitat.it_suspicion
-	var d_sig := "%d_%d_%s_%d" % [
+	var d_perk := str(pd.get("perk", ""))
+	var d_sig := "%d_%d_%s_%d_%s" % [
 		int(pd.get("generation", 1)),
 		int(pd.get("age", 42)),
 		str(pd.get("name", "")),
 		int(round(susp)),
+		d_perk,
 	]
 	if d_sig != _last_dir_sig:
 		_last_dir_sig = d_sig
 		_dir_portrait.texture = _load_tex(str(pd.get("portrait", "")))
 		_dir_title.text = "GEN %d DIRECTOR: %s" % [int(pd.get("generation", 1)), str(pd.get("name", "Rowan Mercer")).to_upper()]
-		_dir_body.text = "%s   %s\n%s   %s" % [
+		var perk_line := "\n%s" % SiloUITheme.bb_kv("PERK", ws.dynasty.get_perk_label(d_perk), SiloUITheme.HEX_INTEL) if not d_perk.is_empty() else ""
+		_dir_body.text = "%s   %s\n%s   %s%s" % [
 			SiloUITheme.bb_kv("AGE", "%d / Ret %d" % [int(pd.get("age", 42)), int(pd.get("retirement_age", 62))], SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_kv("IT SUSP", "%d%%" % int(round(susp)), SiloUITheme.metric_hex(susp, false)),
 			SiloUITheme.bb_kv("TECH", "%d" % int(pd.get("tech_skill", 78)), SiloUITheme.HEX_INTEL),
 			SiloUITheme.bb_kv("DISC", "%d" % int(pd.get("discretion", 74)), SiloUITheme.HEX_OK),
+			perk_line,
 		]
 
 	for k in _filter_buttons.keys():
@@ -131,13 +135,15 @@ func refresh(ws: WorldState) -> void:
 	var sh := ws.network.it_shadow
 	var s_sig := "none"
 	if not sh.is_empty():
-		s_sig = "%d_%d_%d_%d_%s_%s_%d_%d" % [
+		s_sig = "%d_%d_%d_%d_%s_%s_%s_%d_%d_%d" % [
 			int(sh["dweller_id"]),
 			int(sh["age"]),
 			int(floor(float(sh["readiness"]))),
 			int(floor(float(sh["trust"]))),
 			str(sh["task"]),
 			str(sh["vault_access"]),
+			str(sh.get("perk", "")),
+			int(floor(float(sh.get("betrayal_risk", 0.0)))),
 			int(ws.habitat.it_compute >= 16.0),
 			int(ws.network.can_voluntary_succession()),
 		]
@@ -222,6 +228,30 @@ func _rebuild_shadow_card(ws: WorldState, sh: Dictionary) -> void:
 		vault_row.add_child(SiloUITheme.make_pill("VAULT: GRANTED", SiloUITheme.COL_OK, Color(0.06, 0.16, 0.11, 0.95), SiloUITheme.COL_OK, SiloUITheme.FS_META))
 	else:
 		vault_row.add_child(SiloUITheme.make_pill("VAULT: SEALED", SiloUITheme.COL_CRIT, SiloUITheme.COL_CRIT_BG, SiloUITheme.COL_CRIT_BORDER, SiloUITheme.FS_META))
+	var s_perk := str(sh.get("perk", ""))
+	vault_row.add_child(SiloUITheme.make_pill("SPEC: %s" % ws.dynasty.get_perk_label(s_perk), SiloUITheme.COL_INTEL if not s_perk.is_empty() else SiloUITheme.COL_MUTED, SiloUITheme.COL_BG_INSET, SiloUITheme.COL_INTEL if not s_perk.is_empty() else SiloUITheme.COL_BORDER_STEEL, SiloUITheme.FS_META))
+
+	var b_risk := float(sh.get("betrayal_risk", 0.0))
+	if b_risk >= float(ws.dynasty._cfg.get("shadow_betrayal", {}).get("warn_threshold", 40.0)):
+		var bcfg: Dictionary = ws.dynasty._cfg.get("shadow_betrayal", {})
+		var risk_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
+		risk_rt.text = "[b][color=%s]⚠ DISLOYALTY / BETRAYAL RISK: %d%%[/color][/b] [color=%s](Low trust or ambitious neglect)[/color]" % [SiloUITheme.HEX_CRIT, int(round(b_risk)), SiloUITheme.HEX_MUTED]
+		_shadow_body.add_child(risk_rt)
+		var lrow := HBoxContainer.new()
+		lrow.add_theme_constant_override("separation", 6)
+		_shadow_body.add_child(lrow)
+		var rc := int(round(float(bcfg.get("reassure_compute", 12.0))))
+		var pc := int(round(float(bcfg.get("purge_compute", 8.0))))
+		var b_reas := SiloUITheme.make_btn("REASSURE (%dC)" % rc, SiloUITheme.COL_OK, 28.0, SiloUITheme.FS_META, "Boost Shadow Trust (+18) & cut betrayal risk (-45%).")
+		b_reas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_reas.disabled = ws.habitat.it_compute < float(rc)
+		b_reas.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_MANAGE_SHADOW_LOYALTY, {"action": DynastyPolitics.SHAD_REASSURE}))
+		lrow.add_child(b_reas)
+		var b_prg := SiloUITheme.make_btn("PURGE SHADOW (%dC)" % pc, SiloUITheme.COL_CRIT_BORDER, 28.0, SiloUITheme.FS_META, "Dismiss heir cleanly before defection (+4.5 Susp).")
+		b_prg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_prg.disabled = ws.habitat.it_compute < float(pc)
+		b_prg.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_MANAGE_SHADOW_LOYALTY, {"action": DynastyPolitics.SHAD_PURGE}))
+		lrow.add_child(b_prg)
 
 	# Shadowing Task Buttons
 	var task_lbl := Label.new()
@@ -324,10 +354,12 @@ func _rebuild_log(ws: WorldState) -> void:
 	for rec in ws.network.vault_handover_log:
 		if rec.is_empty():
 			continue
-		lines.append("[color=%s]▸[/color] [b]Gen %d %s[/b] -> [b][color=%s]Gen %d %s[/color][/b] [color=%s](%s)[/color]" % [
+		var bag_txt := str(rec.get("inherited_baggage", {}).get("summary", ""))
+		var bag_line := "\n  [color=%s]Baggage: %s[/color]" % [SiloUITheme.HEX_MUTED, bag_txt] if not bag_txt.is_empty() else ""
+		lines.append("[color=%s]▸[/color] [b]Gen %d %s[/b] -> [b][color=%s]Gen %d %s[/color][/b] [color=%s](%s)[/color]%s" % [
 			SiloUITheme.HEX_OK, int(rec.get("outgoing_gen", 1)), str(rec.get("outgoing_name", "Unknown")),
 			SiloUITheme.HEX_OK, int(rec.get("incoming_gen", 2)), str(rec.get("incoming_name", "Unknown")),
-			SiloUITheme.HEX_MUTED, str(rec.get("cycle", "")),
+			SiloUITheme.HEX_MUTED, str(rec.get("cycle", "")), bag_line,
 		])
 	var log_rt := SiloUITheme.make_rich(SiloUITheme.FS_BODY)
 	log_rt.text = "\n".join(lines)

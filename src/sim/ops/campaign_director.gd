@@ -25,6 +25,7 @@ var _protocols: Array[Dictionary] = []
 var _protocols_by_id: Dictionary = {}
 
 var mode: String = MODE_CAMPAIGN
+var difficulty_id: String = "director"
 var target_cycles: int = 30
 var unlock_all_protocols: bool = true
 var unlocked_protocols: Dictionary = {} # protocol_id -> true
@@ -41,9 +42,10 @@ var endless_handoff_count: int = 0
 var _act_announced: int = 1
 
 
-func configure(campaign_cfg: Dictionary, p_mode: String = MODE_CAMPAIGN, p_unlock_all: bool = true) -> void:
+func configure(campaign_cfg: Dictionary, p_mode: String = MODE_CAMPAIGN, p_unlock_all: bool = true, p_difficulty: String = "director") -> void:
 	_cfg = campaign_cfg
 	mode = p_mode if p_mode in [MODE_CAMPAIGN, MODE_ENDLESS] else MODE_CAMPAIGN
+	difficulty_id = p_difficulty if p_difficulty in ["archivist", "director", "puppetmaster"] else "director"
 	target_cycles = int(_cfg.get("campaign_target_cycles", 30))
 	unlock_all_protocols = p_unlock_all or (mode == MODE_ENDLESS) or _cfg.is_empty()
 	unlocked_protocols.clear()
@@ -105,7 +107,7 @@ func can_decrypt_protocol(ws: WorldState, protocol_id: String) -> Dictionary:
 		and str(ws.network.it_shadow.get("task", "")) == ShadowNetwork.TASK_VAULT
 	)
 	var disc := float(_cfg.get("shadow_vault_decrypt_discount", 0.65)) if shadow_vault_study else 1.0
-	var cost := float(spec.get("compute_cost", 20.0)) * disc
+	var cost := float(spec.get("compute_cost", 20.0)) * disc * ws.dynasty.get_vault_cost_mult(ws)
 	if ws.habitat.it_compute < cost:
 		return {"ok": false, "reason": "Need %.0f IT Compute." % ceil(cost), "cost": cost, "discounted": shadow_vault_study}
 
@@ -131,26 +133,32 @@ func decrypt_protocol(ws: WorldState, protocol_id: String) -> bool:
 
 
 func get_wear_multiplier(ws: WorldState) -> float:
+	var diff_m := float(ws.dynasty.get_difficulty_spec(ws).get("wear_mult", 1.0))
 	if mode == MODE_ENDLESS:
 		var ec: Dictionary = _cfg.get("endless", {})
 		var gen := int(ws.heads.player_director.get("generation", 1))
 		var over := maxi(0, ws.clock.total_cycles - target_cycles)
 		var m := 1.0 + float(maxi(0, gen - 1)) * float(ec.get("wear_mult_per_gen", 0.05)) + float(over) * float(ec.get("wear_mult_per_cycle_over_30", 0.008))
-		return clampf(m, 1.0, float(ec.get("max_wear_mult", 1.85)))
+		return clampf(m, 1.0, float(ec.get("max_wear_mult", 1.85))) * diff_m
 
 	for a in _cfg.get("acts", []):
 		if int(a.get("act", 1)) == current_act:
-			return float(a.get("wear_mult", 1.0))
-	return 1.0
+			return float(a.get("wear_mult", 1.0)) * diff_m
+	return diff_m
 
 
-func get_unrest_multiplier() -> float:
+func get_unrest_multiplier(ws: WorldState = null) -> float:
+	var diff_m := float(ws.dynasty.get_difficulty_spec(ws).get("unrest_mult", 1.0)) if ws != null else 1.0
 	if mode == MODE_ENDLESS:
-		return 1.15
+		return 1.15 * diff_m
 	for a in _cfg.get("acts", []):
 		if int(a.get("act", 1)) == current_act:
-			return float(a.get("unrest_mult", 1.0))
-	return 1.0
+			return float(a.get("unrest_mult", 1.0)) * diff_m
+	return diff_m
+
+
+func get_suspicion_multiplier(ws: WorldState) -> float:
+	return float(ws.dynasty.get_difficulty_spec(ws).get("susp_mult", 1.0))
 
 
 func get_act_label(ws: WorldState) -> String:
@@ -304,6 +312,7 @@ func _is_layer_complete(layer_num: int) -> bool:
 func to_dict() -> Dictionary:
 	return {
 		"mode": mode,
+		"difficulty_id": difficulty_id,
 		"target_cycles": target_cycles,
 		"unlock_all_protocols": unlock_all_protocols,
 		"unlocked_protocols": unlocked_protocols.duplicate(true),
@@ -320,6 +329,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	mode = str(d.get("mode", MODE_CAMPAIGN))
+	difficulty_id = str(d.get("difficulty_id", "director"))
 	target_cycles = int(d.get("target_cycles", 30))
 	unlock_all_protocols = bool(d.get("unlock_all_protocols", true))
 	unlocked_protocols = d.get("unlocked_protocols", {}).duplicate(true)

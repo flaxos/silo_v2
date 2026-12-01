@@ -128,7 +128,7 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 	if action == "coerce":
 		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL):
 			return false
-		var cost := float(vcfg.get("coerce_compute", 12.0))
+		var cost := float(vcfg.get("coerce_compute", 12.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
@@ -170,7 +170,7 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 	if action == "leak":
 		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL):
 			return false
-		var cost := float(vcfg.get("leak_compute", 14.0))
+		var cost := float(vcfg.get("leak_compute", 14.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
@@ -202,12 +202,13 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 		return true
 
 	if action == "bury":
-		var cost := float(vcfg.get("bury_compute", 4.0))
+		var cost := float(vcfg.get("bury_compute", 4.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
 		ws.habitat.it_suspicion = maxf(0.0, ws.habitat.it_suspicion - float(vcfg.get("bury_suspicion_relief", 2.5)))
 		dos["status"] = "buried"
+		ws.dynasty.archive_buried_secret(ws, dos)
 		ws.shadow_ops.push_alert(
 			ws.clock.format_label(),
 			"info",
@@ -232,7 +233,7 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 			return false
 		if not ws.heads.heads.has(target_dept):
 			target_dept = "security"
-		var cost := float(rcfg.get("plant_compute", 16.0))
+		var cost := float(rcfg.get("plant_compute", 16.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
@@ -273,7 +274,7 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 		return true
 
 	if action == "suppress":
-		var cost := float(rcfg.get("suppress_compute", 6.0))
+		var cost := float(rcfg.get("suppress_compute", 6.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost

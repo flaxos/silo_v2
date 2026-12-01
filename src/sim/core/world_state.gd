@@ -70,6 +70,14 @@ const CMD_TOGGLE_IT_OVERCLOCK := "toggle_it_overclock"
 const CMD_COUNTER_AUDIT_PROBE := "counter_audit_probe"
 const CMD_CANCEL_WIRETAP := "cancel_wiretap"
 
+# Sprint 6: Generational Memory, Coalitions, Shadow Loyalty & Mole Hunt Commands
+const CMD_RESOLVE_COLD_CASE := "resolve_cold_case"
+const CMD_RESOLVE_COALITION := "resolve_coalition"
+const CMD_MANAGE_SHADOW_LOYALTY := "manage_shadow_loyalty"
+const CMD_FULFILL_INFORMANT_FAVOR := "fulfill_informant_favor"
+const CMD_AUDIT_INFORMANT := "audit_informant"
+const CMD_STING_MOLE := "sting_mole"
+
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
 
@@ -85,8 +93,12 @@ var vault: VaultAndCrises
 var campaign: CampaignDirector
 var it_ops: ITOperations
 var counter_esp: CounterEspionage
+var dynasty: DynastyPolitics
 
 var silo_name: String = "SILO-09"
+var scenario_seed: int = 1337
+var difficulty_id: String = "director"
+var population_target: int = 800
 var rooms: Dictionary = {} # room_id -> Dictionary
 var room_order: Array[String] = []
 var tick_count: int = 0
@@ -100,6 +112,7 @@ var _room_power_buf: PackedByteArray = PackedByteArray()
 
 
 func _init(seed_value: int = 1337) -> void:
+	scenario_seed = seed_value
 	rng = SeededRandom.new(seed_value)
 	clock = SimClock.new()
 	command_bus = CommandBus.new()
@@ -112,6 +125,7 @@ func _init(seed_value: int = 1337) -> void:
 	campaign = CampaignDirector.new()
 	it_ops = ITOperations.new()
 	counter_esp = CounterEspionage.new()
+	dynasty = DynastyPolitics.new()
 	_register_default_handlers()
 
 
@@ -155,6 +169,12 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_TOGGLE_IT_OVERCLOCK, _handle_toggle_it_overclock)
 	command_bus.register_handler(CMD_COUNTER_AUDIT_PROBE, _handle_counter_audit_probe)
 	command_bus.register_handler(CMD_CANCEL_WIRETAP, _handle_cancel_wiretap)
+	command_bus.register_handler(CMD_RESOLVE_COLD_CASE, _handle_resolve_cold_case)
+	command_bus.register_handler(CMD_RESOLVE_COALITION, _handle_resolve_coalition)
+	command_bus.register_handler(CMD_MANAGE_SHADOW_LOYALTY, _handle_manage_shadow_loyalty)
+	command_bus.register_handler(CMD_FULFILL_INFORMANT_FAVOR, _handle_fulfill_informant_favor)
+	command_bus.register_handler(CMD_AUDIT_INFORMANT, _handle_audit_informant)
+	command_bus.register_handler(CMD_STING_MOLE, _handle_sting_mole)
 
 
 func load_configs(
@@ -166,10 +186,15 @@ func load_configs(
 	campaign_cfg: Dictionary = {},
 	mode: String = CampaignDirector.MODE_CAMPAIGN,
 	unlock_all: bool = true,
-	incidents_cfg: Dictionary = {}
+	incidents_cfg: Dictionary = {},
+	p_difficulty: String = "director",
+	p_population: int = 0
 ) -> void:
 	tick_count = 0
 	sim_accumulator = 0.0
+	scenario_seed = rng.get_initial_seed()
+	difficulty_id = p_difficulty if p_difficulty in ["archivist", "director", "puppetmaster"] else "director"
+	population_target = p_population if p_population > 0 else int(balance_cfg.get("population", {}).get("default_count", 800))
 	if sim_cfg.has("clock"):
 		clock.configure(sim_cfg["clock"])
 
@@ -221,8 +246,9 @@ func load_configs(
 		shadow_ops.configure(balance_cfg)
 		network.configure(balance_cfg)
 		vault.configure(balance_cfg, chains_cfg)
-		campaign.configure(campaign_cfg, mode, unlock_all)
-		dwellers.generate(rng, room_order, rooms, balance_cfg)
+		dynasty.configure(balance_cfg)
+		campaign.configure(campaign_cfg, mode, unlock_all, difficulty_id)
+		dwellers.generate(rng, room_order, rooms, balance_cfg, p_population)
 		heads.initialize_rival_shadows(dwellers, rng)
 		it_ops.configure(incidents_cfg, self)
 		counter_esp.configure(incidents_cfg)
@@ -326,7 +352,10 @@ func _advance_live_sim(sim_dt: float) -> void:
 			porter_stats,
 			alert_cb,
 			campaign.get_wear_multiplier(self),
-			campaign.get_unrest_multiplier()
+			campaign.get_unrest_multiplier(self),
+			dynasty.get_compute_regen_mult(self),
+			dynasty.get_it_core_wear_mult(self),
+			campaign.get_suspicion_multiplier(self)
 		)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			network.step(self, cycle_dt)
@@ -336,6 +365,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 			it_ops.step(self, cycle_dt)
 		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 			counter_esp.step(self, cycle_dt)
+		if habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
+			dynasty.step(self, cycle_dt)
 
 	if live_sim_enabled:
 		campaign.step(self)
@@ -405,11 +436,16 @@ func compute_state_signature() -> String:
 		str(it_ops.active_incident.get("state", "none")),
 		it_ops.signed_reports.size(),
 	]
-	acc += "|pf%.0f|tb%d|oc%d|prb%s" % [
+	acc += "|pf%.0f|tb%d|oc%d|prb%s|dif%s|pop%d|cc%s|co%s|mol%d" % [
 		habitat.porter_fatigue_pct,
 		habitat.tier_breakers_cut.size(),
 		1 if habitat.it_overclock_enabled else 0,
 		"none" if counter_esp.active_probe.is_empty() else str(int(counter_esp.active_probe.get("id", 0))),
+		difficulty_id,
+		dwellers.count,
+		"none" if dynasty.active_cold_case.is_empty() else str(int(dynasty.active_cold_case.get("id", 0))),
+		"none" if dynasty.active_coalition.is_empty() else str(dynasty.active_coalition.get("id", "")),
+		dynasty.moles_stung,
 	]
 	return acc
 
@@ -629,6 +665,30 @@ func _handle_counter_audit_probe(p: Dictionary) -> bool:
 
 func _handle_cancel_wiretap(p: Dictionary) -> bool:
 	return counter_esp.cancel_wiretap(self, str(p.get("room_id", "")))
+
+
+func _handle_resolve_cold_case(p: Dictionary) -> bool:
+	return dynasty.resolve_cold_case(self, str(p.get("action", "")))
+
+
+func _handle_resolve_coalition(p: Dictionary) -> bool:
+	return dynasty.resolve_coalition(self, str(p.get("action", "")))
+
+
+func _handle_manage_shadow_loyalty(p: Dictionary) -> bool:
+	return dynasty.manage_shadow_loyalty(self, str(p.get("action", "")))
+
+
+func _handle_fulfill_informant_favor(p: Dictionary) -> bool:
+	return dynasty.fulfill_informant_favor(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_audit_informant(p: Dictionary) -> bool:
+	return dynasty.audit_informant(self, int(p.get("dweller_id", -1)))
+
+
+func _handle_sting_mole(p: Dictionary) -> bool:
+	return dynasty.sting_mole(self, int(p.get("dweller_id", -1)))
 
 
 func dispose() -> void:

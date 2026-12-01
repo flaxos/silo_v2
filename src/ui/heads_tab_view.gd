@@ -35,7 +35,9 @@ func refresh(ws: WorldState) -> void:
 	if ws == null:
 		return
 	var rig_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_RIGGING)
-	var parts: PackedStringArray = PackedStringArray()
+	var coal := ws.dynasty.active_coalition
+	var coal_sig := "none" if coal.is_empty() else "%s_%d_%d" % [str(coal.get("id", "")), int(floor(float(coal.get("elapsed", 0.0)) * 10.0)), int(ws.habitat.it_compute >= 14.0)]
+	var parts: PackedStringArray = PackedStringArray([coal_sig])
 	for hid in ws.heads.head_order:
 		var h: Dictionary = ws.heads.get_head(hid)
 		var cands: Array = h.get("shadow_candidates", [])
@@ -55,8 +57,43 @@ func refresh(ws: WorldState) -> void:
 	for c in _cards_box.get_children():
 		_cards_box.remove_child(c)
 		c.queue_free()
+	if not coal.is_empty():
+		_add_coalition_card(ws, coal)
 	for hid in ws.heads.head_order:
 		_add_head_card(ws, hid, rig_ok)
+
+
+func _add_coalition_card(ws: WorldState, coal: Dictionary) -> void:
+	var ccfg: Dictionary = ws.dynasty._cfg.get("coalitions", {})
+	var rem := maxf(0.0, float(coal.get("deadline", 2.2)) - float(coal.get("elapsed", 0.0)))
+	var card := SiloUITheme.make_card(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG)
+	_cards_box.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	card.add_child(v)
+	v.add_child(SiloUITheme.make_section_header("⚑", "COALITION: %s" % str(coal.get("label", "BLOC")), SiloUITheme.COL_CRIT_BORDER))
+	var rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
+	rt.text = "%s · [b][color=%s]%.1f cyc[/color][/b]\n[color=%s]%s[/color]" % [
+		SiloUITheme.bb_badge(" / ".join(PackedStringArray(coal.get("depts", []))).to_upper(), SiloUITheme.HEX_WARN),
+		SiloUITheme.HEX_CRIT, rem, SiloUITheme.HEX_PROSE, str(coal.get("demand", "")),
+	]
+	v.add_child(rt)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	v.add_child(row)
+	var bc := float(ccfg.get("broker_compute", 14.0))
+	var sc := float(ccfg.get("splinter_compute", 18.0))
+	for spec in [
+		[DynastyPolitics.COAL_BROKER, "BROKER (%dC·%dR)" % [int(bc), int(ccfg.get("broker_rations", 3.0))], SiloUITheme.COL_OK, ws.habitat.it_compute < bc or ws.habitat.rations_pct < 8.0, "Settle bloc demands (+14 Loyalty to both Heads)."],
+		[DynastyPolitics.COAL_SPLINTER, "SPLINTER (%dC)" % int(sc), SiloUITheme.COL_WARN, ws.habitat.it_compute < sc, "Leak divisive wedge (+5.5 Susp, breaks bloc)."],
+		[DynastyPolitics.COAL_CONCEDE, "CONCEDE (0C)", SiloUITheme.COL_BORDER_STEEL, false, "Yield concessions (+8.5 Susp, +6 Unrest)."],
+	]:
+		var act: String = spec[0]
+		var b := SiloUITheme.make_btn(str(spec[1]), spec[2], 28.0, SiloUITheme.FS_META, str(spec[4]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = bool(spec[3])
+		b.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RESOLVE_COALITION, {"action": act}))
+		row.add_child(b)
 
 
 func _add_head_card(ws: WorldState, hid: String, rig_ok: bool) -> void:

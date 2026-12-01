@@ -1,18 +1,43 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 5B — Multi-Front Day-Job Tickets, Spine Logistics, Sub-Sector Breakers & Counter-Espionage (LOCKED — USER APPROVED UAT PASS, READY FOR SPRINT 6)
-PREVIOUS:      Sprint 5 — Narrow Vertical Slice ("The Contested Spare-Parts Shipment" & Mediated Evidence, LOCKED — USER APPROVED, APK v0.5.0-sprint5 PUBLISHED)
-ART QUOTA:     Sprint 5B spent 0 / 0 generations
-TESTS:         277 passed, 0 failed across 10 suites (incl. 36 Sprint 5B tests + 31 Sprint 5 tests + Campaign compatibility; 0 errors/warnings/leaks)
-AUTO UAT:      59 passed, 0 failed across S0-S5B live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.5.5-sprint5b.txt`)
-ANDROID APK:   builds/silo_v2_v0.5.5-sprint5b.apk (com.flaxos.silov2, versionCode=6, arm64-v8a/armeabi-v7a, signed & verified local preview; SHA256 46402b814e355701d3e2dd8bdb2b350aa4f9a1a028147fe4f236549c64ac5776)
-PERF:          1,000-dweller full WorldState.step() avg = 2.255 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Scenario Setup (LOCKED — PHASE IV SIM-COMPLETE; ANDROID UAT PIVOTED PHASE V TO SPRINT 7A)
+PREVIOUS:      Sprint 5B — Multi-Front Day-Job Tickets, Spine Logistics, Breakers & Counter-Espionage (LOCKED — USER APPROVED, APK v0.5.5-sprint5b PUBLISHED)
+ART QUOTA:     Sprint 6 spent 0 / 0 generations
+TESTS:         328 passed, 0 failed across 11 suites (incl. 51 Sprint 6 tests; 0 script errors)
+AUTO UAT:      65 passed, 0 failed across S0-S6 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.6.0-sprint6.txt`)
+ANDROID APK:   builds/silo_v2_v0.6.0-sprint6.apk (com.flaxos.silov2, versionCode=7, arm64-v8a/armeabi-v7a, signed & verified local preview — NOT published; 68M; SHA256 2abfdec22fd28bfa54c793b4e65159f0982805674345bb67efc94b8afab6e272)
+PERF:          1,000-dweller full WorldState.step() avg = 2.203 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
 ```
 
 ---
 
-## Active Sprint: Sprint 5B — Routine Ticket Desk, Spine Porter Logistics, Tier Power Breakers & Rival Counter-Espionage *(LOCKED — USER APPROVED)*
+## Active Sprint: Sprint 6 — Generational Memory, Succession Baggage, Faction Coalitions & Advanced Shadowcraft *(LOCKED — PHASE IV SIM-COMPLETE)*
+
+### Completed Deliverables
+- [x] **Data-Driven Sprint 6 Configs (`data/balance_config.json`, `project.godot`, `export_presets.cfg`):** Added `"sprint6"` block (`difficulty_presets` `archivist`/`director`/`puppetmaster`, `population_presets` `500`/`800`/`1200`, `shadow_perks`, `shadow_betrayal`, `generational_memory`, `informants_s6`, and `coalitions` blocs `order_bloc`, `deep_compact`, `civic_front`); bumped version to `0.6.0-sprint6` (`version/code=7`).
+- [x] **Generational Memory & Non-Reset Succession Baggage (`src/sim/ops/dynasty_politics.gd`, `src/sim/ops/vault_and_crises.gd`, `src/sim/people/shadow_network.gd`, `src/ui/hud_overlays.gd`, `src/ui/desk_tab_view.gd`):**
+  - Buried Vault dossiers and falsified IT reports persist across generational handovers (`buried_archive` + `inherited_baggage`), summarized inside the Legacy Vault Handover modal (`Inherited Perk` & `Inherited Baggage`) rather than wiping the slate clean.
+  - Past-generation secrets resurface as `active_cold_case` crises (`DESK!`) resolvable via `RE-BURY` (`CASE_SUPPRESS`), `DISOWN` (`CASE_DISOWN`), or `OWN IT` (`CASE_OWN`).
+- [x] **Shadow Specialization Perks & Disloyalty / Defection (`src/sim/people/shadow_network.gd`, `src/sim/ops/dynasty_politics.gd`, `src/ui/shadow_tab_view.gd`, `src/ui/inspector_panel.gd`):**
+  - Shadow task focus unlocks inheritable Gen 2+ Director Perks (`Ghost Archivist`, `Field Handler`, `Systems Architect`) shown in `SHADOW [U]` and Handover modals.
+  - Alienated or idle high-ambition IT Shadows build `betrayal_risk`; crossing `40%` flashes `SHAD!` with `REASSURE` or `PURGE SHADOW` actions, and hitting `100%` flips the heir into an emergent Whistleblower Agitator.
+- [x] **Informant Owed Favors & Security Mole Hunting (`src/sim/ops/dynasty_politics.gd`, `src/sim/people/shadow_network.gd`, `src/ui/network_tab_view.gd`):**
+  - Informants surface periodic `owed_favor` demands (`PAY FAVOR`) before doubling Security Mole flip risk; compromised moles leak Suspicion and halve `ORDER_COUNTER_RUMOR` relief until uncovered via `AUDIT (8C)` and countered via `STING MOLE (14C)`.
+- [x] **Department Coalitions (`src/sim/ops/dynasty_politics.gd`, `src/ui/heads_tab_view.gd`, `src/ui/inspector_panel.gd`):**
+  - Disgruntled or suspicious Department Heads form `ORDER & SECURITY BLOC`, `DEEP GUILD COMPACT`, or `CIVIC WELFARE FRONT` alliances (`HEADS!`) resolvable via `BROKER`, `SPLINTER`, or `CONCEDE`.
+- [x] **Difficulty Presets, Population Scaling & Deterministic Seeds (`src/sim/ops/campaign_director.gd`, `src/sim/people/dweller_store.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager.gd`, `src/ui/hud_overlays.gd`, `src/ui/tactical_hud.gd`, `src/game/silo_stage.gd`):**
+  - Added `MODE [M]` scenario setup (`ARCHIVIST` / `DIRECTOR` / `PUPPETMASTER`, `500` / `800` / `1200` dwellers, deterministic seed input + `RND SEED`), displayed on the top bar (`SEED #...`), persisted via `SaveManager`, and validated for bit-exact determinism and 30-cycle `Director` Campaign victory.
+- [x] **Headless Regression & Automated Live-Scene UAT (`tests/simulation/test_sprint6_generational_memory_coalitions.gd`, `tools/uat_runner.gd`):** Added 51 Sprint 6 unit/sim/balance assertions and 6 live-scene UAT scenarios (`S6-ScenarioSetup`, `S6-ShadowPerkBetrayal`, `S6-BaggageColdCase`, `S6-CoalitionBroker`, `S6-MoleHuntSting`, `S6-SaveLoadDynasty`), including `>= 12px` typography audit.
+
+### Verification Split & Known Issues
+- **Automated Regression & Live-Scene UAT:** **PASSED** (`328/328` headless tests across 11 suites, `65/65` live-scene UAT checks across S0–S6, `1,000-dweller` tick `2.203 ms`, `0` global `rand*` calls in `src/sim/` outside `SeededRandom`, `0` audio references, all UI scripts `<= 481` lines).
+- **Android APK (Local Preview Artifact):** `builds/silo_v2_v0.6.0-sprint6.apk` built, signed, and verified with `apksigner` and `aapt2` (NOT committed or published yet).
+- **Human Playtest Sign-Off:** Android hardware UAT (`v0.6.0-sprint6`) validated simulation depth and pivoted Phase V immediately to **Sprint 7A** (Android touch scaling `>= 48px`, cutaway ambient brightness & calibration slider, pictogram icon system replacing text abbreviations, and dedicated IT Systems Monitor; see **ADR-023**). Sprint 6 locked as Phase IV Sim-Complete without public release; moving to `feat/sprint-7a-visual-touch-icons-monitor`.
+
+---
+
+## Completed Sprint: Sprint 5B — Multi-Front Day-Job Tickets, Spine Logistics, Tier Power Breakers & Rival Counter-Espionage *(LOCKED — USER APPROVED)*
 
 ### Completed Deliverables
 - [x] **Data-Driven Sprint 5B Configs (`data/it_incidents.json`, `data/balance_config.json`):** Added recurring IT tickets (`badge_ration_sync`, `council_compliance_audit`, `pump_sensor_recal`, `recurring_cadence_cycles: 2.6`), Multi-Front Oversight Neglect thresholds/penalties (`neglect_front_threshold: 2`), Rival Counter-Espionage parameters (`counter_espionage`), Spine Logistics fatigue/congestion tuning (`spine_logistics`), Sub-Sector Tier Breakers (`tier_breakers`: `crown_nonessential`, `mid_hab`, `deep_dorms`, `mw_shed_per_tier: 6.5`), and IT Core Overclock (`it_overclock`: `min_surplus_mw: 6.0`, `compute_regen_mult: 1.35`, `it_core_wear_mult: 1.85`).

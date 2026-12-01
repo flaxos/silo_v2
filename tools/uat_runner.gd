@@ -49,6 +49,8 @@ func _run_uat() -> void:
 	await _run_uat_sprint5(stage)
 	# S5B UAT suite tests Sprint 5B Multi-Front Day Job, Spine Logistics, Tier Breakers & Counter-Espionage!
 	await _run_uat_sprint5b(stage)
+	# S6 UAT suite tests Sprint 6 Scenario Presets/Seed, Shadow Perks/Betrayal, Baggage Cold Cases, Coalitions & Mole Stings!
+	await _run_uat_sprint6(stage)
 
 	root.remove_child(stage)
 	stage.free()
@@ -596,6 +598,190 @@ func _run_uat_sprint5b(stage: SiloStage) -> void:
 	_check(insp_txt.find("CANARY WIRETAP RISK") != -1 and found_pull and not post_has_tap and ws.counter_esp.canary_trips == 0, "S5B-CanaryWiretap", "INSP highlights Canary risk & safely pulls compromised wiretap before trip")
 
 
+func _run_uat_sprint6(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE: SPRINT 6 (GENERATIONAL MEMORY, COALITIONS & SCENARIO SETUP) ---")
+
+	# 1. Mode Modal Scenario Setup: Difficulty, Population & Seed
+	var ov: HUDOverlays = stage._hud._overlays
+	ov.toggle_mode_menu()
+	await process_frame
+	var pup_btn := _find_button_by_text(ov.mode_overlay, "PUPPETMASTER")
+	var p500_btn := _find_button_by_text(ov.mode_overlay, "500 DWELLERS")
+	var end_btn := _find_button_by_text(ov.mode_overlay, "NEW: ENDLESS GENERATIONS (ALL PROTOCOLS UNLOCKED)")
+	if pup_btn != null:
+		pup_btn.pressed.emit()
+	if p500_btn != null:
+		p500_btn.pressed.emit()
+	if ov._seed_edit != null:
+		ov._seed_edit.text = "2049"
+	if end_btn != null:
+		end_btn.pressed.emit()
+	_step_stage(stage, 3, 0.05)
+	await process_frame
+	var pop_txt := stage._hud._pop_lbl.text
+	_check(
+		stage.world_state.difficulty_id == "puppetmaster" and stage.world_state.dwellers.count == 500 and stage.world_state.scenario_seed == 2049 and pop_txt.find("SEED #2049") != -1,
+		"S6-ScenarioSetup",
+		"MODE [M] launches Puppetmaster / 500 pop / Seed #2049 cleanly on HUD"
+	)
+
+	# Reset to Director / 800 pop / Seed 6006 Endless unlocked for tests 2-6
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 6006, "director", 800)
+	_step_stage(stage, 3, 0.05)
+	var ws := stage.world_state
+	ws.habitat.it_compute = 120.0
+	ws.habitat.rations_pct = 85.0
+
+	# 2. Shadow Specialization Perk & Betrayal Warning + REASSURE
+	var sh_id := -1
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			sh_id = i
+			break
+	stage._hud.command_requested.emit(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_id})
+	stage._hud.command_requested.emit(WorldState.CMD_GRANT_VAULT_ACCESS, {})
+	_step_stage(stage, 2, 0.20)
+	ws.network.it_shadow["xp_vault"] = 2.0
+	ws.network.it_shadow["perk"] = "ghost_archivist"
+	ws.network.it_shadow["readiness"] = 85.0
+	ws.network.it_shadow["trust"] = 28.0
+	ws.network.it_shadow["betrayal_risk"] = 55.0
+	stage._hud.open_tab(InspectorPanel.TAB_SHADOW)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var shad_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_SHADOW].text == "SHAD!"
+	var saw_perk := _has_ui_text(stage._hud.inspector._shadow_tab, "GHOST ARCHIVIST")
+	var reass_btn := _find_button_prefix(stage._hud.inspector._shadow_tab, "REASSURE")
+	var has_reass := reass_btn != null
+	if has_reass:
+		reass_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		shad_badge_ok and saw_perk and has_reass and float(ws.network.it_shadow.get("betrayal_risk", 100.0)) < 30.0,
+		"S6-ShadowPerkBetrayal",
+		"SHAD! badge shows Ghost Archivist perk & REASSURE calms disloyal heir"
+	)
+
+	# 3. Gen 2 Baggage Handover Modal & Resurfacing Cold Case RE-BURY in DESK!
+	stage._hud.command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	var did := ws.vault._add_dossier("Predecessor Ration Bribe", "council", "l01_council_gallery", "graft", "wiretap", "Sealed audit ledger trail.", ws.clock.total_cycles)
+	stage._hud.command_requested.emit(WorldState.CMD_VAULT_DOSSIER_ACTION, {"dossier_id": did, "action": "bury"})
+	_step_stage(stage, 2, 0.20)
+	stage._hud.command_requested.emit(WorldState.CMD_TRIGGER_SUCCESSION, {"reason": "voluntary"})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var ho_ok := ov.handover_overlay.visible and ov._handover_desc.text.find("Inherited Baggage:") != -1 and ov._handover_desc.text.find("GHOST ARCHIVIST") != -1
+	stage._hud.command_requested.emit(WorldState.CMD_ACK_HANDOVER, {})
+	ws.clock.set_speed(4.0)
+	ws.habitat.it_compute = 120.0
+	ws.dynasty._cold_case_cooldown = 0.0
+	for _t in range(6):
+		_step_stage(stage, 1, 0.20)
+		if not ws.dynasty.active_cold_case.is_empty():
+			break
+	stage._hud.open_tab(InspectorPanel.TAB_DESK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var desk_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_DESK].text == "DESK!"
+	var rebury_btn := _find_button_prefix(stage._hud.inspector._desk_tab, "RE-BURY")
+	var has_rebury := rebury_btn != null
+	if has_rebury:
+		rebury_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		ho_ok and desk_badge_ok and has_rebury and ws.dynasty.active_cold_case.is_empty() and ws.dynasty.cold_cases_resolved >= 1,
+		"S6-BaggageColdCase",
+		"Handover shows Inherited Baggage/Perk & DESK! resolves resurfaced Cold Case"
+	)
+
+	# 4. Department Coalition Formation & BROKER in HEADS!
+	ws.heads.heads["engineering"]["loyalty"] = 40.0
+	ws.heads.heads["deep_labor"]["loyalty"] = 40.0
+	ws.dynasty._coalition_cooldown = 0.0
+	ws.habitat.it_compute = 100.0
+	ws.habitat.rations_pct = 80.0
+	_step_stage(stage, 3, 0.20)
+	stage._hud.open_tab(InspectorPanel.TAB_HEADS)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var heads_badge_ok := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_HEADS].text == "HEADS!"
+	var broker_btn := _find_button_prefix(stage._hud.inspector._heads_tab, "BROKER")
+	var has_broker := broker_btn != null
+	if has_broker:
+		broker_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		heads_badge_ok and has_broker and ws.dynasty.active_coalition.is_empty() and ws.dynasty.coalitions_resolved >= 1,
+		"S6-CoalitionBroker",
+		"HEADS! badge surfaces Deep Compact coalition & BROKER settles bloc"
+	)
+
+	# 5. Informant Owed Favor + Audit + Disinfo Sting in NET!
+	var inf_id := -1
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			inf_id = i
+			break
+	stage._hud.command_requested.emit(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": inf_id})
+	_step_stage(stage, 2, 0.20)
+	ws.network.informants[inf_id]["owed_favor"] = true
+	ws.network.informants[inf_id]["is_mole"] = true
+	stage._hud.open_tab(InspectorPanel.TAB_NETWORK)
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var net_badge_txt := stage._hud.inspector._tab_buttons[InspectorPanel.TAB_NETWORK].text
+	var net_badge_ok := (net_badge_txt == "NET!" or net_badge_txt.begins_with("NET("))
+	var fav_btn := _find_button_prefix(stage._hud.inspector._network_tab, "PAY FAVOR")
+	var has_fav := fav_btn != null
+	if has_fav:
+		fav_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var favor_cleared := not bool(ws.network.informants[inf_id].get("owed_favor", true))
+	var aud_btn := _find_button_prefix(stage._hud.inspector._network_tab, "AUDIT")
+	var has_aud := aud_btn != null
+	if has_aud:
+		aud_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var mole_flagged := bool(ws.network.informants[inf_id].get("mole_exposed", false))
+	var stg_btn := _find_button_prefix(stage._hud.inspector._network_tab, "STING MOLE")
+	var has_stg := stg_btn != null
+	if has_stg:
+		stg_btn.pressed.emit()
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	_check(
+		net_badge_ok and has_fav and favor_cleared and has_aud and mole_flagged and has_stg and not ws.network.informants.has(inf_id) and ws.dynasty.moles_stung >= 1,
+		"S6-MoleHuntSting",
+		"NET! settles Owed Favor, Audits Badge Logs to expose Mole & executes Disinfo Sting"
+	)
+
+	# 6. Atomic Save/Load Dynasty Preservation + UI Typography Audit (>= 12px)
+	var save_path := "user://uat_sprint6_slot.json"
+	var exp_cases := ws.dynasty.cold_cases_resolved
+	var exp_coals := ws.dynasty.coalitions_resolved
+	var exp_moles := ws.dynasty.moles_stung
+	stage._hud.command_requested.emit(WorldState.CMD_SAVE_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.20)
+	ws.dynasty.cold_cases_resolved = 99
+	ws.dynasty.coalitions_resolved = 99
+	ws.dynasty.moles_stung = 99
+	stage._hud.command_requested.emit(WorldState.CMD_LOAD_SNAPSHOT, {"path": save_path})
+	_step_stage(stage, 2, 0.20)
+	await process_frame
+	var font_stats := {"min_font": 999, "hdr_count": 0, "min_hdr": 999, "bad": []}
+	_audit_ui_fonts(stage._hud, font_stats)
+	_check(
+		ws.dynasty.cold_cases_resolved == exp_cases and ws.dynasty.coalitions_resolved == exp_coals and ws.dynasty.moles_stung == exp_moles and ws.scenario_seed == 6006 and int(font_stats["min_font"]) >= 12,
+		"S6-SaveLoadDynasty",
+		"Save/Load restores Dynasty counters/seed cleanly & Sprint 6 UI holds min_font=%dpx" % int(font_stats["min_font"])
+	)
+
+
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
 	for _i in range(frames):
 		stage._process(dt)
@@ -640,6 +826,29 @@ func _find_button_by_text(node: Node, target: String) -> Button:
 		if found != null:
 			return found
 	return null
+
+
+func _find_button_prefix(node: Node, prefix: String) -> Button:
+	if node is Button and (node as Button).text.begins_with(prefix):
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button_prefix(child, prefix)
+		if found != null:
+			return found
+	return null
+
+
+func _has_ui_text(node: Node, needle: String) -> bool:
+	if node is Label and (node as Label).text.find(needle) != -1:
+		return true
+	if node is Button and (node as Button).text.find(needle) != -1:
+		return true
+	if node is RichTextLabel and (node as RichTextLabel).text.find(needle) != -1:
+		return true
+	for child in node.get_children():
+		if _has_ui_text(child, needle):
+			return true
+	return false
 
 
 func _collect_rich_texts(node: Node) -> PackedStringArray:

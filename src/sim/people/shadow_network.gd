@@ -144,6 +144,11 @@ func designate_it_shadow(ws: WorldState, dweller_idx: int) -> bool:
 		"trust": trust,
 		"vault_access": false,
 		"task": TASK_TELEMETRY,
+		"xp_telemetry": 0.0,
+		"xp_vault": 0.0,
+		"xp_field": 0.0,
+		"perk": "",
+		"betrayal_risk": 0.0,
 	}
 
 	ws.shadow_ops.push_alert(
@@ -245,6 +250,23 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 
 	ws.dwellers.set_role_flag(sid, DwellerStore.ROLE_IT_SHADOW, false)
 
+	var inherited_perk := str(it_shadow.get("perk", ""))
+	if inherited_perk.is_empty():
+		var tx := float(it_shadow.get("xp_telemetry", 0.0))
+		var vx := float(it_shadow.get("xp_vault", 0.0))
+		var fx := float(it_shadow.get("xp_field", 0.0))
+		if vx >= tx and vx >= fx and vx >= 0.4:
+			inherited_perk = "ghost_archivist"
+		elif fx >= tx and fx >= vx and fx >= 0.4:
+			inherited_perk = "field_handler"
+		elif tx >= 0.4:
+			inherited_perk = "systems_architect"
+
+	for sr in ws.it_ops.signed_reports:
+		if bool(sr.get("falsified", false)):
+			sr["inherited"] = true
+	var baggage := ws.dynasty.build_inherited_baggage(ws)
+
 	var new_dir := {
 		"id": "it_director_gen_%d" % new_gen,
 		"name": str(it_shadow["name"]),
@@ -256,6 +278,7 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"tech_skill": tech,
 		"discretion": int(disc),
 		"retirement_age": ws.heads.player_retirement_age,
+		"perk": inherited_perk,
 	}
 	ws.heads.player_director = new_dir
 
@@ -271,6 +294,8 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"discretion": int(disc),
 		"reason": reason,
 		"suspicion_dropped": int(round(relief)),
+		"inherited_perk": inherited_perk,
+		"inherited_baggage": baggage,
 	}
 	vault_handover_log.push_front(record)
 	pending_handover = record.duplicate(true)
@@ -342,7 +367,7 @@ func recruit_informant(ws: WorldState, dweller_idx: int, method: String = RECRUI
 	var spec: Dictionary = icfg.get(m_key, {})
 	if spec.is_empty():
 		return false
-	var cost := float(spec.get("compute_cost", 14.0))
+	var cost := float(spec.get("compute_cost", 14.0)) * ws.dynasty.get_informant_cost_mult(ws)
 	var ration_cost := float(spec.get("ration_cost", 0.0))
 	if ws.habitat.it_compute < cost or ws.habitat.rations_pct < ration_cost + 5.0:
 		return false
@@ -374,6 +399,12 @@ func recruit_informant(ws: WorldState, dweller_idx: int, method: String = RECRUI
 		"order": ORDER_WATCH,
 		"watched_dept": "",
 		"cooldown_cycles": 0.0,
+		"owed_favor": (method == RECRUIT_FAVOR),
+		"is_mole": false,
+		"mole_checked": false,
+		"mole_exposed": false,
+		"mole_risk": 0.0,
+		"recruited_gen": int(ws.heads.player_director.get("generation", 1)),
 	}
 
 	ws.shadow_ops.push_alert(
@@ -402,12 +433,15 @@ func order_informant(ws: WorldState, dweller_idx: int, order_type: String, targe
 	if order_type == ORDER_COUNTER_RUMOR:
 		if float(inf.get("cooldown_cycles", 0.0)) > 0.0:
 			return false
-		var cost := float(icfg.get("counter_rumor_compute", 10.0))
+		var cost := float(icfg.get("counter_rumor_compute", 10.0)) * ws.dynasty.get_informant_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
-		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(icfg.get("counter_rumor_suspicion", 1.5)), 0.0, 100.0)
-		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest - float(icfg.get("counter_rumor_unrest_relief", 4.8)), 0.0, 100.0)
+		var is_mole := bool(inf.get("is_mole", false))
+		var s_add := float(icfg.get("counter_rumor_suspicion", 1.5)) + (1.5 if is_mole else 0.0)
+		var u_rel := float(icfg.get("counter_rumor_unrest_relief", 4.8)) * (0.5 if is_mole else 1.0)
+		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + s_add, 0.0, 100.0)
+		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest - u_rel, 0.0, 100.0)
 		var st_i := int(inf["stratum_idx"])
 		ws.dwellers.apply_grievance_shift(-4.5, st_i)
 		ws.dwellers.seed_stratum_rumor(st_i, 8, 0.35, ws.rng)
@@ -425,7 +459,7 @@ func order_informant(ws: WorldState, dweller_idx: int, order_type: String, targe
 		var dept := target_dept if ws.heads.heads.has(target_dept) else str(inf["department"])
 		if not ws.heads.heads.has(dept):
 			dept = "engineering"
-		var cost := float(icfg.get("watch_head_compute", 12.0))
+		var cost := float(icfg.get("watch_head_compute", 12.0)) * ws.dynasty.get_informant_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
@@ -522,11 +556,39 @@ func _step_it_shadow(ws: WorldState, cycle_dt: float) -> void:
 	it_shadow["readiness"] = clampf(float(it_shadow["readiness"]) + float(ready_map.get(task, 3.5)) * cycle_dt, 0.0, 100.0)
 	it_shadow["trust"] = clampf(float(it_shadow["trust"]) + float(trust_map.get(task, 1.0)) * cycle_dt, 0.0, 100.0)
 
-	if task == TASK_FIELD:
+	if task == TASK_TELEMETRY:
+		it_shadow["xp_telemetry"] = float(it_shadow.get("xp_telemetry", 0.0)) + cycle_dt
+	elif task == TASK_VAULT:
+		it_shadow["xp_vault"] = float(it_shadow.get("xp_vault", 0.0)) + cycle_dt
+	elif task == TASK_FIELD:
+		it_shadow["xp_field"] = float(it_shadow.get("xp_field", 0.0)) + cycle_dt
 		var relief := float(scfg.get("field_suspicion_relief_per_cycle", 1.4)) * (0.6 + 0.6 * float(it_shadow["discretion"]) / 100.0)
 		ws.habitat.it_suspicion = maxf(0.0, ws.habitat.it_suspicion - relief * cycle_dt)
-	elif task == TASK_VAULT and int(it_shadow["ambition"]) > int(round(float(it_shadow["trust"]))):
+	if task == TASK_VAULT and int(it_shadow["ambition"]) > int(round(float(it_shadow["trust"]))):
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 0.65 * cycle_dt, 0.0, 100.0)
+
+	if str(it_shadow.get("perk", "")).is_empty():
+		var req_xp := float(ws.dynasty._cfg.get("shadow_perks", {}).get("unlock_xp_cycles", 1.5))
+		var unlocked := ""
+		if float(it_shadow.get("xp_vault", 0.0)) >= req_xp:
+			unlocked = "ghost_archivist"
+		elif float(it_shadow.get("xp_field", 0.0)) >= req_xp:
+			unlocked = "field_handler"
+		elif float(it_shadow.get("xp_telemetry", 0.0)) >= req_xp:
+			unlocked = "systems_architect"
+		if not unlocked.is_empty():
+			it_shadow["perk"] = unlocked
+			ws.shadow_ops.push_alert(
+				ws.clock.format_label(),
+				"info",
+				"SHADOW PERK EARNED: %s" % ws.dynasty.get_perk_label(unlocked),
+				"%s mastered %s specialization for the next generation." % [str(it_shadow["name"]), ws.dynasty.get_perk_label(unlocked)],
+				"l03_it_core"
+			)
+
+
+func promote_defected_shadow(ws: WorldState, dweller_idx: int) -> void:
+	_promote_flashpoint(ws, dweller_idx, "whistleblower")
 
 
 func _step_informants(ws: WorldState, cycle_dt: float) -> void:

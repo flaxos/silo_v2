@@ -105,10 +105,11 @@ func generate(
 	rng: SeededRandom,
 	p_room_order: Array[String],
 	rooms_dict: Dictionary,
-	balance_cfg: Dictionary
+	balance_cfg: Dictionary,
+	population_override: int = 0
 ) -> void:
 	var pop_cfg: Dictionary = balance_cfg.get("population", {})
-	count = int(pop_cfg.get("default_count", 800))
+	count = population_override if population_override > 0 else int(pop_cfg.get("default_count", 800))
 	var crown_ratio := float(pop_cfg.get("crown_ratio", 0.18))
 	var mids_ratio := float(pop_cfg.get("mids_ratio", 0.46))
 	var porter_ratio := float(pop_cfg.get("porter_ratio", 0.11))

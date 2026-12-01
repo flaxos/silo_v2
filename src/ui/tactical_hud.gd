@@ -10,6 +10,7 @@ signal focus_room_requested(room_id: String)
 signal focus_dweller_requested(dweller_id: int)
 signal open_desk_incident_requested(room_id: String)
 signal mode_requested(mode: String, unlock_all: bool)
+signal scenario_launch_requested(mode: String, unlock_all: bool, seed_val: int, difficulty_id: String, population: int)
 signal restart_requested()
 
 const MAX_VISIBLE_ALERTS := 4
@@ -221,6 +222,7 @@ func _build_ui() -> void:
 	_overlays.command_requested.connect(func(c: String, p: Dictionary) -> void: command_requested.emit(c, p))
 	_overlays.open_desk_requested.connect(func(_rid: String) -> void: open_desk_from_prompt())
 	_overlays.mode_requested.connect(func(m: String, u: bool) -> void: mode_requested.emit(m, u))
+	_overlays.scenario_launch_requested.connect(func(m: String, u: bool, s: int, d: String, p: int) -> void: scenario_launch_requested.emit(m, u, s, d, p))
 	_overlays.restart_requested.connect(func() -> void: restart_requested.emit())
 	root.add_child(_overlays)
 
@@ -288,8 +290,9 @@ func update_hud(ws: WorldState, selected_room_id: String, selected_dweller_id: i
 	var gen_num := int(ws.heads.player_director.get("generation", 1))
 	var sh_name := str(ws.network.it_shadow.get("name", "NONE"))
 	var raid_bb := " [b][color=%s]· ⚠ RAID %d%%![/color][/b]" % [SiloUITheme.HEX_CRIT, int(round(ws.vault.audit_progress))] if ws.vault.audit_active else ""
-	_pop_lbl.text = "[color=%s]GEN %d · POP %d · SHADOW: [color=%s]%s[/color] · INF %d · FLASH %d · VAULT %d[/color]%s" % [
-		SiloUITheme.HEX_MUTED, gen_num, ws.dwellers.count, SiloUITheme.HEX_PROSE, sh_name.to_upper(),
+	var diff_tag := str(ws.dynasty.get_difficulty_spec(ws).get("label", ws.difficulty_id.to_upper()))
+	_pop_lbl.text = "[color=%s]GEN %d · POP %d · %s · SEED #%d · SHADOW: [color=%s]%s[/color] · INF %d · FLASH %d · VAULT %d[/color]%s" % [
+		SiloUITheme.HEX_MUTED, gen_num, ws.dwellers.count, diff_tag, ws.scenario_seed, SiloUITheme.HEX_PROSE, sh_name.to_upper(),
 		ws.network.informants.size(), ws.network.agitators.size(),
 		ws.vault.get_active_dossier_count() + ws.vault.relics.size(), raid_bb,
 	]

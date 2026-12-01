@@ -316,5 +316,123 @@
       "suspicion_per_cycle": 1.8,
       "it_core_wear_mult": 1.85
     }
+  },
+  "sprint6": {
+    "difficulty_presets": {
+      "archivist": {
+        "label": "ARCHIVIST",
+        "wear_mult": 0.85,
+        "unrest_mult": 0.85,
+        "susp_mult": 0.82,
+        "mole_rate_mult": 0.65,
+        "coalition_rate_mult": 0.75
+      },
+      "director": {
+        "label": "DIRECTOR",
+        "wear_mult": 1.0,
+        "unrest_mult": 1.0,
+        "susp_mult": 1.0,
+        "mole_rate_mult": 1.0,
+        "coalition_rate_mult": 1.0
+      },
+      "puppetmaster": {
+        "label": "PUPPETMASTER",
+        "wear_mult": 1.18,
+        "unrest_mult": 1.15,
+        "susp_mult": 1.22,
+        "mole_rate_mult": 1.45,
+        "coalition_rate_mult": 1.35
+      }
+    },
+    "population_presets": [500, 800, 1200],
+    "shadow_perks": {
+      "unlock_xp_cycles": 1.5,
+      "ghost_archivist": {
+        "label": "GHOST ARCHIVIST",
+        "vault_cost_mult": 0.75
+      },
+      "field_handler": {
+        "label": "FIELD HANDLER",
+        "informant_cost_mult": 0.75,
+        "mole_rate_mult": 0.65
+      },
+      "systems_architect": {
+        "label": "SYSTEMS ARCHITECT",
+        "compute_regen_mult": 1.12,
+        "it_core_wear_mult": 0.85
+      }
+    },
+    "shadow_betrayal": {
+      "low_trust_threshold": 42.0,
+      "high_ambition_threshold": 68,
+      "risk_gain_per_cycle": 18.0,
+      "warn_threshold": 40.0,
+      "reassure_compute": 12.0,
+      "reassure_trust_gain": 18.0,
+      "reassure_risk_drop": 45.0,
+      "purge_compute": 8.0,
+      "purge_suspicion": 4.5,
+      "defect_suspicion_hit": 18.0
+    },
+    "generational_memory": {
+      "resurface_min_gen": 2,
+      "resurface_cadence_cycles": 3.5,
+      "deadline_cycles": 2.0,
+      "suppress_compute": 18.0,
+      "suppress_suspicion": 4.0,
+      "disown_compute": 10.0,
+      "disown_unrest": 5.5,
+      "disown_suspicion": 2.5,
+      "own_unrest": -4.0,
+      "own_suspicion": 10.0,
+      "own_loyalty": 6.0
+    },
+    "informants_s6": {
+      "favor_cadence_cycles": 4.0,
+      "fulfill_compute": 8.0,
+      "fulfill_rations": 2.0,
+      "fulfill_trust": 18.0,
+      "mole_suspicion_threshold": 45.0,
+      "mole_flip_rate_per_cycle": 0.22,
+      "mole_unpaid_favor_mult": 2.2,
+      "mole_suspicion_leak_per_cycle": 1.5,
+      "audit_compute": 8.0,
+      "sting_compute": 14.0,
+      "sting_suspicion_relief": -7.5,
+      "sting_sec_suspicion": -12.0
+    },
+    "coalitions": {
+      "cooldown_cycles": 2.5,
+      "deadline_cycles": 2.2,
+      "loyalty_threshold": 52.0,
+      "broker_compute": 14.0,
+      "broker_rations": 3.0,
+      "broker_loyalty": 14.0,
+      "splinter_compute": 18.0,
+      "splinter_suspicion": 5.5,
+      "splinter_loyalty_hit": -10.0,
+      "concede_suspicion": 8.5,
+      "concede_unrest": 6.0,
+      "expire_suspicion": 10.0,
+      "expire_unrest": 8.0,
+      "expire_loyalty_hit": -10.0,
+      "blocs": {
+        "order_bloc": {
+          "label": "ORDER & SECURITY BLOC",
+          "depts": ["security", "council"],
+          "demand": "Security & Council demand terminal oversight audit access & rationing alignment."
+        },
+        "deep_compact": {
+          "label": "DEEP GUILD COMPACT",
+          "depts": ["engineering", "deep_labor"],
+          "demand": "Engineering & Deep Labor formed a Spine compact over neglected tier conditions."
+        },
+        "civic_front": {
+          "label": "CIVIC WELFARE FRONT",
+          "depts": ["medical", "council"],
+          "demand": "Medical & Council unite over habitat service drops and civic morale strain."
+        }
+      }
+    }
   }
 }

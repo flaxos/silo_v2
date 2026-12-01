@@ -101,16 +101,31 @@ func _update_tab_badges(ws: WorldState) -> void:
 
 	if ws.network.it_shadow.is_empty():
 		_tab_buttons[TAB_SHADOW].text = "SHAD*"
+	elif float(ws.network.it_shadow.get("betrayal_risk", 0.0)) >= 40.0:
+		_tab_buttons[TAB_SHADOW].text = "SHAD!"
 	elif ws.network.can_voluntary_succession():
 		_tab_buttons[TAB_SHADOW].text = "SHAD✓"
 	else:
 		_tab_buttons[TAB_SHADOW].text = "SHADOW"
 
 	var ag_n := ws.network.agitators.size()
-	_tab_buttons[TAB_NETWORK].text = "NET(%d!)" % ag_n if ag_n > 0 else "NET"
+	var net_urgent := false
+	for k in ws.network.informants.keys():
+		var inf: Dictionary = ws.network.informants[k]
+		if bool(inf.get("owed_favor", false)) or bool(inf.get("mole_exposed", false)):
+			net_urgent = true
+			break
+	if ag_n > 0:
+		_tab_buttons[TAB_NETWORK].text = "NET(%d!)" % ag_n
+	elif net_urgent:
+		_tab_buttons[TAB_NETWORK].text = "NET!"
+	else:
+		_tab_buttons[TAB_NETWORK].text = "NET"
+
+	_tab_buttons[TAB_HEADS].text = "HEADS!" if not ws.dynasty.active_coalition.is_empty() else "HEADS"
 
 	var inc_st := str(ws.it_ops.active_incident.get("state", ITOperations.STATE_NONE))
-	var desk_urgent: bool = (inc_st == ITOperations.STATE_ACTIVE or inc_st == ITOperations.STATE_AWAITING_FALLOUT) or (not ws.counter_esp.active_probe.is_empty()) or (ws.it_ops.get_total_neglect_fronts() >= int(ws.it_ops._cfg.get("neglect_front_threshold", 2)))
+	var desk_urgent: bool = (inc_st == ITOperations.STATE_ACTIVE or inc_st == ITOperations.STATE_AWAITING_FALLOUT) or (not ws.counter_esp.active_probe.is_empty()) or (not ws.dynasty.active_cold_case.is_empty()) or (ws.it_ops.get_total_neglect_fronts() >= int(ws.it_ops._cfg.get("neglect_front_threshold", 2)))
 	if desk_urgent:
 		_tab_buttons[TAB_DESK].text = "DESK!"
 	else:

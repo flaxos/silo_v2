@@ -194,7 +194,10 @@ func step(
 	porter_stats: Dictionary,
 	alert_cb: Callable,
 	wear_mult: float = 1.0,
-	unrest_mult: float = 1.0
+	unrest_mult: float = 1.0,
+	compute_mult: float = 1.0,
+	it_core_wear_mult: float = 1.0,
+	susp_mult: float = 1.0
 ) -> void:
 	if outcome != OUTCOME_ACTIVE or cycle_dt <= 0.0:
 		return
@@ -255,6 +258,8 @@ func step(
 
 		# Wear ticks steadily when running (scaled gently by Act / Endless generational entropy)
 		var wear_rate := float(m["wear_per_cycle"]) * wear_mult * (0.35 if is_cut else 1.0)
+		if rid == "l03_it_core":
+			wear_rate *= it_core_wear_mult
 		m["wear"] = clampf(float(m["wear"]) + wear_rate * cycle_dt, 0.0, 100.0)
 
 		# Wear degrades efficiency smoothly above 35% wear
@@ -358,7 +363,7 @@ func step(
 		var extra_wear := float(it_m.get("wear_per_cycle", 1.0)) * wear_mult * maxf(0.0, float(oc_cfg.get("it_core_wear_mult", 1.85)) - 1.0)
 		it_m["wear"] = clampf(float(it_m.get("wear", 0.0)) + extra_wear * cycle_dt, 0.0, 100.0)
 
-	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor * oc_regen_mult
+	var compute_regen := float(_cfg_res.get("compute_regen_per_cycle", 34.0)) * it_eff * grid_factor * oc_regen_mult * compute_mult
 	it_compute = clampf(it_compute + compute_regen * cycle_dt, 0.0, max_compute)
 
 	# 5. Autonomous Engineering Maintenance Crews (Respects Wear, Parts, Spoofs & Bias!)
@@ -387,7 +392,8 @@ func step(
 			cut_count += 1
 	var ongoing_override_heat := float(locked_count) * 2.2 + float(cut_count) * 1.6
 	var oc_susp_rate := float(_cfg_5b.get("it_overclock", {}).get("suspicion_per_cycle", 1.8)) if overclock_active_now else 0.0
-	it_suspicion = clampf(it_suspicion + (skew_heat + ongoing_override_heat + oc_susp_rate - susp_decay) * cycle_dt, 0.0, 100.0)
+	var susp_delta := (skew_heat + ongoing_override_heat + oc_susp_rate) * susp_mult - susp_decay
+	it_suspicion = clampf(it_suspicion + susp_delta * cycle_dt, 0.0, 100.0)
 
 	for tb_rid in tier_blackout_set:
 		if rooms.has(tb_rid):

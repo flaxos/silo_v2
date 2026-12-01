@@ -11,7 +11,7 @@ const MAX_DWELLER_COUNT := 10000
 
 const REQUIRED_SECTIONS: Array[String] = [
 	"rng", "clock", "rooms", "dwellers", "habitat",
-	"heads", "shadow_ops", "network", "vault", "campaign", "it_ops", "counter_esp",
+	"heads", "shadow_ops", "network", "vault", "campaign", "it_ops", "counter_esp", "dynasty",
 ]
 
 const REQUIRED_DWELLER_ARRAYS: Array[String] = [
@@ -226,6 +226,10 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 	if not (ced.get("active_probe", null) is Dictionary):
 		return "invalid_counter_esp"
 
+	var dyd: Dictionary = data["dynasty"]
+	if not (dyd.get("buried_archive", null) is Array) or not (dyd.get("active_cold_case", null) is Dictionary) or not (dyd.get("active_coalition", null) is Dictionary):
+		return "invalid_dynasty"
+
 	return ""
 
 
@@ -247,6 +251,9 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 	return {
 		"save_version": SAVE_VERSION,
 		"silo_name": ws.silo_name,
+		"scenario_seed": ws.scenario_seed,
+		"difficulty_id": ws.difficulty_id,
+		"population_target": ws.population_target,
 		"tick_count": ws.tick_count,
 		"sim_accumulator": ws.sim_accumulator,
 		"rng": {
@@ -349,6 +356,7 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"campaign": ws.campaign.to_dict(),
 		"it_ops": ws.it_ops.to_dict(),
 		"counter_esp": ws.counter_esp.to_dict(),
+		"dynasty": ws.dynasty.to_dict(),
 	}
 
 
@@ -360,6 +368,9 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 		return false
 
 	ws.silo_name = str(data.get("silo_name", ws.silo_name))
+	ws.scenario_seed = int(data.get("scenario_seed", ws.rng.get_initial_seed()))
+	ws.difficulty_id = str(data.get("difficulty_id", "director"))
+	ws.population_target = int(data.get("population_target", ws.dwellers.count))
 	ws.tick_count = int(data.get("tick_count", 0))
 	ws.sim_accumulator = maxf(0.0, float(data.get("sim_accumulator", 0.0)))
 
@@ -502,10 +513,11 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	v._dilemma_cursor = int(vd.get("dilemma_cursor", 0))
 	v._secret_cursor = int(vd.get("secret_cursor", 0))
 
-	# 10. CampaignDirector, 11. ITOperations & 12. CounterEspionage
+	# 10. CampaignDirector, 11. ITOperations, 12. CounterEspionage & 13. DynastyPolitics
 	ws.campaign.from_dict(data["campaign"])
 	ws.it_ops.from_dict(data["it_ops"])
 	ws.counter_esp.from_dict(data["counter_esp"])
+	ws.dynasty.from_dict(data["dynasty"])
 	return true
 
 

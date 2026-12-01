@@ -360,6 +360,7 @@ func _connect_hud() -> void:
 	_hud.focus_dweller_requested.connect(_focus_dweller)
 	_hud.open_desk_incident_requested.connect(_open_desk_incident)
 	_hud.mode_requested.connect(start_new_watch)
+	_hud.scenario_launch_requested.connect(start_new_watch)
 	_hud.restart_requested.connect(_restart_watch)
 
 
@@ -369,11 +370,17 @@ func _open_desk_incident(room_id: String) -> void:
 	_hud.open_tab(InspectorPanel.TAB_DESK)
 
 
-func start_new_watch(mode: String = CampaignDirector.MODE_CAMPAIGN, unlock_all: bool = false, seed_val: int = 1337) -> void:
+func start_new_watch(
+	mode: String = CampaignDirector.MODE_CAMPAIGN,
+	unlock_all: bool = false,
+	seed_val: int = 1337,
+	difficulty_id: String = "director",
+	population: int = 0
+) -> void:
 	if world_state != null:
 		world_state.dispose()
 	world_state = WorldState.new(seed_val)
-	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config)
+	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, mode, unlock_all, incidents_config, difficulty_id, population)
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
 	_set_selected_room("l06_water_reservoir_tanks")
@@ -384,7 +391,10 @@ func start_new_watch(mode: String = CampaignDirector.MODE_CAMPAIGN, unlock_all: 
 func _restart_watch() -> void:
 	var prev_mode := world_state.campaign.mode if world_state != null else CampaignDirector.MODE_CAMPAIGN
 	var prev_unlock := world_state.campaign.unlock_all_protocols if world_state != null else false
-	start_new_watch(prev_mode, prev_unlock, 1337)
+	var prev_seed := world_state.scenario_seed if world_state != null else 1337
+	var prev_diff := world_state.difficulty_id if world_state != null else "director"
+	var prev_pop := world_state.population_target if world_state != null else 0
+	start_new_watch(prev_mode, prev_unlock, prev_seed, prev_diff, prev_pop)
 
 
 func _exit_tree() -> void:

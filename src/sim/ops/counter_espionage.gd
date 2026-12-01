@@ -139,7 +139,7 @@ func _resolve_probe_internal(ws: WorldState, action: String, expired: bool) -> b
 	if action == ACTION_SCRUB:
 		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
 			return false
-		var cost := float(_cfg.get("scrub_compute", 16.0))
+		var cost := float(_cfg.get("scrub_compute", 16.0)) * ws.dynasty.get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost

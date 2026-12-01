@@ -28,6 +28,7 @@ func refresh(ws: WorldState) -> void:
 	var l09_feed := ws.it_ops.has_room_visual_feed(ws, comp_rid)
 	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
 	var probe := ws.counter_esp.active_probe
+	var cc := ws.dynasty.active_cold_case
 	var neglect_cnt := ws.it_ops.get_total_neglect_fronts()
 	var spoof_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF)
 	var cmp := ws.habitat.it_compute
@@ -40,8 +41,9 @@ func refresh(ws: WorldState) -> void:
 		int(floor(float(inc.get("fallout_timer", 0.0)) * 20.0)),
 		int(floor(ws.it_ops.recurring_timer * 10.0)), neglect_cnt,
 		"none" if probe.is_empty() else "%d_%d" % [int(probe.get("id", 0)), int(floor(float(probe.get("elapsed", 0.0)) * 20.0))],
+		"none" if cc.is_empty() else "%d_%d" % [int(cc.get("id", 0)), int(floor(float(cc.get("elapsed", 0.0)) * 20.0))],
 		str(spoof_ok), str(inc.get("camera_badge_checked", false)), str(inc.get("informant_checked", false)),
-		str(inc.get("extended", false)), str(ws.it_ops.has_deep_informant(ws)),
+		str(inc.get("extended", false)), str(ws.it_ops.has_deep_informant(ws)), str(ws.dynasty.get_active_perk(ws)),
 		str(cctv_on), str(has_feed), str(l09_cctv), str(l09_feed),
 		int(round(float(ws.habitat.machines.get(rid, {}).get("wear", 0.0)))),
 		int(round(float(ws.habitat.machines.get(comp_rid, {}).get("wear", 0.0)))),
@@ -65,6 +67,8 @@ func refresh(ws: WorldState) -> void:
 
 	if neglect_cnt > 0:
 		_build_neglect_banner(ws, neglect_cnt)
+	if not cc.is_empty():
+		_build_cold_case_card(ws, cc)
 	if not probe.is_empty():
 		_build_audit_probe_card(ws, probe, spoof_ok)
 
@@ -118,6 +122,28 @@ func _build_neglect_banner(ws: WorldState, neglect_cnt: int) -> void:
 	])
 
 
+func _build_cold_case_card(ws: WorldState, cc: Dictionary) -> void:
+	var gcfg: Dictionary = ws.dynasty._cfg.get("generational_memory", {})
+	var rem := maxf(0.0, float(cc.get("deadline", 2.0)) - float(cc.get("elapsed", 0.0)))
+	var v := _add_card_vbox(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG, 4, 3)
+	v.add_child(SiloUITheme.make_section_header("⚑", "Cold-Case Predecessor Secret #%d" % int(cc.get("id", 0)), SiloUITheme.COL_CRIT_BORDER))
+	_add_rich(v, SiloUITheme.FS_META, "%s · [b][color=%s]%.2f cyc[/color][/b] · [color=%s]%s[/color]\n[color=%s]%s[/color]" % [
+		SiloUITheme.bb_badge("GEN %d" % int(cc.get("origin_gen", 1)), SiloUITheme.HEX_WARN), SiloUITheme.HEX_CRIT, rem, SiloUITheme.HEX_PROSE, str(cc.get("title", "")), SiloUITheme.HEX_MUTED, str(cc.get("summary", "")),
+	])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	v.add_child(row)
+	var sup_c := int(round(float(gcfg.get("suppress_compute", 18.0)) * ws.dynasty.get_vault_cost_mult(ws)))
+	var dis_c := int(round(float(gcfg.get("disown_compute", 10.0))))
+	for spec in [[DynastyPolitics.CASE_SUPPRESS, "RE-BURY (%dC)" % sup_c, SiloUITheme.COL_INTEL, ws.habitat.it_compute < float(sup_c), "Re-seal traces (+4 Susp)."], [DynastyPolitics.CASE_DISOWN, "DISOWN (%dC)" % dis_c, SiloUITheme.COL_WARN, ws.habitat.it_compute < float(dis_c), "Blame predecessor (+5.5 Unrest, -8 Dept Loy)."], [DynastyPolitics.CASE_OWN, "OWN IT (0C)", SiloUITheme.COL_OK, false, "Disclose openly (-4 Unrest, +6 Loy, +10 Susp)."]]:
+		var act: String = spec[0]
+		var b := SiloUITheme.make_btn(str(spec[1]), spec[2], 26.0, SiloUITheme.FS_META, str(spec[4]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = bool(spec[3])
+		b.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_RESOLVE_COLD_CASE, {"action": act}))
+		row.add_child(b)
+
+
 func _build_audit_probe_card(ws: WorldState, probe: Dictionary, spoof_ok: bool) -> void:
 	var cesp_cfg: Dictionary = ws.counter_esp._cfg
 	var rem := maxf(0.0, float(probe.get("deadline", 1.5)) - float(probe.get("elapsed", 0.0)))
@@ -131,7 +157,7 @@ func _build_audit_probe_card(ws: WorldState, probe: Dictionary, spoof_ok: bool) 
 	row.add_theme_constant_override("separation", 5)
 	v.add_child(row)
 	var wire_ok := ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP)
-	var scrub_c := int(round(float(cesp_cfg.get("scrub_compute", 16.0))))
+	var scrub_c := int(round(float(cesp_cfg.get("scrub_compute", 16.0)) * ws.dynasty.get_vault_cost_mult(ws)))
 	var defl_c := int(round(float(cesp_cfg.get("deflect_compute", 14.0))))
 	var b_scrub := SiloUITheme.make_btn("SCRUB (%dC)" % scrub_c if spoof_ok else "SCRUB [L1]", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Erase altered ledger hashes (Vault L1 Spoof: +3.5 Susp, spares Head loyalty).")
 	b_scrub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -337,49 +363,12 @@ func _build_options_comparison(ws: WorldState, inc: Dictionary) -> void:
 
 	var e_risk := PackedStringArray(["Expiry defaults → L09", "-%d%% H2O · Eng %d & Council %d" % [int(round(float(ecfg.get("water_drop", 10.0)))), int(round(float(ecfg.get("eng_loyalty", -10.0)))), int(round(float(ecfg.get("council_loyalty", -8.0))))]]) if is_primary else PackedStringArray([str(ecfg.get("service_note", "Opens Multi-Front Neglect complaint")), str(ecfg.get("trust_note", "Trust penalty across watching depts"))])
 
-	cols.add_child(_make_option_card(
-		"FILE HONESTLY", SiloUITheme.COL_OK,
-		"[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(h_cost), SiloUITheme.HEX_OK, "PARTS → L06" if is_primary else "TRANSPARENT"],
-		h_for, h_risk,
-		"FILE HONESTLY\n(%d CMP)" % int(h_cost),
-		str(hcfg.get("parts_note", "Send verified honest report cleanly.")),
-		ws.habitat.it_compute < h_cost,
-		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})
-	))
-
-	cols.add_child(_make_option_card(
-		"ALTER REPORT", SiloUITheme.COL_WARN,
-		"[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(a_cost), SiloUITheme.HEX_WARN, "PARTS → L09" if is_primary else "FALSIFIED SIG"],
-		a_for, a_risk,
-		"ALTER REPORT\n(%d CMP)" % int(a_cost),
-		str(acfg.get("trust_note", "Alter telemetry to buy a quiet shift at Audit Probe risk.")),
-		ws.habitat.it_compute < a_cost,
-		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
-	))
-
-	cols.add_child(_make_option_card(
-		"HOLD & STALL", SiloUITheme.COL_INTEL,
-		"[b][color=%s]%dC[/color][/b] · [b][color=%s]+%.2f CYC[/color][/b]" % [SiloUITheme.HEX_INTEL, int(hold_cost), SiloUITheme.HEX_INTEL, hold_bonus],
-		PackedStringArray(["+%.2fc to verify channels" % hold_bonus, "Delays cutoff"]),
-		e_risk,
-		"WINDOW\nEXTENDED ✓" if ext_done else "HOLD & STALL\n(+%.2fC · %d CMP)" % [hold_bonus, int(hold_cost)],
-		"Buy +%.2f Cycles to verify evidence channels before deadline expires." % hold_bonus,
-		ext_done or ws.habitat.it_compute < hold_cost,
-		func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_HOLD, {"extend": true})
-	))
+	cols.add_child(_make_option_card("FILE HONESTLY", SiloUITheme.COL_OK, "[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(h_cost), SiloUITheme.HEX_OK, "PARTS → L06" if is_primary else "TRANSPARENT"], h_for, h_risk, "FILE HONESTLY\n(%d CMP)" % int(h_cost), str(hcfg.get("parts_note", "Send verified honest report cleanly.")), ws.habitat.it_compute < h_cost, func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_HONEST})))
+	cols.add_child(_make_option_card("ALTER REPORT", SiloUITheme.COL_WARN, "[b][color=%s]%dC[/color][/b] · [b][color=%s]%s[/color][/b]" % [SiloUITheme.HEX_INTEL, int(a_cost), SiloUITheme.HEX_WARN, "PARTS → L09" if is_primary else "FALSIFIED SIG"], a_for, a_risk, "ALTER REPORT\n(%d CMP)" % int(a_cost), str(acfg.get("trust_note", "Alter telemetry to buy a quiet shift at Audit Probe risk.")), ws.habitat.it_compute < a_cost, func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})))
+	cols.add_child(_make_option_card("HOLD & STALL", SiloUITheme.COL_INTEL, "[b][color=%s]%dC[/color][/b] · [b][color=%s]+%.2f CYC[/color][/b]" % [SiloUITheme.HEX_INTEL, int(hold_cost), SiloUITheme.HEX_INTEL, hold_bonus], PackedStringArray(["+%.2fc to verify channels" % hold_bonus, "Delays cutoff"]), e_risk, "WINDOW\nEXTENDED ✓" if ext_done else "HOLD & STALL\n(+%.2fC · %d CMP)" % [hold_bonus, int(hold_cost)], "Buy +%.2f Cycles to verify evidence channels before deadline expires." % hold_bonus, ext_done or ws.habitat.it_compute < hold_cost, func() -> void: command_requested.emit(WorldState.CMD_INCIDENT_HOLD, {"extend": true})))
 
 
-func _make_option_card(
-	title: String,
-	accent: Color,
-	meta_bb: String,
-	for_lines: PackedStringArray,
-	risk_lines: PackedStringArray,
-	btn_text: String,
-	btn_tip: String,
-	disabled: bool,
-	on_press: Callable
-) -> PanelContainer:
+func _make_option_card(title: String, accent: Color, meta_bb: String, for_lines: PackedStringArray, risk_lines: PackedStringArray, btn_text: String, btn_tip: String, disabled: bool, on_press: Callable) -> PanelContainer:
 	var card := PanelContainer.new()
 	var sb := SiloUITheme.panel_style(SiloUITheme.COL_BG_CARD, accent, 1, 3, 7, 5)
 	sb.border_width_top = 3

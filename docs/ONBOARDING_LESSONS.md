@@ -56,3 +56,15 @@ Synthesis of fresh-player UAT findings and UI/UX solutions validated during the 
 1. **Use Ticket #01 as Guided Watch Mission #1 ("Your IT Day Job & Mediated Evidence"):** Build directly on Cycle 1's opening prompt and `DESK [T]` flow instead of inventing a disconnected tutorial screen—let Mission #1 guide the player through reading noisy sensors -> repairing `L06` CCTV (or posting an Informant) -> checking Deep Word -> comparing Honest vs Alter side-by-side.
 2. **Keep Mission Prompts Role-Grounded & Plain-Language:** Follow the Sprint 5 copy standard across Missions #2–#6: state *what* the tool is in world terms, *why* the player uses it, and *who* reacts differently, with a `SKIP` / `DISMISS` option matching `HUDOverlays`.
 3. **Enforce Automated UI Regression Gates in `uat_runner.gd`:** Carry forward Sprint 5's automated assertions (font-size floor, `1600×900` top-bar containment, semantic color separation, side-by-side card geometry, and live provenance updates) whenever new tabs, modals, or tutorial overlays are added.
+
+---
+
+## 3. Sprint 6 Android UAT Findings (Look, Feel, Touch & Visual Language)
+
+Android hardware playtesting of `v0.6.0-sprint6` surfaced critical UX and visual barriers that supersede adding more simulation mechanics until Phase V resolves look, feel, and mobile usability (**ADR-023**):
+
+1. **Android Touch Scaling & Hit-Target Floor (Sprint 7A):** A `1600×900` desktop `canvas_items` layout with `26–36px` buttons and `12px` metadata is too small for thumb navigation on phones. Mobile/touch viewports require adaptive UI scaling (`100%–160%`), a strict `>= 48px` touch button height, and a collapsible Console drawer so the cutaway stays playable.
+2. **Cutaway Brightness Floor & Mobile Calibration (Sprint 7A):** `data/sim_config.json` shift ambient values (`0.11–0.24`) leave the subterranean rooms unreadable on mobile displays without cranking phone screen brightness to `100%`. Raise ambient luminance floors cleanly and expose an in-game **Brightness / Contrast slider**.
+3. **Pictogram Icons & Zero Cryptic Abbreviations (Sprint 7A):** Text shorthands (`PWR`, `H2O/AIR`, `RAT`, `CMP`, `SUSP`, `CYC`, `INF`, `FLASH`, `8C·2R`) force players to decode jargon before playing. Every resource, meter, cost, and currency needs a consistent visual pictogram paired with clear plain-language labels and a compact tap-to-inspect legend.
+4. **Dedicated IT Systems Monitor & Live Logs (Sprint 7A):** Monitoring Silo power, water, compute, unrest, and suspicion requires its own diagnostic view showing real-time fluctuation curves/sparklines, production vs. drain breakdown, root-cause links (`GO TO ROOM`), and chronological IT logs.
+5. **Freeze Mechanics & Stage Concept Introductions (Sprint 7A -> 7B -> 10):** Lock in look, feel, terminal vibe, and progressive UI disclosure before expanding mechanics further, then structure Sprint 10's Guided Tutorial Missions to introduce icons, currencies, and the IT Systems Monitor one concept at a time.
