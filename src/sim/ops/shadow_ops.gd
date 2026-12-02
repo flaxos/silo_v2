@@ -11,6 +11,7 @@ var frame_cooldown_cycles: float = 0.0
 var active_frame_rumor: int = 0
 var active_frame_timer: float = 0.0
 var alerts: Array[Dictionary] = []
+var alert_seq: int = 0
 
 
 func configure(balance_cfg: Dictionary) -> void:
@@ -20,6 +21,7 @@ func configure(balance_cfg: Dictionary) -> void:
 	active_frame_rumor = 0
 	active_frame_timer = 0.0
 	alerts.clear()
+	alert_seq = 0
 
 
 func step_timers(cycle_dt: float) -> void:
@@ -32,6 +34,7 @@ func step_timers(cycle_dt: float) -> void:
 
 
 func push_alert(cycle_label: String, severity: String, title: String, detail: String, room_id: String = "") -> void:
+	alert_seq += 1
 	alerts.push_front({
 		"cycle": cycle_label,
 		"severity": severity,

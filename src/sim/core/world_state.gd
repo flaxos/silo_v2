@@ -84,6 +84,12 @@ const CMD_SAVE_NAMED_SLOT := "save_named_slot"
 const CMD_LOAD_NAMED_SLOT := "load_named_slot"
 const CMD_SET_AUTOSAVE := "set_autosave"
 
+# V3-1: Systemic Equipment, Power Breaker & Dev Sim Lab Commands (ADR-032)
+const CMD_TOGGLE_EQUIP_BREAKER := "toggle_equip_breaker"
+const CMD_SET_EQUIP_ISOLATED := "set_equip_isolated"
+const CMD_REPAIR_EQUIP_COMPONENT := "repair_equip_component"
+const CMD_INJECT_COMP_WEAR := "inject_comp_wear"
+
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
 
@@ -103,6 +109,16 @@ var dynasty: DynastyPolitics
 var telemetry: TelemetryMonitor
 var auto_pause: AutoPauseRules
 
+# V3-1 Systemic Blueprint & Network Stores (active when blueprint_mode == true)
+var blueprint_mode: bool = false
+var dev_lab_enabled: bool = false
+var active_blueprint: Dictionary = {}
+var catalog: EquipmentCatalog
+var resolver: BlueprintResolver
+var equipment: EquipmentStore
+var power_net: PowerNetworkSim
+var atmosphere: RoomAtmosphereSim
+
 var silo_name: String = "SILO-09"
 var scenario_seed: int = 1337
 var difficulty_id: String = "director"
@@ -120,6 +136,7 @@ var sim_accumulator: float = 0.0
 var _room_locked_buf: PackedByteArray = PackedByteArray()
 var _room_hazard_buf: PackedByteArray = PackedByteArray()
 var _room_power_buf: PackedByteArray = PackedByteArray()
+var _alert_cb: Callable
 
 
 func _init(seed_value: int = 1337) -> void:
@@ -139,7 +156,16 @@ func _init(seed_value: int = 1337) -> void:
 	dynasty = DynastyPolitics.new()
 	telemetry = TelemetryMonitor.new()
 	auto_pause = AutoPauseRules.new()
+	resolver = BlueprintResolver.new()
+	equipment = EquipmentStore.new()
+	power_net = PowerNetworkSim.new()
+	atmosphere = RoomAtmosphereSim.new()
+	_alert_cb = Callable(self, "_push_sim_alert")
 	_register_default_handlers()
+
+
+func _push_sim_alert(sev: String, title: String, detail: String, rid: String) -> void:
+	shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
 
 
 func _register_default_handlers() -> void:
@@ -192,6 +218,10 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_SAVE_NAMED_SLOT, _handle_save_named_slot)
 	command_bus.register_handler(CMD_LOAD_NAMED_SLOT, _handle_load_named_slot)
 	command_bus.register_handler(CMD_SET_AUTOSAVE, _handle_set_autosave)
+	command_bus.register_handler(CMD_TOGGLE_EQUIP_BREAKER, _handle_toggle_equip_breaker)
+	command_bus.register_handler(CMD_SET_EQUIP_ISOLATED, _handle_set_equip_isolated)
+	command_bus.register_handler(CMD_REPAIR_EQUIP_COMPONENT, _handle_repair_equip_component)
+	command_bus.register_handler(CMD_INJECT_COMP_WEAR, _handle_inject_comp_wear)
 
 
 func load_configs(
@@ -210,6 +240,8 @@ func load_configs(
 ) -> void:
 	tick_count = 0
 	sim_accumulator = 0.0
+	blueprint_mode = false
+	dev_lab_enabled = false
 	scenario_seed = rng.get_initial_seed()
 	difficulty_id = p_difficulty if p_difficulty in ["archivist", "director", "puppetmaster"] else "director"
 	population_target = p_population if p_population > 0 else int(balance_cfg.get("population", {}).get("default_count", 800))
@@ -284,6 +316,88 @@ func load_configs(
 		telemetry.configure(self)
 
 
+func load_blueprint(
+	blueprint_raw: Dictionary,
+	p_catalog: EquipmentCatalog = null,
+	sim_cfg: Dictionary = {},
+	balance_cfg: Dictionary = {},
+	p_population: int = 48,
+	p_dev_lab: bool = false
+) -> Dictionary:
+	## Loads a v1.0.0 systemic blueprint into authoritative EquipmentStore, PowerNetworkSim,
+	## RoomAtmosphereSim, and flat-array DwellerStore without hardcoded SILO-09 assumptions.
+	tick_count = 0
+	sim_accumulator = 0.0
+	blueprint_mode = true
+	dev_lab_enabled = p_dev_lab
+	scenario_seed = rng.get_initial_seed()
+	catalog = p_catalog if p_catalog != null else EquipmentCatalog.load_from_file()
+	active_blueprint = BlueprintSchema.normalize_blueprint(blueprint_raw)
+	resolver.bind(active_blueprint)
+
+	var clock_cfg: Dictionary = sim_cfg.get("clock", {"seconds_per_cycle": 120.0, "default_speed": 1.0})
+	clock.configure(clock_cfg)
+	silo_name = str(active_blueprint.get("silo_name", "SUB-SECTOR"))
+	population_target = maxi(p_population, 0)
+
+	rooms.clear()
+	room_order.clear()
+	for rid in resolver.room_order:
+		var r: Dictionary = resolver.rooms_by_id[rid]
+		rooms[rid] = {
+			"id": rid,
+			"name": str(r.get("name", rid)),
+			"level": int(r.get("level", 1)),
+			"wing": str(r.get("wing", "left")),
+			"slot": int(r.get("slot", 0)),
+			"col_span": int(r.get("col_span", 1)),
+			"row_span": int(r.get("row_span", 1)),
+			"tier": str(r.get("tier", "deep_mechanical")),
+			"department": str(r.get("department", "engineering")),
+			"tags": (r.get("tags", []) as Array).duplicate(true),
+			"power_state": POWER_POWERED,
+			"power_ratio": 1.0,
+			"air_quality_pct": RoomAtmosphereSim.INITIAL_AIR_PCT,
+			"vent_sealed": false,
+			"door_locked": false,
+			"breaker_cut": false,
+			"spoof_mask_cycles": 0.0,
+			"fake_hazard_cycles": 0.0,
+			"wiretap_cycles": 0.0,
+			"crisis_state": VaultAndCrises.CRISIS_NONE,
+			"cctv_online": true,
+			"repair_hold_cycles": 0.0,
+		}
+		room_order.append(rid)
+
+	var n_rooms := room_order.size()
+	_room_locked_buf.resize(n_rooms)
+	_room_hazard_buf.resize(n_rooms)
+	_room_power_buf.resize(n_rooms)
+
+	live_sim_enabled = true
+	shadow_ops.configure(balance_cfg)
+	habitat.configure(balance_cfg, rooms)
+	equipment.configure(active_blueprint, catalog)
+	power_net.configure(active_blueprint)
+	atmosphere.configure(resolver, rooms)
+	if population_target > 0:
+		dwellers.generate(rng, room_order, rooms, balance_cfg, population_target)
+	else:
+		dwellers.count = 0
+
+	# Initial authoritative network solve so frame 0 reflects exact wired topology!
+	power_net.solve(0.0, equipment, rooms, room_order)
+	_sync_systemic_rollups()
+	return {
+		"ok": true,
+		"blueprint_id": str(active_blueprint.get("blueprint_id", "")),
+		"rooms": room_order.size(),
+		"equipment": equipment.order.size(),
+		"power_edges": power_net.edges.size(),
+	}
+
+
 func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
 	command_bus.enqueue(command_type, payload)
 
@@ -344,6 +458,40 @@ func _drain_commands() -> Array[Dictionary]:
 
 
 func _advance_live_sim(sim_dt: float) -> void:
+	if blueprint_mode and live_sim_enabled and sim_dt > 0.0:
+		equipment.step(sim_dt, clock.seconds_per_cycle, 1.0)
+		power_net.solve(sim_dt, equipment, rooms, room_order)
+		for trip in power_net.last_trip_events:
+			shadow_ops.push_alert(
+				clock.format_label(),
+				"crit",
+				"BREAKER TRIPPED: %s" % str(trip.get("eq_id", "")).to_upper(),
+				"Overload %.1f / %.1f MW tripped downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
+				str(trip.get("room_id", ""))
+			)
+		atmosphere.step(sim_dt, equipment, rooms, room_order, dwellers)
+		if dwellers.count > 0:
+			var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
+			_fill_room_buffers()
+			dwellers.step_simulation(
+				cycle_dt_bp,
+				clock.phase,
+				clock.total_cycles,
+				rng,
+				_room_locked_buf,
+				_room_hazard_buf,
+				_room_power_buf,
+				atmosphere.avg_air_quality_pct,
+				habitat.rations_pct,
+				0,
+				0,
+				habitat.it_suspicion,
+				0
+			)
+		_sync_systemic_rollups()
+		tick_count += 1
+		return
+
 	if live_sim_enabled and sim_dt > 0.0 and habitat.outcome == HabitatSim.OUTCOME_ACTIVE:
 		var cycle_dt := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
 		shadow_ops.step_timers(cycle_dt)
@@ -363,8 +511,6 @@ func _advance_live_sim(sim_dt: float) -> void:
 			habitat.it_suspicion,
 			shadow_ops.active_frame_rumor
 		)
-		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
-			shadow_ops.push_alert(clock.format_label(), sev, title, detail, rid)
 		habitat.step(
 			cycle_dt,
 			rooms,
@@ -372,7 +518,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 			dwellers,
 			heads,
 			porter_stats,
-			alert_cb,
+			_alert_cb,
 			campaign.get_wear_multiplier(self),
 			campaign.get_unrest_multiplier(self),
 			dynasty.get_compute_regen_mult(self),
@@ -476,7 +622,24 @@ func compute_state_signature() -> String:
 		(telemetry.history.get("power", []) as Array).size(),
 		telemetry.event_log.size(),
 	]
+	if blueprint_mode:
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d" % [
+			power_net.total_supply_mw,
+			power_net.total_demand_mw,
+			power_net.total_allocated_mw,
+			atmosphere.avg_air_quality_pct,
+			power_net.tripped_breakers.size(),
+		]
 	return acc
+
+
+func _sync_systemic_rollups() -> void:
+	## Single-source-of-truth read-only rollups into HabitatSim summary fields (ADR-032).
+	habitat.power_output_mw = power_net.total_supply_mw
+	habitat.power_demand_mw = power_net.total_demand_mw
+	habitat.water_air_pct = atmosphere.avg_air_quality_pct
+	var power_ratio := clampf(power_net.total_supply_mw / maxf(power_net.total_demand_mw, 0.01), 0.0, 1.0)
+	habitat.habitat_integrity = clampf(power_ratio * 50.0 + atmosphere.avg_air_quality_pct * 0.50, 0.0, 100.0)
 
 
 func _fill_room_buffers() -> void:
@@ -552,7 +715,13 @@ func _handle_set_algo_bias(p: Dictionary) -> bool:
 
 
 func _handle_toggle_door_lock(p: Dictionary) -> bool:
-	return shadow_ops.execute_toggle_door_lock(self, str(p.get("room_id", "")))
+	var rid := str(p.get("room_id", ""))
+	if blueprint_mode and rooms.has(rid):
+		var locked := not bool(rooms[rid].get("door_locked", false))
+		rooms[rid]["door_locked"] = locked
+		rooms[rid]["vent_sealed"] = locked
+		return true
+	return shadow_ops.execute_toggle_door_lock(self, rid)
 
 
 func _handle_toggle_breaker(p: Dictionary) -> bool:
@@ -751,6 +920,48 @@ func _handle_load_named_slot(p: Dictionary) -> bool:
 func _handle_set_autosave(p: Dictionary) -> bool:
 	autosave_enabled = bool(p.get("enabled", autosave_enabled))
 	return true
+
+
+func _handle_toggle_equip_breaker(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var ok := equipment.toggle_breaker(str(p.get("eq_id", "")))
+	if ok:
+		power_net.solve(0.0, equipment, rooms, room_order)
+		_sync_systemic_rollups()
+	return ok
+
+
+func _handle_set_equip_isolated(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var ok := equipment.set_isolated(str(p.get("eq_id", "")), bool(p.get("isolated", false)))
+	if ok:
+		power_net.solve(0.0, equipment, rooms, room_order)
+		_sync_systemic_rollups()
+	return ok
+
+
+func _handle_repair_equip_component(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var ok := equipment.repair_component(str(p.get("eq_id", "")), str(p.get("comp_id", "")))
+	if ok:
+		power_net.solve(0.0, equipment, rooms, room_order)
+		_sync_systemic_rollups()
+	return ok
+
+
+func _handle_inject_comp_wear(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	if not dev_lab_enabled and str(p.get("authority", "")) != "scenario_init":
+		return false
+	var ok := equipment.inject_component_health(str(p.get("eq_id", "")), str(p.get("comp_id", "")), float(p.get("health", 0.0)))
+	if ok:
+		power_net.solve(0.0, equipment, rooms, room_order)
+		_sync_systemic_rollups()
+	return ok
 
 
 func dispose() -> void:

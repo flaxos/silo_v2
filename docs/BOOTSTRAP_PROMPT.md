@@ -1,54 +1,52 @@
-# BOOTSTRAP_PROMPT.md — Antigravity Execution Prompt for SILO v2
+# BOOTSTRAP_PROMPT.md — Antigravity Execution Prompt for SILO v2 (`V3` Systemic Cutaway Pivot)
 
-Use the prompt below to kick off **Sprint 0** in a fresh Antigravity conversation (or right here once you're ready to start building!). It enforces `silo_v2`'s Playable-First, Visual-First, Quota-Smart, and Strict-Sprint rules.
+Use the prompt below to kick off the active sprint listed in `docs/CURRENT_SPRINT.md` in a fresh Antigravity conversation (or continue cleanly across sessions). It enforces `silo_v2`'s Playable-First, Living-Cutaway, Epistemic-Boundary, Quota-Smart, and Human-Fun-Gate rules established across Sprints 0–9 (`v0.9.0-sprint9` / `baseline/pre-pivot-legacy-it`) and the approved v3.0 Pivot (`ADR-029`–`ADR-038`).
 
 ---
 
-## Copy-Paste Antigravity Bootstrap Prompt (Sprint 0)
+## Copy-Paste Active Sprint Execution Prompt (`V3-1`+)
 
 ```text
-You are the Lead Game Architect, Technical Artist, and Maintainer building `silo_v2` in `/home/flax/games/silo_v2`.
+Continue `silo_v2` in `/home/flax/games/silo_v2` on branch `feat/pivot-v3-systemic-silo`.
 
 ### 1. Ground Yourself First (Mandatory)
-Before creating code or generating assets, read these repository files in full:
+Read these repository files before creating code or generating assets:
 - `AGENTS.md`
 - `docs/GDD.md`
 - `docs/ROADMAP.md`
 - `docs/CURRENT_SPRINT.md`
+- `docs/DECISIONS.md` (especially `ADR-027` and `ADR-029`–`ADR-038`)
 - `docs/ART_PIPELINE.md`
-- `art/style_bible.json` and `art/manifest.json`
+- Relevant specification docs in `docs/pivot_plan/` for the active sprint
 
-### 2. Active Mission: Execute Sprint 0 ONLY
-Deliver every checklist item in `docs/CURRENT_SPRINT.md` (**Sprint 0 — Project Foundation, Cutaway Stage & Art Pack 1**) and STOP at the Sprint 0 Acceptance Gate for human playtest sign-off. Do NOT jump ahead into Sprint 1 features (no dweller simulation, economy, Shadow-Ops, or save/load yet).
+### 2. Active Mission: Execute ONLY the Active Sprint in `docs/CURRENT_SPRINT.md`
+Deliver every checklist item for the single active sprint in `docs/CURRENT_SPRINT.md`, satisfy all automated regression/UAT/performance gates, and STOP at the sprint gate (or Human Fun Gate) for owner playtest approval before advancing. Do NOT pull later sprint deliverables early.
 
-### 3. Non-Negotiable v2 Rules
-1. **Playable & Visual First:** The deliverable must boot cleanly in Godot 4.4.1 (`/home/flax/bin/godot`) into an atmospheric, dynamically-lit 8-level cutaway scene (`src/game/silo_stage.tscn`) with smooth pan/zoom camera, animated central Spine freight lift, and clickable room power/brownout/blackout/emergency lighting toggles.
-2. **Quota-Smart Style-Locked Art Pack 1 (Max 8 New Generations):**
-   - Use `assets/rooms/deep_mechanical/room_deep_pump_station.png` as the visual Style-A anchor reference whenever invoking `image-generator`.
-   - Follow `art/style_bible.json` strict orthographic side-on elevation rules (`1024×576` standard rooms, `512×576` Spine segment, `3×2` chroma-key `#FF00FF` prop sheet, `3×3` dossier portrait sheet).
-   - Register every new asset in `art/manifest.json`, compile with `python3 tools/art_pipeline/compile_assets.py`, and visually inspect EVERY `art/qa/*_qa.png` sheet (checking orthographic alignment, clean normal maps, clean emission masks, and clean alpha edges on props) before wiring `.tres` files into Godot.
-3. **Lean Deterministic Core:** Build `src/sim/core/` (`SeededRandom`, `SimClock` Watch Cycles, `WorldState`, `CommandBus`) completely decoupled from SceneTree nodes, plus `tools/test_runner.gd` with passing unit tests.
-4. **No v1 Antipatterns:** No wireframe debug viewers, no browser observability dashboards, no over-abstracted reader layers, no audio/music systems.
+### 3. Non-Negotiable Architecture & Craft Rules
+1. **Living Cutaway & Playable First:** Every sprint ends in a launchable, visually improved Godot 4.4.1 (`/home/flax/bin/godot`) build on Desktop and Android Touch (`>= 48px` hit targets, `>= 12px` fonts).
+2. **Preserve Golden Baseline Invariants:**
+   - Single `5 Hz` (`0.20 s`) deterministic `SimClock` (`ADR-029`), `SeededRandom` only in `src/sim/` (zero global `rand*`).
+   - Flat SoA `DwellerStore` + 1-draw-call `MultiMeshInstance2D` (`< 2.500 ms` fixed sim step at `1,200` dwellers; `<= 2.000 ms` in `V3-1`–`V3-3`; `60+ FPS` Desktop & Android).
+   - Monumental double-helix Spine (`768×576`) with **zero lifts** in canonical `SILO-09` and default `P1–P5` blueprints (`ADR-007`/`ADR-008`).
+   - All `470` legacy tests stay green during `V3-1`–`V3-3` via preserved `legacy_it` mode; zero audio implementation until explicitly lifted (`DEC-10`).
+3. **Authority, Epistemic Isolation & Semantic Blueprints:**
+   - Enforce `{actor_id, role_id, authority}` checks on `CommandBus`; never leak ground truth into gameplay UI or `DeptAIController` (`WorldState.get_role_view(role_id, entity_id)`).
+   - Resolve room lookups via `BlueprintResolver` semantic tags (never add hardcoded `l01_*..l10_*` IDs).
+   - Keep `src/sim/blueprint/` SceneTree-free so runtime `SiloWorkbench`, `addons/silo_author`, and `tools/blueprint_cli.gd` share one single source of truth.
+4. **Quota-Smart Style-A Art Pipeline:**
+   - Respect the sprint's strict generation quota in `docs/ROADMAP.md` / `docs/CURRENT_SPRINT.md`.
+   - Anchor `image-generator` to `assets/rooms/deep_mechanical/room_deep_pump_station.png` + `art/style_bible.json` (`1024×576` standard bays, `768×576` Spine, `3×2` chroma `#FF00FF` prop sheets).
+   - Compile via `python3 tools/art_pipeline/compile_assets.py` (with `--validate` once added) and visually inspect every `art/qa/*_qa.png` and composite QA sheet before wiring `.tres` files.
 
-### 4. Verification & Handoff
-Before finishing:
-1. Run `python3 tools/art_pipeline/compile_assets.py` and confirm all Art Pack 1 assets compile cleanly.
-2. Run `godot --headless --import` (if needed) and `godot --headless -s tools/test_runner.gd`, confirming exit code `0` and zero script errors.
-3. Verify `src/game/silo_stage.tscn` instantiates headlessly with zero runtime errors.
-4. Record initial ADRs in `docs/DECISIONS.md` and update `docs/CURRENT_SPRINT.md` with exact art quota used, test results, and any known visual caveats.
-5. Present a concise summary, embed/link QA previews of Art Pack 1, and give me a 2-minute launch command & playtest checklist so I can inspect the build in Godot and approve Sprint 1.
+### 4. Verification & Sprint Gate Handoff
+Before concluding:
+1. Run full headless regression (`godot --headless -s tools/test_runner.gd`) and live-scene UAT (`godot --headless -s tools/uat_runner.gd -- --report builds/uat_report_latest.txt`), confirming exit code `0`, `0` failures, and `0` script errors.
+2. Run live profiler (`DISPLAY=:0.0 godot --windowed --resolution 1600x900 -s tools/profile_1200_dwellers.gd`) when touching sim/render hot paths, and verify signed Android APK build via `./tools/release_sprint.sh <tag>` (never `--publish` until clean commit & owner gate sign-off).
+3. Update `docs/CURRENT_SPRINT.md` and `docs/DECISIONS.md` (separating automated checks from human playtest sign-off).
+4. Present a concise summary with clickable file links and a crisp Desktop + Android human playtest checklist, then STOP for owner approval.
 ```
 
 ---
 
-## Reusable Prompt Template for Subsequent Sprints (Sprints 1–10)
-
-Once a sprint passes human playtest sign-off, advance `docs/CURRENT_SPRINT.md` and start the next session with:
-
-```text
-Continue `silo_v2` in `/home/flax/games/silo_v2`.
-Read `AGENTS.md`, `docs/GDD.md`, `docs/ROADMAP.md`, `docs/CURRENT_SPRINT.md`, and `docs/DECISIONS.md` first.
-Execute ONLY the active sprint listed in `docs/CURRENT_SPRINT.md`.
-Respect all v2 guardrails (playable-first, thin dwellers / thick rooms, <= 4-link causality, quota-smart style-anchored art pipeline, zero audio scope).
-Run full headless regression tests (`godot --headless -s tools/test_runner.gd`), verify scene load cleanly, update `docs/CURRENT_SPRINT.md` and `docs/DECISIONS.md`, and stop at the sprint gate with a 2-minute human playtest checklist.
-```
+## Historical Note (Pre-Pivot Sprint 0–9 Baseline)
+The original Sprint 0–9 Legacy IT development cycle completed at **`v0.9.0-sprint9`** (`01efbc8`, recovery tag `baseline/pre-pivot-legacy-it`, PR `#13`), delivering the full 10-level, 31-room `SILO-09` cutaway, `470/470` tests, `89/89` UAT, `10/10` 50-year soak, and `91+ FPS` 1,200-dweller profiling. That original bootstrap history remains preserved in git tag `baseline/pre-pivot-legacy-it`.

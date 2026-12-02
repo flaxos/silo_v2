@@ -20,6 +20,8 @@ var event_log: Array[Dictionary] = [] # newest first: {cycle, channel, severity,
 var _sample_accum: float = 0.0
 var _last_vals: Dictionary = {}
 var _seen_alert_sigs: Dictionary = {}
+var _last_alert_seq: int = -1
+var _diag_dirty: bool = true
 
 
 func configure(ws: WorldState) -> void:
@@ -30,6 +32,8 @@ func configure(ws: WorldState) -> void:
 	event_log.clear()
 	_last_vals.clear()
 	_seen_alert_sigs.clear()
+	_last_alert_seq = -1
+	_diag_dirty = true
 	_sample_accum = 0.0
 	for ch in CHANNELS:
 		var val := _read_channel_value(ws, ch)
@@ -38,6 +42,7 @@ func configure(ws: WorldState) -> void:
 		delta_per_cycle[ch] = 0.0
 	refresh_diagnostics(ws)
 	_ingest_alerts(ws)
+	_last_alert_seq = ws.shadow_ops.alert_seq
 
 
 func step(ws: WorldState, cycle_dt: float) -> void:
@@ -50,9 +55,12 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 		delta_per_cycle[ch] = lerpf(float(delta_per_cycle.get(ch, 0.0)), inst_rate, clampf(cycle_dt * 4.0, 0.0, 1.0))
 		_last_vals[ch] = now_v
 
+	_diag_dirty = true
+	var sampled := false
 	_sample_accum += cycle_dt
 	while _sample_accum >= SAMPLE_INTERVAL_CYCLES:
 		_sample_accum -= SAMPLE_INTERVAL_CYCLES
+		sampled = true
 		for ch in CHANNELS:
 			var arr: Array = history.get(ch, [])
 			arr.append(_read_channel_value(ws, ch))
@@ -60,8 +68,21 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 				arr.pop_front()
 			history[ch] = arr
 
-	refresh_diagnostics(ws)
-	_ingest_alerts(ws)
+	if sampled:
+		refresh_diagnostics(ws)
+		_diag_dirty = false
+	if ws.shadow_ops.alert_seq != _last_alert_seq:
+		_ingest_alerts(ws)
+		_last_alert_seq = ws.shadow_ops.alert_seq
+
+
+func ensure_diagnostics_fresh(ws: WorldState) -> void:
+	if _diag_dirty:
+		refresh_diagnostics(ws)
+		_diag_dirty = false
+	if ws.shadow_ops.alert_seq != _last_alert_seq:
+		_ingest_alerts(ws)
+		_last_alert_seq = ws.shadow_ops.alert_seq
 
 
 func refresh_diagnostics(ws: WorldState) -> void:

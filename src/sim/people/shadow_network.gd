@@ -17,6 +17,7 @@ const RECRUIT_LEVERAGE := "leverage"
 const ORDER_WATCH := "watch"
 const ORDER_COUNTER_RUMOR := "counter_rumor"
 const ORDER_WATCH_HEAD := "watch_head"
+const MAX_HANDOVER_LOG := 32
 
 const IT_SHADOW_PORTRAITS: Array[String] = [
 	"res://assets/portraits/portrait_shadow_candidate_a.png",
@@ -94,8 +95,11 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 		var alert_cb := func(sev: String, title: String, detail: String, rid: String) -> void:
 			ws.shadow_ops.push_alert(ws.clock.format_label(), sev, title, detail, rid)
 		var player_retired := ws.heads.step_annual_aging(ws.dwellers, ws.rng, alert_cb)
-		if player_retired and not it_shadow.is_empty():
-			execute_player_succession(ws, "retirement")
+		if player_retired:
+			if not it_shadow.is_empty():
+				execute_player_succession(ws, "retirement")
+			else:
+				execute_interim_succession(ws, "interim_retirement")
 
 	# 2. Step IT Shadow Training & Passive Value
 	_step_it_shadow(ws, cycle_dt)
@@ -308,6 +312,8 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"inherited_baggage": baggage,
 	}
 	vault_handover_log.push_front(record)
+	if vault_handover_log.size() > MAX_HANDOVER_LOG:
+		vault_handover_log.resize(MAX_HANDOVER_LOG)
 	pending_handover = record.duplicate(true)
 	it_shadow.clear()
 
@@ -316,6 +322,101 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"ops",
 		"SUCCESSION COMPLETE — GEN %d" % new_gen,
 		"You now lead IT as %s (-%d%% Suspicion). Designate your next IT Shadow." % [str(new_dir["name"]), int(round(relief))],
+		"l03_legacy_vault"
+	)
+	return true
+
+
+func execute_interim_succession(ws: WorldState, reason: String = "interim_retirement") -> bool:
+	## Fallback generational continuity when the Head of IT retires with no groomed IT Shadow:
+	## promotes a Council/Engineering interim appointee cleanly so 50-year runs never stall.
+	var old_dir := ws.heads.player_director.duplicate(true)
+	var old_gen := int(old_dir.get("generation", 1))
+	var new_gen := old_gen + 1
+
+	var pick_id := -1
+	var cands := ws.dwellers.find_shadow_candidates("balanced", 4)
+	if not cands.is_empty():
+		pick_id = int(cands[0]["id"])
+	else:
+		for i in range(ws.dwellers.count):
+			if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE and (ws.dwellers.badge_flags[i] & DwellerStore.BADGE_REVOKED) == 0:
+				pick_id = i
+				break
+
+	var appointee_name := ""
+	var appointee_age := 36
+	var tech := 64
+	var disc := 58
+	if pick_id >= 0:
+		appointee_name = ws.dwellers.names[pick_id]
+		appointee_age = clampi(ws.dwellers.ages[pick_id], 24, 48)
+		tech = maxi(58, int(ws.dwellers.tech_skill[pick_id]))
+		disc = maxi(52, int(ws.dwellers.discretion[pick_id]))
+		ws.dwellers.set_role_flag(pick_id, DwellerStore.ROLE_IT_SHADOW, false)
+		ws.dwellers.reassign_work_room(pick_id, "l03_it_core", DwellerStore.DEPT_IT)
+	else:
+		var fn: String = DwellerStore.FIRST_NAMES[ws.rng.range_int(0, DwellerStore.FIRST_NAMES.size() - 1)]
+		var ln: String = DwellerStore.LAST_NAMES[ws.rng.range_int(0, DwellerStore.LAST_NAMES.size() - 1)]
+		appointee_name = "%s %s" % [fn, ln]
+		appointee_age = ws.rng.range_int(32, 44)
+
+	var portrait := IT_SHADOW_PORTRAITS[_portrait_cursor % IT_SHADOW_PORTRAITS.size()]
+	_portrait_cursor += 1
+	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 10.0, 0.0, 100.0)
+	ws.habitat.outcome = HabitatSim.OUTCOME_ACTIVE
+	ws.campaign.clear_ending_on_recovery()
+	ws.clock.set_paused(false)
+	ws.vault.audit_active = false
+	ws.vault.audit_progress = 0.0
+	if ws.rooms.has("l03_it_core"):
+		ws.rooms["l03_it_core"]["crisis_state"] = VaultAndCrises.CRISIS_NONE
+
+	for sr in ws.it_ops.signed_reports:
+		if bool(sr.get("falsified", false)):
+			sr["inherited"] = true
+	var baggage := ws.dynasty.build_inherited_baggage(ws)
+
+	var new_dir := {
+		"id": "it_director_gen_%d" % new_gen,
+		"name": appointee_name,
+		"title": "Head of Information Systems",
+		"age": appointee_age,
+		"office_room": "l03_it_core",
+		"portrait": portrait,
+		"generation": new_gen,
+		"tech_skill": tech,
+		"discretion": disc,
+		"retirement_age": ws.heads.player_retirement_age,
+		"perk": "",
+	}
+	ws.heads.player_director = new_dir
+
+	var record := {
+		"cycle": ws.clock.format_label(),
+		"outgoing_name": str(old_dir.get("name", "Rowan Mercer")),
+		"outgoing_gen": old_gen,
+		"incoming_name": appointee_name,
+		"incoming_age": appointee_age,
+		"incoming_portrait": portrait,
+		"incoming_gen": new_gen,
+		"tech_skill": tech,
+		"discretion": disc,
+		"reason": reason,
+		"suspicion_dropped": 0,
+		"inherited_perk": "",
+		"inherited_baggage": baggage,
+	}
+	vault_handover_log.push_front(record)
+	if vault_handover_log.size() > MAX_HANDOVER_LOG:
+		vault_handover_log.resize(MAX_HANDOVER_LOG)
+	pending_handover = record.duplicate(true)
+
+	ws.shadow_ops.push_alert(
+		ws.clock.format_label(),
+		"warn",
+		"INTERIM IT SUCCESSION — GEN %d" % new_gen,
+		"%s retired without an IT Shadow. Interim Director %s appointed (+10%% Suspicion)." % [str(old_dir.get("name", "Director")), appointee_name],
 		"l03_legacy_vault"
 	)
 	return true
@@ -498,6 +599,27 @@ func dismiss_informant(ws: WorldState, dweller_idx: int) -> bool:
 	return true
 
 
+func arrest_informant(ws: WorldState, dweller_idx: int, reason: String = "security_arrest") -> bool:
+	if not informants.has(dweller_idx):
+		return false
+	var inf: Dictionary = informants[dweller_idx]
+	var cname := str(inf.get("name", "Operative #%d" % dweller_idx))
+	var room_id := str(inf.get("work_room", "l02_security_hq"))
+	informants.erase(dweller_idx)
+	if dweller_idx >= 0 and dweller_idx < ws.dwellers.count:
+		ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_INFORMANT, false)
+	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 4.0, 0.0, 100.0)
+	ws.heads.adjust_head("security", 0.0, 6.0)
+	ws.shadow_ops.push_alert(
+		ws.clock.format_label(),
+		"critical",
+		"INFORMANT ARRESTED MID-OP: %s" % cname,
+		"Security detained covert asset (%s) — links purged (+4%% Global Susp, +6 Sec Susp)." % reason,
+		room_id
+	)
+	return true
+
+
 func has_informant_watching_dept(dept_id: String) -> bool:
 	for k in informants.keys():
 		var inf: Dictionary = informants[k]
@@ -605,12 +727,19 @@ func _step_informants(ws: WorldState, cycle_dt: float) -> void:
 	var icfg: Dictionary = _cfg.get("informants", {})
 	var dampen := float(icfg.get("passive_suspicion_dampen_per_watcher", 0.35))
 	var active_watchers := 0
+	var to_arrest: Array[int] = []
 	for k in informants.keys():
+		var did := int(k)
+		if did < 0 or did >= ws.dwellers.count or (ws.dwellers.badge_flags[did] & DwellerStore.BADGE_REVOKED) != 0:
+			to_arrest.append(did)
+			continue
 		var inf: Dictionary = informants[k]
 		if float(inf.get("cooldown_cycles", 0.0)) > 0.0:
 			inf["cooldown_cycles"] = maxf(0.0, float(inf["cooldown_cycles"]) - cycle_dt)
 		if str(inf.get("order", ORDER_WATCH)) == ORDER_WATCH:
 			active_watchers += 1
+	for did in to_arrest:
+		arrest_informant(ws, did, "badge_detained")
 	if active_watchers > 0:
 		ws.habitat.it_suspicion = maxf(0.0, ws.habitat.it_suspicion - float(active_watchers) * dampen * cycle_dt)
 
@@ -654,20 +783,9 @@ func _step_agitators(ws: WorldState, cycle_dt: float) -> void:
 	var s_thresh := float(acfg.get("whistleblower_suspicion_threshold", 42.0))
 	var t_max := float(acfg.get("whistleblower_trust_max", 44.0))
 
-	var best_ag_id := -1
-	var best_g := g_thresh - 0.001
-	var best_wb_id := -1
-	var worst_t := t_max + 0.001
 	var d := ws.dwellers
-	for i in range(d.count):
-		if d.role_flags[i] != DwellerStore.ROLE_NONE or (d.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
-			continue
-		if d.grievance[i] > best_g:
-			best_g = d.grievance[i]
-			best_ag_id = i
-		if ws.habitat.it_suspicion >= s_thresh and d.trust_in_it[i] < worst_t:
-			worst_t = d.trust_in_it[i]
-			best_wb_id = i
+	var best_ag_id := d.max_unflagged_grievance_id if d.max_unflagged_grievance > g_thresh - 0.001 else -1
+	var best_wb_id := d.min_unflagged_trust_id if (ws.habitat.it_suspicion >= s_thresh and d.min_unflagged_trust < t_max + 0.001) else -1
 
 	if best_ag_id >= 0:
 		_promote_flashpoint(ws, best_ag_id, "agitator")

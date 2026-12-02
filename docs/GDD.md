@@ -1,13 +1,32 @@
 # SILO v2 — Game Design Document (GDD)
 
-> **Working Title:** `silo_v2`  
-> **Engine:** Godot 4.4+ (2D/2.5D Stylized Cutaway with Dynamic Lighting & Shaders)  
-> **Genre:** Subterranean Institutional Thriller × Cutaway Survival Management  
-> **Inspirations:** *Frostpunk* (escalating crisis pressure & moral trade-offs) × *Beholder / Papers, Please* (surveillance, misinformation, institutional leverage) × *This War of Mine / Fallout Shelter* (moody side-on cutaway).
+> **Working Title:** `silo_v2` *(Systemic Subterranean Simulation & Institutional Thriller — v3.0 Approved Pivot Revision)*  
+> **Engine:** Godot 4.4+ (2D/2.5D Stylized Orthographic Cutaway, Vulkan Forward+ Desktop & Vulkan Mobile Android)  
+> **Genre:** Living Cutaway Systemic Survival Simulation × Subterranean Institutional Thriller  
+> **Inspirations:** *Oxygen Not Included* (readable physical networks & practical engineering) × *Fallout Shelter / This War of Mine* (moody side-on cutaway & living inhabitants) × *Papers, Please / Frostpunk* (information asymmetry, institutional power, moral trade-offs & generational survival).  
+> **Approved Pivot Specification Suite:** Detailed architecture, departmental gameplay, runtime authoring workbench, equipment catalog, and sprint acceptance criteria live in [`docs/pivot_plan/`](pivot_plan/00_EXECUTIVE_SUMMARY_AND_AUDIT.md) (`ADR-029`–`ADR-038`).
 
 ---
 
-## 1. Product Thesis & v2 Philosophy
+## 0. Approved v3.0 Pivot Addendum — The Living Systemic Cutaway (`ADR-029`–`ADR-038`)
+
+> **Revised Product Thesis:** **A living, physically interconnected subterranean silo is the primary game. Your departmental seat determines what you can see, what you can touch, and how you bend the machine — or the people running it — to survive.**
+
+Sprints 0–9 (`v0.9.0-sprint9` / `baseline/pre-pivot-legacy-it`) proved SILO's subterranean cutaway atmosphere, 500–1,200 dweller `MultiMeshInstance2D` crowd (`91+ FPS`), Shadow-Ops politics, generational succession, and Android touch ergonomics. The approved v3.0 Pivot evolves SILO without discarding any of that foundation:
+
+1. **Autonomous Living World:** The silo runs continuously whether the player clicks a button or not. Generators push real megawatts across switchgear and power edges (`PowerNetworkSim`); scrubbers maintain local room air quality (`RoomAtmosphereSim`); porters and technicians physically haul discrete spare parts (`6` operational item types) up and down the zero-lift double-helix Spine (`LogisticsSim`); sensors report over real data trunks (`DataNetworkSim`); and non-player Department Heads act autonomously from their own fallible **`KnowledgeStore`** beliefs (`DeptAIController`).
+2. **Cutaway-First Interaction (Anti-Service-Desk):** Faults announce themselves physically on the cutaway first (flickering bays, sparking breakers, stalled scrubbers, air haze, stalled Spine porters, dead cable pulses). Clicking equipment, cables, rooms, or citizens acts directly in the world; recurring canned IT service-ticket timers are retired in favor of world-derived `CausalEvent` chains (`causal_id`).
+3. **Asymmetric Playable Roles (2 Roles Committed Through Fun Gate #1; 3-Role Cap):**
+   - **Head of IT (`"it"`):** Sees via cables, CCTV, badge logs, and informants; cannot physically tighten bolts or flip mechanical breakers; traces severed data trunks, verifies/alters disclosures, rigs rival successions, and steers autonomous Departments by controlling *who learns what and when*.
+   - **Chief Engineer (`"engineering"` — Combined Engineering + Maintenance, `ADR-030`):** Sees live circuits, loads, machine wear, and component faults; cannot wiretap or falsify audit ledgers; flips isolation breakers, reroutes power, diagnoses failed internal components inside the touch-safe (`>= 48px`) **Equipment Cutaway Workbench** (*Safe Lockout vs. Risky Hot-Swap*), dispatches physical crews, and unlocks **Standing Maintenance Policies** to avoid late-game click chores (`ADR-033`).
+   - **Silo Architect & Observer Survival Lab (`V3-6`):** Reuses the shared runtime `SiloWorkbench` (`ADR-031`) to design, wire, validate (`3–12` levels, modular grid, zero lifts by default), autonomously stress-test at up to `20×`, and fork directly into any playable role (`ENTER SILO AS [ROLE]`, `DEC-07`).
+4. **Single-Clock Dual-Horizon Time (`ADR-029`):** Retains ONE deterministic `5 Hz` (`0.20s`) `SimClock`. Physical hauls, trips, and repairs run in **sim-seconds** (`10–30s` at `1×`), while institutional aging, audits, and succession run on **Watch Cycles** (`120.0s` default in Systemic mode; `96.0s` preserved in Legacy IT mode). Opening an Equipment Workbench engages optional `0.25×` Tactical Slow-Mo (or Pause on Touch).
+5. **Hard Role Authority & Epistemic Separation (`ADR-034`):** Every `CommandBus` action enforces `{actor_id, role_id, authority}`, and every gameplay UI / AI controller reads strictly through `WorldState.get_role_view(role_id, entity_id)` — zero ground-truth leakage across severed cables or blind spots.
+6. **Updated Anti-v1 Guardrails:** Preserves all original Section 9 prohibitions and adds hard bans on per-tile fluid CFD / SPICE circuit solvers, 8 upfront playable departments, and unrestricted dev fault-injection inside Campaign UI (full revised GDD in [`docs/pivot_plan/01_REVISED_GDD.md`](pivot_plan/01_REVISED_GDD.md)).
+
+---
+
+## 1. Original Core Thesis, Lore & Head of IT Foundation (Preserved From Sprints 0–9)
 
 **Playable core loop first. Atmosphere and visual readability first. Simulation depth only where the player can see it, feel it, and exploit it.**
 

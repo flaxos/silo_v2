@@ -172,7 +172,7 @@ func get_wear_multiplier(ws: WorldState) -> float:
 		var gen := int(ws.heads.player_director.get("generation", 1))
 		var over := maxi(0, ws.clock.total_cycles - target_cycles)
 		var m := 1.0 + float(maxi(0, gen - 1)) * float(ec.get("wear_mult_per_gen", 0.05)) + float(over) * float(ec.get("wear_mult_per_cycle_over_30", 0.008))
-		return clampf(m, 1.0, float(ec.get("max_wear_mult", 1.85))) * diff_m
+		return clampf(m, 1.0, float(ec.get("max_wear_mult", 1.35))) * diff_m
 
 	for a in _cfg.get("acts", []):
 		if int(a.get("act", 1)) == current_act:

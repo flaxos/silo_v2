@@ -57,9 +57,14 @@ func _run_uat() -> void:
 	await _run_uat_sprint7b(stage)
 	# S8 UAT suite tests Art Pack 2 rooms/portraits/decals, reactive FX, cable pulses, slam shake/shockwaves, haze & crowd tells!
 	await _run_uat_sprint8(stage)
+	# S9 UAT suite tests mid-crisis save parity, simultaneous 5-Head retirements, interim succession, 0% power/100% unrest recovery, mid-op arrest & 1,200-dweller perf!
+	await _run_uat_sprint9(stage)
 
 	root.remove_child(stage)
 	stage.free()
+
+	# V3-1 UAT suite mounts live runtime SiloWorkbench on Sub-Sector 06, exercises visual authoring, TEST RUN fault cascade & recovery!
+	await _run_uat_v3_1()
 	_finish(report_path)
 
 
@@ -1059,6 +1064,211 @@ func _run_uat_sprint8(stage: SiloStage) -> void:
 		"S8-CrowdVisualTells",
 		"Crowd renders blackout flashlights (%d), protest placards (%d), hurried gait (%d) & >=12px UI" % [stage._crowd_renderer.last_flashlight_count, stage._crowd_renderer.last_placard_count, stage._crowd_renderer.last_hurried_count]
 	)
+
+
+func _run_uat_sprint9(stage: SiloStage) -> void:
+	_log("\n--- UAT SUITE S9: DETERMINISM, HARDENING, INTERIM SUCCESSION & 1,200-DWELLER PERF ---")
+	# 1. Mid-crisis Save/Load Parity (+100 ticks at 1,200 dwellers)
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9090, "director", 1200)
+	_step_stage(stage, 2, 0.05)
+	await process_frame
+	var ws := stage.world_state
+	ws.habitat.it_compute = 140.0
+	var sh_cand := 0
+	var inf_cand := 1
+	for idx in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[idx] == DwellerStore.ROLE_NONE:
+			if sh_cand == 0:
+				sh_cand = idx
+			else:
+				inf_cand = idx
+				break
+	ws.enqueue_command(WorldState.CMD_SPOOF_MASK_FAULT, {"room_id": "l06_water_reservoir_tanks"})
+	ws.enqueue_command(WorldState.CMD_SET_ALGO_BIAS, {"axis": "ration", "mode": HabitatSim.BIAS_A})
+	ws.enqueue_command(WorldState.CMD_INCIDENT_FILE_REPORT, {"choice": ITOperations.CHOICE_ALTER})
+	ws.enqueue_command(WorldState.CMD_DESIGNATE_IT_SHADOW, {"dweller_id": sh_cand})
+	ws.enqueue_command(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": inf_cand})
+	for _t in range(37):
+		ws.step_fixed(0.20)
+	var save_path := "user://uat_s9_midcrisis.json"
+	var saved_ok := SaveManager.save_to_file(ws, save_path)
+	var loaded := WorldState.new(1111)
+	loaded.load_configs(stage.sim_config, stage.layout_config, stage.balance_config, stage.dept_config, stage.chains_config, stage.campaign_config, CampaignDirector.MODE_ENDLESS, true, stage.incidents_config, "director", 1200)
+	var loaded_ok := SaveManager.load_from_file(loaded, save_path)
+	var imm_match := loaded.compute_state_signature() == ws.compute_state_signature()
+	for _t2 in range(100):
+		ws.step_fixed(0.20)
+		loaded.step_fixed(0.20)
+	var post_match := loaded.compute_state_signature() == ws.compute_state_signature()
+	loaded.dispose()
+	_check(saved_ok and loaded_ok and imm_match and post_match, "S9-MidCrisisSaveParity", "1,200-dweller mid-crisis Save/Load + 100 fixed ticks maintains bit-exact parity")
+
+	# 2. Simultaneous 5-Head Retirements & 3. Missing-Shadow Interim Succession
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9102, "director", 800)
+	ws = stage.world_state
+	var old_names: Dictionary = {}
+	for hid in ws.heads.head_order:
+		old_names[hid] = str(ws.heads.heads[hid]["name"])
+		ws.heads.heads[hid]["age"] = int(ws.heads.heads[hid].get("retirement_age", ws.heads.head_retirement_age)) - 1
+	ws.heads.player_director["age"] = 35
+	var pret := ws.heads.step_annual_aging(ws.dwellers, ws.rng, ws._alert_cb)
+	var all_replaced := not pret
+	var seen_sh: Dictionary = {}
+	for hid in ws.heads.head_order:
+		var nh: Dictionary = ws.heads.heads[hid]
+		if str(nh["name"]) == str(old_names[hid]):
+			all_replaced = false
+		var sdid := int(nh.get("shadow_dweller_id", -1))
+		if sdid >= 0:
+			if seen_sh.has(sdid):
+				all_replaced = false
+			seen_sh[sdid] = true
+	_check(all_replaced, "S9-SimultaneousHeadRetire", "All 5 simultaneous Head retirements promote fresh non-duplicate replacements")
+
+	ws.network.it_shadow.clear()
+	var g0 := int(ws.heads.player_director.get("generation", 1))
+	var interim_ok := ws.network.execute_interim_succession(ws, "interim_retirement")
+	_check(interim_ok and int(ws.heads.player_director.get("generation", 1)) == g0 + 1 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and ws.network.vault_handover_log.size() >= 1, "S9-InterimSuccession", "Missing-Shadow interim succession increments generation & preserves active watch")
+
+	# 4. 0% Power Recovery + 100% Unrest Recovery & Rebellion Gate
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9104, "director", 800)
+	ws = stage.world_state
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 100.0
+	ws.step(6.0)
+	var blk := ws.count_rooms_by_power()
+	var blacked_out: bool = (ws.habitat.power_output_mw < ws.habitat.power_demand_mw * 0.55 and int(blk[WorldState.POWER_BLACKOUT]) > 0 and not is_nan(ws.habitat.power_output_mw))
+	ws.habitat.machines["l09_main_generator_cavern"]["wear"] = 4.0
+	ws.habitat.water_air_pct = 92.0
+	ws.habitat.rations_pct = 92.0
+	ws.enqueue_command(WorldState.CMD_SET_ALL_ROOMS_POWER, {"power_state": WorldState.POWER_POWERED})
+	ws.step(6.0)
+	var rec := ws.count_rooms_by_power()
+	var pwr_recovered := blacked_out and ws.habitat.power_output_mw > 50.0 and int(rec[WorldState.POWER_POWERED]) > 0
+	ws.habitat.civil_unrest = 94.0
+	ws.dwellers.grievance.fill(8.0)
+	ws.dwellers._recompute_aggregates()
+	ws.network.agitators.clear()
+	ws.habitat.water_air_pct = 96.0
+	ws.habitat.rations_pct = 96.0
+	ws.step(12.0)
+	var unr_recovered := ws.habitat.civil_unrest < 94.0 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE
+	ws.dwellers.grievance.fill(100.0)
+	ws.dwellers._recompute_aggregates()
+	ws.habitat.civil_unrest = 100.0
+	ws.step(2.0)
+	_check(pwr_recovered and unr_recovered and ws.habitat.outcome == HabitatSim.OUTCOME_REBELLION, "S9-ZeroPowerAndUnrestRecovery", "0% power collapse & 94% unrest recover cleanly; sustained 100% unrest triggers open_rebellion")
+
+	# 5. Informant Mid-Op Arrest
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9105, "director", 800)
+	ws = stage.world_state
+	ws.habitat.it_compute = 120.0
+	var icand := 12
+	for i in range(ws.dwellers.count):
+		if ws.dwellers.role_flags[i] == DwellerStore.ROLE_NONE:
+			icand = i
+			break
+	ws.enqueue_command(WorldState.CMD_RECRUIT_INFORMANT, {"dweller_id": icand})
+	ws.enqueue_command(WorldState.CMD_ORDER_INFORMANT, {"dweller_id": icand, "order": ShadowNetwork.ORDER_WATCH_HEAD, "department": "security"})
+	ws.step_fixed(0.20)
+	var susp_0 := ws.habitat.it_suspicion
+	ws.dwellers.badge_flags[icand] |= DwellerStore.BADGE_REVOKED
+	ws.dwellers._coh_ready = false
+	ws.step_fixed(0.20)
+	_check(not ws.network.informants.has(icand) and (ws.dwellers.role_flags[icand] & DwellerStore.ROLE_INFORMANT) == 0 and not ws.network.has_informant_watching_dept("security") and ws.habitat.it_suspicion > susp_0, "S9-InformantArrestMidOp", "Revoking informant badge mid-op arrests asset, drops dept watch & spikes suspicion")
+
+	# 6. 1,200-Dweller Sim Perf Gate (< 2.000 ms) on live stage
+	stage.start_new_watch(CampaignDirector.MODE_ENDLESS, true, 9999, "director", 1200)
+	ws = stage.world_state
+	for _w in range(20):
+		ws.step_fixed(0.20)
+	var t0 := Time.get_ticks_usec()
+	for _m in range(200):
+		ws.step_fixed(0.20)
+	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 200.0
+	_check(avg_ms < 2.0, "S9-Perf1200Dwellers", "Live-stage 1,200-dweller WorldState.step_fixed(0.20) avg = %.3f ms (< 2.000 ms gate)" % avg_ms)
+
+
+func _run_uat_v3_1() -> void:
+	_log("\n--- UAT SUITE V3-1: SILO WORKBENCH, BLUEPRINT PLATFORM & LIVE POWER/AIR GRAPH ---")
+	var wb_scene := load("res://src/tools_runtime/silo_workbench.tscn") as PackedScene
+	var wb: SiloWorkbench = wb_scene.instantiate() as SiloWorkbench if wb_scene != null else null
+	_check(wb != null, "V3-1-WorkbenchBoot", "silo_workbench.tscn instantiates cleanly as SiloWorkbench")
+	if wb == null:
+		return
+	root.add_child(wb)
+	await process_frame
+
+	# 1. CutawayLayoutBuilder mounts 4-level Sub-Sector 06 (7 rooms, 10 equipment views, valid topology)
+	var val0 := wb.service.validate(true)
+	_check(
+		wb._room_views.size() == 7 and wb._equipment_views.size() == 10 and bool(val0["ok"]) and int(val0["warning_count"]) == 0,
+		"V3-1-SubSector06Mount",
+		"CutawayLayoutBuilder mounts 7 rooms & 10 interactive EquipmentNodeViews across 4 levels (0 errors, 0 warnings)"
+	)
+
+	# 2. Visual Authoring round-trip (add room + place breaker + wire power + validate + undo back to clean state)
+	var h0 := wb.service.get_hash()
+	var r_add := wb.service.add_room("r_uat_aux", 4, "left", 0, "deep_mechanical", 1, 1, ["substation"], "eq_breaker_main")
+	var e_add := wb.service.place_equipment("eq_uat_brk", "eq_def_breaker_panel", "r_uat_aux", [0.0, 0.24])
+	var w_add := wb.service.connect_ports("power", "eq_gen_01", "pwr_out", "eq_uat_brk", "pwr_in", 24.0)
+	wb._rebuild_cutaway(false)
+	var edited_ok := bool(r_add["ok"]) and bool(e_add["ok"]) and bool(w_add["ok"]) and wb._room_views.size() == 8 and wb._equipment_views.size() == 11 and bool(wb.service.validate(true)["ok"])
+	wb.service.undo()
+	wb.service.undo()
+	wb.service.undo()
+	wb._rebuild_cutaway(false)
+	_check(edited_ok and wb.service.get_hash() == h0 and wb._room_views.size() == 7, "V3-1-AuthorUndoRedo", "Add room + place equipment + wire power + 3x Undo restores exact Sub-Sector 06 cutaway")
+
+	# 3. 1-Click TEST RUN enters live Sim Lab with 48 MultiMesh dwellers & healthy grid
+	var tr_res := wb.enter_test_run(6001)
+	await process_frame
+	wb._process(0.20)
+	var ws := wb.world_state
+	_check(
+		bool(tr_res["ok"]) and wb.test_run_active and ws != null and ws.dwellers.count == 48 and ws.power_net.tripped_breakers.is_empty(),
+		"V3-1-TestRunLive",
+		"1-click TEST RUN launches live 48-dweller Sim Lab on Sub-Sector 06 with healthy grid (%.1f/%.1f MW)" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw]
+	)
+
+	# 4. Trigger Scrubber Seal Fault -> Overload Trip -> Downstream Blackout & Air Drop (Sibling Stays Powered!)
+	wb.trigger_demo_seal_fault()
+	for _i in range(20): # 4.0 sim-s -> trips eq_breaker_life after 3.0s
+		wb._process(0.20)
+	var tripped := "eq_breaker_life" in ws.power_net.tripped_breakers
+	var down_dark := ws.get_room_power_state("r_scrubber_bay") == WorldState.POWER_BLACKOUT and ws.get_room_power_state("r_hab_deck") == WorldState.POWER_BLACKOUT
+	var sib_lit := ws.get_room_power_state("r_it_relay") == WorldState.POWER_POWERED and ws.get_room_power_state("r_maint_shop") == WorldState.POWER_POWERED
+	var air_before := ws.atmosphere.get_room_air("r_hab_deck")
+	for _j in range(60): # 12.0 sim-s blackout air decay
+		wb._process(0.20)
+	var air_after := ws.atmosphere.get_room_air("r_hab_deck")
+	_check(
+		tripped and down_dark and sib_lit and air_after < air_before - 3.0,
+		"V3-1-FaultCascade",
+		"Impeller seal fault trips eq_breaker_life, darkens life-support subtree & drops Hab air (%.1f%% -> %.1f%%) while IT/Maint stay powered" % [air_before, air_after]
+	)
+
+	# 5. Swap Component + Reset Breaker -> Live Visual Recovery
+	ws.enqueue_command(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_scrubber_01", "comp_id": "impeller_seal"})
+	ws.enqueue_command(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	for _k in range(75): # 15.0 sim-s recovery
+		wb._process(0.20)
+	var air_rec := ws.atmosphere.get_room_air("r_hab_deck")
+	var rec_ok := ws.power_net.tripped_breakers.is_empty() and ws.get_room_power_state("r_scrubber_bay") == WorldState.POWER_POWERED and air_rec > air_after + 2.5
+	_check(rec_ok, "V3-1-RepairRecovery", "Swapping impeller_seal + resetting breaker restores power & recovers Hab air (%.1f%% -> %.1f%%)" % [air_after, air_rec])
+
+	# 6. Return to Edit Mode + Workbench Typography Audit (>= 12px)
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(wb._ui_layer, fstats)
+	wb.exit_test_run()
+	await process_frame
+	_check(
+		not wb.test_run_active and wb.world_state == null and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-1-EditReturnAndFonts",
+		"STOP -> EDIT cleanly disposes Sim Lab & restores Workbench; UI min_font=%dpx (>= 12px)" % int(fstats["min_font"])
+	)
+
+	root.remove_child(wb)
+	wb.free()
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

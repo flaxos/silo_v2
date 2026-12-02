@@ -1,18 +1,78 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: Sprint 8 — Visual Richness, Art Pack 2, Reactive Room FX, Cable Pulses, Haze, Slam Shake & Crowd Tells (LOCKED — USER APPROVED PLAYTEST SIGN-OFF)
-PREVIOUS:      Sprint 7B — Operational QoL, Strategic Lenses, Command Palette, Progressive Tabs & Save Slots (LOCKED — USER APPROVED, APK v0.7.5-sprint7b PUBLISHED)
-ART QUOTA:     Sprint 8 spent 8 / 8 generations
-TESTS:         439 passed, 0 failed across 14 suites (incl. 23 Sprint 8 tests; 0 script errors)
-AUTO UAT:      83 passed, 0 failed across S0-S8 live-scene UAT suites (`builds/uat_report_latest.txt`, `builds/uat_report_v0.8.0-sprint8.txt`)
-ANDROID APK:   builds/silo_v2_v0.8.0-sprint8.apk (com.flaxos.silov2, versionCode=10, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz (0.20 s) sim step + 60 FPS crowd interpolation
+ACTIVE SPRINT: V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (LOCKED — USER UAT APPROVED)
+NEXT SPRINT:   V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1)
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693)
+RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
+ART QUOTA:     V3-1 spent 1 / 1 generation (3x2 props_pivot_equipment_sheet -> 6 interactive Style-A equipment sprites; 61/61 --validate PASS)
+TESTS:         520 passed, 0 failed across 16 suites (470 legacy Sprint 0-9 + 50 V3-1 blueprint/power/air tests; 0 script errors)
+AUTO UAT:      96 passed, 0 failed across S0-S9 + V3-1 live-scene UAT suites (`builds/uat_report_v0.10.0-v3-1.txt`, `builds/uat_report_latest.txt`)
+ANDROID APK:   builds/silo_v2_v0.10.0-v3-1.apk (76M, com.flaxos.silov2, versionCode=12, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.625-1.773 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.74 ms (93.1 FPS) | Android Touch 1.4x: 10.06 ms (99.4 FPS)
+SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live-scene UAT & Human Desktop/Android playtest PASSED
 ```
 
 ---
 
-## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED)*
+## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, APK `v0.10.0-v3-1` PUBLISHED)*
+
+### Completed Deliverables
+- [x] **Style-A Interactive Equipment Sheet & Art Pipeline Validation (`1 / 1` Quota Used, `art/manifest.json` v0.3.0, `tools/art_pipeline/compile_assets.py`):**
+  - Generated 1 Style-A `3×2` chroma-key sheet (`props_pivot_equipment_sheet`) producing 6 normal-mapped interactive machines (`prop_breaker_panel`, `prop_data_relay`, `prop_water_pump_skid`, `prop_supply_rack`, `prop_maint_workbench`, `prop_cctv_camera_node`) + added `equipment_meta` anchors/hitboxes/ports to both `props_pivot_equipment_sheet` and existing `props_machines_sheet`.
+  - Added `--validate` / `--validate-only` (verifying sizes, `_n.png`/`_e.png`/`.tres`, magenta edge fringe `<= 0.5%`, port bounds `[-0.5, 0.5]`, and `equipment_catalog.json` cross-refs — `61/61` PASS) and multi-backdrop composite QA previews (`art/qa/*_composite_qa.png`), visually inspected.
+- [x] **SceneTree-Free Blueprint Platform (`src/sim/blueprint/`, `data/equipment_catalog.json`, `data/blueprints/testbed_subsector_06.json`, `data/scenarios/slice_subsector_06_fault.json`):**
+  - Built `EquipmentCatalog` (6 discrete items + 9 equipment defs), `BlueprintSchema` (canonical `v1.0.0`, sorted-key deterministic JSON, SHA-256 hash), `BlueprintResolver` (semantic tag lookup & door/grid geometry for 3–12 levels), `TopologyValidator` (8 error/warning rules), and transactional `BlueprintService` (64-step Undo/Redo + atomic `apply_ops_batch` rollback).
+  - Authored the 7-room, 4-level, 48-dweller **Sub-Sector 06 Testbed** (`0` errors, `0` warnings, zero lifts) with real wired Power & Data trunks and calibrated overload trip threshold (`19.5 MW` nominal / `23.0 MW` seized seal vs. `21.0 MW` `eq_breaker_life` trip rating).
+- [x] **Authoritative Systemic Equipment, Power & Air Simulation (`src/sim/world/equipment_store.gd`, `power_network_sim.gd`, `room_atmosphere_sim.gd`, `src/sim/core/world_state.gd`, `src/sim/people/dweller_store.gd`):**
+  - Implemented `EquipmentStore` (component wear, symptom profiles, 5 compositional operational states), `PowerNetworkSim` (`O(V+E)` directed supply/breaker islands, strict single-source MW conservation, `3.0 sim-s` sustained overload trips shedding only the downstream subtree), and `RoomAtmosphereSim` (`O(R+D)` room-zone air quality, Spine plenum distribution, and blast-door `vent_sealed` isolation).
+  - Integrated `WorldState.load_blueprint()` + semantic `DwellerStore` fallback while preserving `legacy_it` mode 100% untouched (`470/470` legacy tests green, `0` perf regression).
+- [x] **Shared Cutaway Refactor & Interactive Equipment Views (`src/game/cutaway_layout_builder.gd`, `equipment_node_view.gd`, `network_graph_overlay.gd`, `room_bay_view.gd`, `spine_shaft_view.gd`, `silo_backdrop_frame.gd`, `silo_stage.gd`):**
+  - Extracted `CutawayLayoutBuilder` (shrinking `silo_stage.gd` by `-233` lines and removing the hardcoded 10-level floor) and generalized `SpineShaftView` (`has_generator_gantry`) & `SiloBackdropFrame` for arbitrary 3–12 level silos.
+  - Wired floor-anchored normal-mapped `EquipmentNodeView` sprites (5 compositional states, clickable hitboxes, port sockets, overview-legible fault/trip chips) and `NetworkGraphOverlay` (orthogonal Spine-routed conduits, live MW flow beads/pills, room `AIR %` haze/badges, and authoring drag-wire previews).
+- [x] **Runtime `SiloWorkbench`, Thin Godot `EditorPlugin` & Headless CLI (`src/tools_runtime/`, `addons/silo_author/`, `tools/blueprint_cli.gd`, `src/ui/hud_overlays.gd`):**
+  - Built runtime `silo_workbench.tscn` (`SiloWorkbench`, `WorkbenchToolbar`, `WorkbenchPanel`, `GridSnapOverlay`) with Edit Mode (Select, `+Room`, `+Equip`, `Wire Pwr`, `Wire Data`, `Del`, Undo/Redo, live `TopologyValidator` jumps, Save) and 1-click **`▶ TEST RUN`** Sim Lab (Pause/Step/`1×`/`4×`/`10×`, `Inject Scrubber Seal Fault`, live breaker Reset/Open, Lockout, Component Swap, Blast-Door Air Isolation, and `STOP -> EDIT`).
+  - Added 1-tap `OPEN SILO WORKBENCH · SUB-SECTOR 06 (V3 TESTBED)` inside `MODE [M]` (plus `F9` hotkey) and updated `export_presets.cfg` to bundle `data/blueprints/*.json` and `data/scenarios/*.json` in Android APKs.
+  - Shipped thin 49-line `addons/silo_author/plugin.gd` Editor toolbar launcher and headless `tools/blueprint_cli.gd` (`validate`, `mutate`, `simulate` with exit codes `0`/`2`/`1` and `--json`).
+- [x] **Regression Tests, Live-Scene UAT, Vulkan Visual QA & Local Preview APK (`tests/simulation/test_v3_1_blueprint_power_air.gd`, `tools/uat_runner.gd`):**
+  - Added `50` `V3-1` unit/invariant/determinism tests + `7` live-scene `V3-1` UAT scenarios (`520/520` tests, `96/96` UAT PASS, `0` script errors, `0` global `rand*` in `src/sim/`, `0` audio references).
+  - Visually inspected live Vulkan `1600×900` Edit Mode & Fault Cascade captures and verified `builds/silo_v2_v0.10.0-v3-1.apk` (`76M`, signed & verified; NOT published yet pending human playtest sign-off).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI, Vulkan Profiler & Live-Scene UAT:** **PASSED** (`520/520` headless tests across `16` suites, `96/96` live-scene UAT across `S0–S9 + V3-1`, `tools/blueprint_cli.gd` valid=`0` / invalid=`2`, `profile_1200_dwellers.gd` `1.625 ms` sim / `93.1 FPS` Desktop / `99.4 FPS` Touch, `61/61` art `--validate-only` PASS).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.10.0-v3-1.apk` (`76M`, signed & verified with `apksigner`/`aapt2`, includes `data/blueprints/testbed_subsector_06.json`).
+- **Human Playtest Sign-Off:** **PASSED** — User approved `V3-1` playtest gate; publishing `v0.10.0-v3-1` and advancing to **`V3-2` (Asymmetric Two-Role Vertical Slice -> Human Fun Gate #1)**.
+
+---
+
+## Completed Milestone: `V3-0` (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation *(COMPLETED — commit `15fa693`)*
+
+### Completed Deliverables
+- [x] **Owner Pivot Package & Decisions Sign-Off (`DEC-01`–`DEC-10`):** Complete 10-document planning package restored in `docs/pivot_plan/` (`00`–`09`) alongside archived strategic brief `docs/PIVOT_BOOTSTRAP.md`.
+- [x] **Clean Sprint 9 Baseline Committed & Published:** Committed pure Sprint 9 deliverables on `feat/sprint-9-determinism-50yr-soak-profiling` (`01efbc8`), opened stacked **PR `#13`**, verified `./tools/release_sprint.sh v0.9.0-sprint9 --publish` (`470/470` tests, `1.594 ms` 1,200-dweller step, `89/89` UAT, `75M` signed APK), and published GitHub Release **`v0.9.0-sprint9`**.
+- [x] **Recovery Tag & Pivot Branch Created:** Created & pushed annotated tag **`baseline/pre-pivot-legacy-it`** (`01efbc8`) and branched **`feat/pivot-v3-systemic-silo`** directly off it with zero destructive Git operations.
+- [x] **Canonical Documentation Reconciled (History Preserved Verbatim):** Updated `AGENTS.md`, `README.md`, `docs/GDD.md`, `docs/ROADMAP.md`, `docs/CURRENT_SPRINT.md`, `docs/DECISIONS.md` (`ADR-028` Superseded + `ADR-029`–`ADR-038` Accepted), `docs/ART_PIPELINE.md`, and `docs/BOOTSTRAP_PROMPT.md` while keeping all Sprint 0–9 history and `ADR-001`–`ADR-027` intact.
+- [x] **Zero-Regression Verification on Pivot Branch:** Re-ran headless regression (`470/470`) and automated live-scene UAT (`89/89`) on `feat/pivot-v3-systemic-silo` before committing `V3-0`.
+
+---
+
+## Completed Sprint: Sprint 9 — Determinism Hardening, 50-Year Bounded-Archive Soak & 1,200-Dweller Profiling *(LOCKED — OWNER APPROVED LEGACY IT BASELINE, APK `v0.9.0-sprint9` PUBLISHED, commit `01efbc8`, PR `#13`, tag `baseline/pre-pivot-legacy-it`)*
+
+### Completed Deliverables
+- [x] **1,200-Dweller Sim & Crowd Render Optimization (`src/sim/people/dweller_store.gd`, `src/sim/core/save_manager.gd`, `src/game/crowd_renderer.gd`, `src/game/room_fx_layer.gd`, `src/sim/ops/telemetry_monitor.gd`, `src/ui/monitor_tab_view.gd`):** Implemented exact `5.0 Hz` movement + 4-cohort staggered wellbeing (`1.25 Hz`/citizen, persisted via `wellbeing_parity` in `SaveManager`) plus zero-allocation `CrowdRenderer.update_crowd()` room caching & inline double-helix math, driving `1,200`-dweller `WorldState.step_fixed(0.20)` down to `1.594-1.619 ms` (`1,000` dwellers `1.469 ms`) and live Vulkan rendering to `91.0 FPS` Desktop (`10.98 ms`) / `93.1 FPS` Android Touch `1.4x` (`10.74 ms`).
+- [x] **Multi-Decade Bounded Archives & Endless Calibration (`src/sim/people/shadow_network.gd`, `it_operations.gd`, `dynasty_politics.gd`, `vault_and_crises.gd`, `data/campaign_config.json`, `src/sim/ops/campaign_director.gd`):** Added hard caps across all 6 multi-decade archives (`MAX_HANDOVER_LOG = 32`, `MAX_COMPLETED_INCIDENTS = 40`, `MAX_SIGNED_REPORTS = 40`, `MAX_BURIED_ARCHIVE = 32`, `MAX_DOSSIERS = 24`, `MAX_COMPLETED_PLAYS = 32`) and tuned Endless wear scaling (`0.004`/cycle over 30, capped `1.35x`; Campaign Acts 1–3 untouched).
+- [x] **Edge-Case & Staffing Hardening (`src/sim/people/department_heads.gd`, `shadow_network.gd`, `dweller_store.gd`, `shadow_ops.gd`, `world_state.gd`):** Hardened simultaneous 5-Head retirements, shortlist duplicate/role cleanup & depleted-pool fallback, missing-Shadow `execute_interim_succession()`, mid-op informant badge-revocation `arrest_informant()`, monotonic `alert_seq`, per-room 3-shift crew balancing, and the zero-RNG post-loop 33-worker Main Generator floor fixing unlucky 800-pop Cycle-1 brownout soft-locks.
+- [x] **10-Seed 50-Year Soak, Vulkan Profiler, Test Suite & S9 UAT (`tools/soak_50yr.gd`, `tools/profile_1200_dwellers.gd`, `tests/simulation/test_sprint9_hardening_soak_perf.gd`, `tools/uat_runner.gd`):** Added 31 Sprint 9 hardening/save-parity/soak/perf tests, standalone 10-seed 600-cycle soak CLI, live Vulkan GPU/sim profiler (`1,200` dwellers Desktop + Touch), and 6 live-scene S9 UAT scenarios.
+
+### Verification Split & Known Issues
+- **Automated Regression, 50-Year Soak & Live Vulkan Profiler:** **PASSED** (`470/470` headless tests across 15 suites, `10/10` 50-year soak seeds in `159.0s`, `1,200`-dweller `step_fixed(0.20)` avg `1.594 ms` in test runner / `1.619 ms` in live profiler, Desktop `91.0 FPS` / Touch `93.1 FPS`, `0` global `rand*` outside `SeededRandom`, `0` audio references, `0 / 0` AI art quota spent).
+- **Automated Live-Scene UAT (`tools/uat_runner.gd`):** **PASSED** (`89/89` checks across `S0–S9`, `0 failed`, `0` script errors; archived at `builds/uat_report_v0.9.0-sprint9.txt`).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.9.0-sprint9.apk` (`75M`, signed & verified with `apksigner` and `aapt2`).
+- **Owner Baseline Sign-Off:** **APPROVED (`DEC-01`)** — Locked as `v0.9.0-sprint9` and recovery tag `baseline/pre-pivot-legacy-it` prior to branching `feat/pivot-v3-systemic-silo`.
+
+---
+
+## Completed Sprint: Sprint 8 — Visual Richness & Environmental Storytelling *(LOCKED — USER APPROVED, APK `v0.8.0-sprint8` PUBLISHED, commit `19c7069`, PR `#12`)*
 
 ### Completed Deliverables
 - [x] **Style-Locked Art Pack 2 (`8 / 8` Quota Used, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`):**
@@ -28,7 +88,7 @@ PERF:          1,000-dweller full WorldState.step() avg = 2.843 ms | Fixed 5 Hz 
 ### Verification Split & Known Issues
 - **Automated Regression & Live-Scene UAT:** **PASSED** (`439/439` headless tests across 14 suites, `83/83` live-scene UAT checks across S0–S8, `1,000-dweller` tick `2.843 ms`, `0` global `rand*` in `src/sim/` outside `SeededRandom`, `0` audio references, all new FX scripts `<= 321` lines and `room_bay_view.gd = 473` / `crowd_renderer.gd = 454` lines).
 - **Android APK (Release Artifact):** `builds/silo_v2_v0.8.0-sprint8.apk` built, signed, and verified with `apksigner` and `aapt2`.
-- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; publishing `v0.8.0-sprint8` and advancing to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
+- **Human Playtest Sign-Off:** **PASSED** — User approved Sprint 8; published `v0.8.0-sprint8` (commit `19c7069`, PR `#12`) and advanced to **Sprint 9 (Determinism Hardening, 50-Year Soaks & Profiling)**.
 
 ---
 
