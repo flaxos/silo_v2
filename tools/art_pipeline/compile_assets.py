@@ -453,7 +453,169 @@ def process_single_image(
 
     qa_path = save_qa_sheet(asset_id, work, normal_img, emission_img, is_prop=is_prop)
     outputs["qa"] = str(qa_path.relative_to(REPO_ROOT))
+
+    eq_meta_map = entry.get("equipment_meta", {})
+    if isinstance(eq_meta_map, dict) and asset_id in eq_meta_map:
+        comp_path = save_composite_equipment_qa(asset_id, work, eq_meta_map[asset_id])
+        if comp_path is not None:
+            outputs["composite_qa"] = str(comp_path.relative_to(REPO_ROOT))
     return outputs
+
+
+def save_composite_equipment_qa(
+    asset_id: str,
+    sprite_rgba: Image.Image,
+    meta: dict[str, Any],
+) -> Path | None:
+    """Composites an equipment sprite onto real Style-A backdrops with hitbox & port socket overlays."""
+    backdrops = [
+        ("DEEP PUMP STATION", REPO_ROOT / "assets/rooms/deep_mechanical/room_deep_pump_station.png"),
+        ("DEEP WORKSHOP", REPO_ROOT / "assets/rooms/deep_mechanical/room_deep_workshop.png"),
+    ]
+    available = [(lbl, p) for lbl, p in backdrops if p.exists()]
+    if not available:
+        return None
+
+    QA_DIR.mkdir(parents=True, exist_ok=True)
+    pw, ph = 512, 288
+    header_h = 24
+    pad = 10
+    canvas = Image.new("RGB", (len(available) * (pw + pad) + pad, ph + header_h + pad * 2), (14, 18, 22))
+    draw = ImageDraw.Draw(canvas)
+
+    port_colors = {
+        "power": (242, 180, 73),
+        "data": (75, 200, 214),
+        "air": (69, 214, 138),
+        "fluid": (82, 160, 245),
+    }
+
+    fp = meta.get("footprint_tiles", [2, 2])
+    target_w = max(48, int(round(float(fp[0]) * 32.0)))
+    target_h = max(48, int(round(float(fp[1]) * 32.0)))
+    spr_scaled = sprite_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    anchor = str(meta.get("anchor", "floor_center"))
+
+    for idx, (lbl, bg_path) in enumerate(available):
+        bg = Image.open(bg_path).convert("RGBA").resize((pw, ph), Image.Resampling.LANCZOS)
+        # Mild ambient dimming to simulate live Godot room mood
+        bg_arr = np.asarray(bg, dtype=np.float32) / 255.0
+        bg_arr[..., :3] *= np.array([0.74, 0.76, 0.80], dtype=np.float32)
+        bg = Image.fromarray((np.clip(bg_arr, 0.0, 1.0) * 255.0).astype(np.uint8), mode="RGBA")
+
+        cx = pw // 2
+        floor_y = ph - 24 # 48px floor inset scaled 0.5x
+        cy = (floor_y - target_h // 2) if anchor == "floor_center" else int(ph * 0.42)
+        paste_x = cx - target_w // 2
+        paste_y = cy - target_h // 2
+        bg.alpha_composite(spr_scaled, (paste_x, paste_y))
+
+        panel = bg.convert("RGB")
+        pdraw = ImageDraw.Draw(panel)
+        # Floor line reference
+        pdraw.line([(0, floor_y), (pw, floor_y)], fill=(238, 178, 78), width=1)
+        # Hitbox overlay
+        hb = meta.get("hitbox_norm", [-0.4, -0.4, 0.8, 0.8])
+        if len(hb) == 4:
+            hx0 = cx + int(round(float(hb[0]) * target_w))
+            hy0 = cy + int(round(float(hb[1]) * target_h))
+            hx1 = hx0 + int(round(float(hb[2]) * target_w))
+            hy1 = hy0 + int(round(float(hb[3]) * target_h))
+            pdraw.rectangle([hx0, hy0, hx1, hy1], outline=(80, 230, 150), width=1)
+        # Port socket crosshairs
+        for port in meta.get("ports", []):
+            npos = port.get("norm", [0.0, 0.0])
+            px = cx + int(round(float(npos[0]) * target_w))
+            py = cy + int(round(float(npos[1]) * target_h))
+            col = port_colors.get(str(port.get("type", "power")), (255, 255, 255))
+            pdraw.ellipse([px - 5, py - 5, px + 5, py + 5], fill=col, outline=(10, 14, 18))
+            pdraw.text((px + 7, py - 6), str(port.get("id", "")), fill=col)
+
+        x = pad + idx * (pw + pad)
+        y = pad
+        draw.rectangle([x, y, x + pw, y + header_h - 2], fill=(28, 34, 40))
+        draw.text((x + 8, y + 6), f"{asset_id} on {lbl} ({anchor})", fill=(220, 232, 240))
+        canvas.paste(panel, (x, y + header_h))
+
+    out_path = QA_DIR / f"{asset_id}_composite_qa.png"
+    canvas.save(out_path)
+    return out_path
+
+
+def validate_manifest(only_id: str | None = None) -> int:
+    """Validates compiled asset dimensions, maps, magenta fringe, equipment_meta bounds, and catalog links."""
+    manifest = load_json(MANIFEST_PATH)
+    errors: list[str] = []
+    checked = 0
+
+    all_compiled_ids: set[str] = set()
+    for entry in manifest.get("assets", []):
+        eid = entry["id"]
+        kind = entry["kind"]
+        out_dir = REPO_ROOT / entry["out_dir"]
+        ids = list(entry.get("cells", [])) if kind in ("prop_sheet", "portrait_sheet") else [eid]
+        all_compiled_ids.update(ids)
+        if only_id and eid != only_id and only_id not in ids:
+            continue
+        raw_path = REPO_ROOT / entry["raw_path"]
+        if not raw_path.exists():
+            continue
+
+        tw, th = entry.get("target_size", [0, 0])
+        is_prop = kind in ("prop_sheet", "prop")
+        eq_meta_map = entry.get("equipment_meta", {})
+
+        for cid in ids:
+            checked += 1
+            diff_path = out_dir / f"{cid}.png"
+            if not diff_path.exists():
+                errors.append(f"{cid}: missing compiled diffuse {diff_path.relative_to(REPO_ROOT)}")
+                continue
+            im = Image.open(diff_path).convert("RGBA")
+            if tw > 0 and th > 0 and im.size != (tw, th):
+                errors.append(f"{cid}: expected size {(tw, th)}, got {im.size}")
+            if entry.get("generate_normal", True) and not (out_dir / f"{cid}_n.png").exists():
+                errors.append(f"{cid}: missing normal map _n.png")
+            if entry.get("generate_emission", True) and not (out_dir / f"{cid}_e.png").exists():
+                errors.append(f"{cid}: missing emission mask _e.png")
+            if entry.get("generate_godot_tres", True) and not (out_dir / f"{cid}.tres").exists():
+                errors.append(f"{cid}: missing CanvasTexture .tres")
+
+            if is_prop and entry.get("chroma_key", "").upper() == "#FF00FF":
+                arr = np.asarray(im, dtype=np.float32) / 255.0
+                vis = arr[..., 3] > 0.15
+                vis_count = int(vis.sum())
+                if vis_count == 0:
+                    errors.append(f"{cid}: sprite is 100% transparent")
+                else:
+                    m_ex = np.minimum(arr[..., 0], arr[..., 2]) - arr[..., 1]
+                    fringe_ratio = float(((m_ex > 0.22) & vis).sum()) / float(vis_count)
+                    if fringe_ratio > 0.005:
+                        errors.append(f"{cid}: residual magenta fringe {fringe_ratio * 100.0:.2f}% (> 0.50%)")
+
+            if isinstance(eq_meta_map, dict) and cid in eq_meta_map:
+                meta = eq_meta_map[cid]
+                for p in meta.get("ports", []):
+                    npos = p.get("norm", [])
+                    if len(npos) != 2 or abs(float(npos[0])) > 0.5 or abs(float(npos[1])) > 0.5:
+                        errors.append(f"{cid}: port '{p.get('id', '?')}' norm {npos} outside [-0.5, 0.5]")
+
+    # Cross-check data/equipment_catalog.json if present
+    catalog_path = REPO_ROOT / "data" / "equipment_catalog.json"
+    if catalog_path.exists():
+        cat = load_json(catalog_path)
+        for def_id, eq_def in cat.get("equipment_defs", {}).items():
+            aid = str(eq_def.get("asset_id", ""))
+            if aid and aid not in all_compiled_ids:
+                errors.append(f"equipment_catalog:{def_id}: references unknown asset_id '{aid}'")
+
+    if errors:
+        print(f"[VALIDATE FAIL] {len(errors)} error(s) across {checked} checked asset(s):", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    print(f"[VALIDATE PASS] {checked} asset(s) verified (dimensions, maps, chroma fringe <= 0.5%, port bounds).")
+    return 0
 
 
 def compile_manifest(only_id: str | None = None) -> int:
@@ -571,13 +733,22 @@ def print_prompt(asset_id: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SILO v2 AI Art Asset Compiler")
-    parser.add_argument("--id", help="Compile only a specific manifest asset ID")
+    parser.add_argument("--id", help="Compile or validate only a specific manifest asset ID")
     parser.add_argument("--print-prompt", metavar="ASSET_ID", help="Print the style-locked generation prompt for an asset")
+    parser.add_argument("--validate", action="store_true", help="Validate compiled asset sizes, maps, chroma fringe, port bounds, and catalog links")
+    parser.add_argument("--validate-only", action="store_true", help="Run validation only without recompiling")
     args = parser.parse_args()
 
     if args.print_prompt:
         return print_prompt(args.print_prompt)
-    return compile_manifest(only_id=args.id)
+    if args.validate_only:
+        return validate_manifest(only_id=args.id)
+    rc = compile_manifest(only_id=args.id)
+    if rc != 0:
+        return rc
+    if args.validate:
+        return validate_manifest(only_id=args.id)
+    return 0
 
 
 if __name__ == "__main__":

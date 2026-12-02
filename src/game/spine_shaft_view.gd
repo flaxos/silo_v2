@@ -45,8 +45,9 @@ var floor_inset_from_bottom: float = 48.0 # Measured exact top surface of painte
 var num_spine_levels: int = 8
 var total_levels: int = 10
 var generator_half_w: float = 1408.0
+var has_generator_gantry: bool = true
 
-var _floor_ys: Array[float] = [] # Exact walkable floor Y for L01..L10 (index 0 = L01)
+var _floor_ys: Array[float] = [] # Exact walkable floor Y for L01..LN (index 0 = L01)
 var _helix_radius: float = 252.0
 var _ellipse_bow_y: float = 34.0
 var _core_half_w: float = 52.0
@@ -72,7 +73,8 @@ func setup(
 	chasm_tres_path: String,
 	chasm_em_path: String,
 	light_tex: Texture2D,
-	unshaded_add_mat: Material
+	unshaded_add_mat: Material,
+	p_has_generator_gantry: bool = true
 ) -> void:
 	spine_width = p_spine_width
 	level_height = p_level_height
@@ -80,6 +82,7 @@ func setup(
 	num_spine_levels = p_num_spine_levels
 	total_levels = p_total_levels
 	generator_half_w = p_generator_half_w
+	has_generator_gantry = p_has_generator_gantry and (total_levels >= 10) and (num_spine_levels < total_levels)
 
 	_landing_outer_x = spine_width * 0.5
 	_landing_inner_x = spine_width * 0.328 # ~252px radius -> wide 504px sweeping double-helix!
@@ -104,12 +107,14 @@ func sample_helix_point(level_float: float, helix_index: int) -> Dictionary:
 	## Sweeps ONE FULL 360-DEGREE (TAU) rotation per floor with true cylindrical foreshortening
 	## (ellipse_bow_y * sin(angle)), producing graceful monumental double-helix ribbons at a
 	## realistic ~26-32 degree walking angle from Level 1 all the way down to Level 9 Gantry!
-	var max_lvl := float(num_spine_levels + 1) # Descends seamlessly into Level 9 Generator Gantry!
-	var lf := clampf(level_float, 1.0, max_lvl)
-	var i0 := clampi(int(floor(lf)) - 1, 0, _floor_ys.size() - 2)
+	var max_lvl := float(mini(num_spine_levels + (1 if has_generator_gantry else 0), _floor_ys.size()))
+	var lf := clampf(level_float, 1.0, maxf(max_lvl, 1.0))
+	var i0 := clampi(int(floor(lf)) - 1, 0, maxi(_floor_ys.size() - 2, 0))
 	var frac := lf - float(i0 + 1)
 
-	var y_lin := lerpf(_floor_ys[i0], _floor_ys[i0 + 1], frac)
+	var y0 := _floor_ys[i0] if _floor_ys.size() > 0 else 0.0
+	var y1 := _floor_ys[mini(i0 + 1, _floor_ys.size() - 1)] if _floor_ys.size() > 0 else y0
+	var y_lin := lerpf(y0, y1, frac)
 	var angle := (lf - 1.0) * TAU + (0.0 if helix_index == 0 else PI)
 	var x := -cos(angle) * _helix_radius
 	var z_depth := sin(angle) # >= 0.0 FRONT of core, < 0.0 BEHIND core
@@ -291,8 +296,8 @@ class _HelixPassDrawer extends Node2D:
 		if owner_spine == null:
 			return
 		var steps_per_half := 26
-		# Run full double helix all the way from L01 down through L08 -> L09 Generator Gantry!
-		var total_flights := owner_spine.num_spine_levels
+		# Run double helix cleanly down to L09 Generator Gantry (canonical) or bottom floor (custom 3-12 levels)
+		var total_flights := owner_spine.num_spine_levels if owner_spine.has_generator_gantry else maxi(owner_spine.num_spine_levels - 1, 1)
 		var deck_thick := 22.0 if draw_front else 17.0
 		var rail_h := 42.0 if draw_front else 32.0
 
@@ -374,8 +379,8 @@ class _CoreAndLandingsDrawer extends Node2D:
 	func _draw() -> void:
 		if owner_spine == null:
 			return
-		# Central structural truss core runs cleanly down to the L09 Generator Cavern Gantry floor!
-		var core_end_y := owner_spine.get_floor_y(owner_spine.num_spine_levels + 1)
+		# Central structural truss core runs cleanly down to the L09 Generator Gantry or bottom floor
+		var core_end_y := owner_spine.get_floor_y(owner_spine.num_spine_levels + 1) if owner_spine.has_generator_gantry else (owner_spine.get_floor_y(owner_spine.num_spine_levels) + 46.0)
 		var cw := owner_spine._core_half_w
 		var outer_x := owner_spine._landing_outer_x
 		var inner_x := owner_spine._landing_inner_x
@@ -400,7 +405,7 @@ class _CoreAndLandingsDrawer extends Node2D:
 		var font := ThemeDB.fallback_font
 		for i in range(owner_spine.num_spine_levels):
 			var fy := owner_spine._floor_ys[i]
-			var fy_next := owner_spine._floor_ys[i + 1]
+			var fy_next := owner_spine._floor_ys[mini(i + 1, owner_spine._floor_ys.size() - 1)]
 			var fy_mid := (fy + fy_next) * 0.5
 			var lvl_num := i + 1
 
@@ -471,7 +476,7 @@ class _EngineeringAccessDrawer extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		if owner_spine == null or owner_spine._floor_ys.size() < 10:
+		if owner_spine == null or not owner_spine.has_generator_gantry or owner_spine._floor_ys.size() < 10:
 			return
 
 		var fy9 := owner_spine.get_floor_y(9)

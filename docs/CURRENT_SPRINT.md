@@ -1,21 +1,51 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-0 (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation (COMPLETED — READY FOR V3-1 KICKOFF)
-NEXT SPRINT:   V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (QUEUED — AWAITING KICKOFF)
-BRANCH:        feat/pivot-v3-systemic-silo (branched cleanly off v0.9.0-sprint9 / commit 01efbc8)
+ACTIVE SPRINT: V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (LOCKED — USER UAT APPROVED)
+NEXT SPRINT:   V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1)
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-0 spent 0 / 0 generations | V3-1 budget: 1 generation (3x2 props_pivot_equipment_sheet)
-TESTS:         470 passed, 0 failed across 15 suites (0 script errors)
-SOAK (50-YR):  10/10 seeds PASSED on v0.9.0-sprint9 (600 Watch Cycles / 50 yrs, gen=3, 159.0s)
-AUTO UAT:      89 passed, 0 failed across S0-S9 live-scene UAT suites (`builds/uat_report_latest.txt`)
-ANDROID APK:   v0.9.0-sprint9 PUBLISHED (`builds/silo_v2_v0.9.0-sprint9.apk`, 75M, versionCode=11, signed & verified)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.594 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.98 ms (91.0 FPS) | Android Touch 1.4x: 10.74 ms (93.1 FPS)
+ART QUOTA:     V3-1 spent 1 / 1 generation (3x2 props_pivot_equipment_sheet -> 6 interactive Style-A equipment sprites; 61/61 --validate PASS)
+TESTS:         520 passed, 0 failed across 16 suites (470 legacy Sprint 0-9 + 50 V3-1 blueprint/power/air tests; 0 script errors)
+AUTO UAT:      96 passed, 0 failed across S0-S9 + V3-1 live-scene UAT suites (`builds/uat_report_v0.10.0-v3-1.txt`, `builds/uat_report_latest.txt`)
+ANDROID APK:   builds/silo_v2_v0.10.0-v3-1.apk (76M, com.flaxos.silov2, versionCode=12, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.625-1.773 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.74 ms (93.1 FPS) | Android Touch 1.4x: 10.06 ms (99.4 FPS)
+SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live-scene UAT & Human Desktop/Android playtest PASSED
 ```
 
 ---
 
-## Completed Milestone: `V3-0` (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation *(COMPLETED)*
+## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, APK `v0.10.0-v3-1` PUBLISHED)*
+
+### Completed Deliverables
+- [x] **Style-A Interactive Equipment Sheet & Art Pipeline Validation (`1 / 1` Quota Used, `art/manifest.json` v0.3.0, `tools/art_pipeline/compile_assets.py`):**
+  - Generated 1 Style-A `3×2` chroma-key sheet (`props_pivot_equipment_sheet`) producing 6 normal-mapped interactive machines (`prop_breaker_panel`, `prop_data_relay`, `prop_water_pump_skid`, `prop_supply_rack`, `prop_maint_workbench`, `prop_cctv_camera_node`) + added `equipment_meta` anchors/hitboxes/ports to both `props_pivot_equipment_sheet` and existing `props_machines_sheet`.
+  - Added `--validate` / `--validate-only` (verifying sizes, `_n.png`/`_e.png`/`.tres`, magenta edge fringe `<= 0.5%`, port bounds `[-0.5, 0.5]`, and `equipment_catalog.json` cross-refs — `61/61` PASS) and multi-backdrop composite QA previews (`art/qa/*_composite_qa.png`), visually inspected.
+- [x] **SceneTree-Free Blueprint Platform (`src/sim/blueprint/`, `data/equipment_catalog.json`, `data/blueprints/testbed_subsector_06.json`, `data/scenarios/slice_subsector_06_fault.json`):**
+  - Built `EquipmentCatalog` (6 discrete items + 9 equipment defs), `BlueprintSchema` (canonical `v1.0.0`, sorted-key deterministic JSON, SHA-256 hash), `BlueprintResolver` (semantic tag lookup & door/grid geometry for 3–12 levels), `TopologyValidator` (8 error/warning rules), and transactional `BlueprintService` (64-step Undo/Redo + atomic `apply_ops_batch` rollback).
+  - Authored the 7-room, 4-level, 48-dweller **Sub-Sector 06 Testbed** (`0` errors, `0` warnings, zero lifts) with real wired Power & Data trunks and calibrated overload trip threshold (`19.5 MW` nominal / `23.0 MW` seized seal vs. `21.0 MW` `eq_breaker_life` trip rating).
+- [x] **Authoritative Systemic Equipment, Power & Air Simulation (`src/sim/world/equipment_store.gd`, `power_network_sim.gd`, `room_atmosphere_sim.gd`, `src/sim/core/world_state.gd`, `src/sim/people/dweller_store.gd`):**
+  - Implemented `EquipmentStore` (component wear, symptom profiles, 5 compositional operational states), `PowerNetworkSim` (`O(V+E)` directed supply/breaker islands, strict single-source MW conservation, `3.0 sim-s` sustained overload trips shedding only the downstream subtree), and `RoomAtmosphereSim` (`O(R+D)` room-zone air quality, Spine plenum distribution, and blast-door `vent_sealed` isolation).
+  - Integrated `WorldState.load_blueprint()` + semantic `DwellerStore` fallback while preserving `legacy_it` mode 100% untouched (`470/470` legacy tests green, `0` perf regression).
+- [x] **Shared Cutaway Refactor & Interactive Equipment Views (`src/game/cutaway_layout_builder.gd`, `equipment_node_view.gd`, `network_graph_overlay.gd`, `room_bay_view.gd`, `spine_shaft_view.gd`, `silo_backdrop_frame.gd`, `silo_stage.gd`):**
+  - Extracted `CutawayLayoutBuilder` (shrinking `silo_stage.gd` by `-233` lines and removing the hardcoded 10-level floor) and generalized `SpineShaftView` (`has_generator_gantry`) & `SiloBackdropFrame` for arbitrary 3–12 level silos.
+  - Wired floor-anchored normal-mapped `EquipmentNodeView` sprites (5 compositional states, clickable hitboxes, port sockets, overview-legible fault/trip chips) and `NetworkGraphOverlay` (orthogonal Spine-routed conduits, live MW flow beads/pills, room `AIR %` haze/badges, and authoring drag-wire previews).
+- [x] **Runtime `SiloWorkbench`, Thin Godot `EditorPlugin` & Headless CLI (`src/tools_runtime/`, `addons/silo_author/`, `tools/blueprint_cli.gd`, `src/ui/hud_overlays.gd`):**
+  - Built runtime `silo_workbench.tscn` (`SiloWorkbench`, `WorkbenchToolbar`, `WorkbenchPanel`, `GridSnapOverlay`) with Edit Mode (Select, `+Room`, `+Equip`, `Wire Pwr`, `Wire Data`, `Del`, Undo/Redo, live `TopologyValidator` jumps, Save) and 1-click **`▶ TEST RUN`** Sim Lab (Pause/Step/`1×`/`4×`/`10×`, `Inject Scrubber Seal Fault`, live breaker Reset/Open, Lockout, Component Swap, Blast-Door Air Isolation, and `STOP -> EDIT`).
+  - Added 1-tap `OPEN SILO WORKBENCH · SUB-SECTOR 06 (V3 TESTBED)` inside `MODE [M]` (plus `F9` hotkey) and updated `export_presets.cfg` to bundle `data/blueprints/*.json` and `data/scenarios/*.json` in Android APKs.
+  - Shipped thin 49-line `addons/silo_author/plugin.gd` Editor toolbar launcher and headless `tools/blueprint_cli.gd` (`validate`, `mutate`, `simulate` with exit codes `0`/`2`/`1` and `--json`).
+- [x] **Regression Tests, Live-Scene UAT, Vulkan Visual QA & Local Preview APK (`tests/simulation/test_v3_1_blueprint_power_air.gd`, `tools/uat_runner.gd`):**
+  - Added `50` `V3-1` unit/invariant/determinism tests + `7` live-scene `V3-1` UAT scenarios (`520/520` tests, `96/96` UAT PASS, `0` script errors, `0` global `rand*` in `src/sim/`, `0` audio references).
+  - Visually inspected live Vulkan `1600×900` Edit Mode & Fault Cascade captures and verified `builds/silo_v2_v0.10.0-v3-1.apk` (`76M`, signed & verified; NOT published yet pending human playtest sign-off).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI, Vulkan Profiler & Live-Scene UAT:** **PASSED** (`520/520` headless tests across `16` suites, `96/96` live-scene UAT across `S0–S9 + V3-1`, `tools/blueprint_cli.gd` valid=`0` / invalid=`2`, `profile_1200_dwellers.gd` `1.625 ms` sim / `93.1 FPS` Desktop / `99.4 FPS` Touch, `61/61` art `--validate-only` PASS).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.10.0-v3-1.apk` (`76M`, signed & verified with `apksigner`/`aapt2`, includes `data/blueprints/testbed_subsector_06.json`).
+- **Human Playtest Sign-Off:** **PASSED** — User approved `V3-1` playtest gate; publishing `v0.10.0-v3-1` and advancing to **`V3-2` (Asymmetric Two-Role Vertical Slice -> Human Fun Gate #1)**.
+
+---
+
+## Completed Milestone: `V3-0` (Phase P0) — Baseline Lock-In & Canonical Doc Reconciliation *(COMPLETED — commit `15fa693`)*
 
 ### Completed Deliverables
 - [x] **Owner Pivot Package & Decisions Sign-Off (`DEC-01`–`DEC-10`):** Complete 10-document planning package restored in `docs/pivot_plan/` (`00`–`09`) alongside archived strategic brief `docs/PIVOT_BOOTSTRAP.md`.
@@ -23,20 +53,6 @@ PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.594 ms (< 2.000
 - [x] **Recovery Tag & Pivot Branch Created:** Created & pushed annotated tag **`baseline/pre-pivot-legacy-it`** (`01efbc8`) and branched **`feat/pivot-v3-systemic-silo`** directly off it with zero destructive Git operations.
 - [x] **Canonical Documentation Reconciled (History Preserved Verbatim):** Updated `AGENTS.md`, `README.md`, `docs/GDD.md`, `docs/ROADMAP.md`, `docs/CURRENT_SPRINT.md`, `docs/DECISIONS.md` (`ADR-028` Superseded + `ADR-029`–`ADR-038` Accepted), `docs/ART_PIPELINE.md`, and `docs/BOOTSTRAP_PROMPT.md` while keeping all Sprint 0–9 history and `ADR-001`–`ADR-027` intact.
 - [x] **Zero-Regression Verification on Pivot Branch:** Re-ran headless regression (`470/470`) and automated live-scene UAT (`89/89`) on `feat/pivot-v3-systemic-silo` before committing `V3-0`.
-
----
-
-## Queued Next Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(AWAITING KICKOFF)*
-
-- **Specification:** [`docs/pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md`](pivot_plan/08_ROADMAP_SPRINTS_AND_ACCEPTANCE.md) (Section 1 & `V3-1`), [`03_SIMULATION_AND_PHYSICS_ARCHITECTURE.md`](pivot_plan/03_SIMULATION_AND_PHYSICS_ARCHITECTURE.md), [`05_AUTHORING_TOOLS_AND_EQUIPMENT.md`](pivot_plan/05_AUTHORING_TOOLS_AND_EQUIPMENT.md), [`06_ART_PIPELINE_AND_AI_CONTENT.md`](pivot_plan/06_ART_PIPELINE_AND_AI_CONTENT.md).
-- **Art Quota Budget:** `1` Style-A generation (`props_pivot_equipment_sheet` `3×2` chroma `#FF00FF`: Breaker Panel, Data Relay, Water Pump Skid, Supply Rack, Maint Workbench, CCTV Node) + `compile_assets.py --validate` & `equipment_meta` anchors/ports.
-- **Key Deliverables:**
-  - [ ] Extract `CutawayLayoutBuilder` from `silo_stage.gd` (remove 10-level floor; support 3–12 levels cleanly).
-  - [ ] Implement SceneTree-free `src/sim/blueprint/` (`BlueprintSchema`, `BlueprintResolver`, `BlueprintService` with undo/redo, `TopologyValidator`, `EquipmentCatalog`) + `data/equipment_catalog.json` + 7-room, 4-level `data/blueprints/testbed_subsector_06.json`.
-  - [ ] Implement `EquipmentStore` (component slots & wear), `PowerNetworkSim` (`O(V+E)` islands, breaker overload trips), and `RoomAtmosphereSim` (local `air_quality_pct` + scrubber + door exchange) while keeping `legacy_it` mode & all 470 Sprint 0–9 tests green.
-  - [ ] Build runtime `src/tools_runtime/silo_workbench.tscn` (room/equipment placement, visual Power Port wiring, live `TopologyValidator` panel, 1-click **TEST RUN** Sim Lab) + thin 40-line `addons/silo_author/plugin.gd` launcher + `tools/blueprint_cli.gd` (`validate` & `simulate`).
-  - [ ] Upgrade `RoomBayView` with clickable `EquipmentNodeView` sprites + live Power/Air overlay showing MW edge loads and room air quality.
-- **Exact Next Step:** Confirm kickoff of `V3-1` at the `V3-0` gate.
 
 ---
 

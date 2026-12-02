@@ -162,6 +162,42 @@ func generate(
 	var deep_works := _idxs(["l06_water_reservoir_tanks", "l08_air_scrubbers", "l08_engineering_shop", "l08_foundry_reclamation", "l09_turbine_control", "l09_main_generator_cavern", "l09_hv_substation", "l10_deep_sump_cooling"])
 	var porter_hub := _idx_or("l04_porter_hub", 0)
 
+	# Semantic tag fallback for arbitrary V3 blueprints (zero impact on canonical SILO-09 RNG!)
+	if not room_id_to_idx.has("l03_it_core") and num_rooms > 0:
+		var sem_homes: Array[int] = []
+		var sem_works: Array[int] = []
+		var sem_supply: Array[int] = []
+		for r_i in range(num_rooms):
+			var rd: Dictionary = rooms_dict.get(room_ids[r_i], {})
+			var rtags: Array = rd.get("tags", [])
+			if "housing" in rtags or "hab_mid" in rtags:
+				sem_homes.append(r_i)
+			if "supply_warehouse" in rtags or "porter_hub" in rtags:
+				sem_supply.append(r_i)
+				sem_works.append(r_i)
+			elif not ("housing" in rtags):
+				sem_works.append(r_i)
+		if sem_homes.is_empty():
+			sem_homes.append(0)
+		if sem_works.is_empty():
+			for r_i in range(num_rooms):
+				sem_works.append(r_i)
+		crown_homes = sem_homes
+		mids_homes = sem_homes
+		deep_homes = sem_homes
+		crown_works = sem_works
+		mids_works = sem_works
+		deep_works = sem_works
+		porter_hub = sem_supply[0] if not sem_supply.is_empty() else sem_works[0]
+		crown_canteen = sem_supply[0] if not sem_supply.is_empty() else sem_homes[0]
+		mids_canteen = crown_canteen
+		deep_canteen = crown_canteen
+		_porter_stops_all.clear()
+		for r_i in range(num_rooms):
+			_porter_stops_all.append(r_i)
+		_porter_stops_parts = PackedInt32Array(sem_works)
+		_porter_stops_rations = PackedInt32Array(sem_homes + sem_supply)
+
 	porter_count = 0
 	var crown_cutoff := int(round(float(count) * crown_ratio))
 	var mids_cutoff := crown_cutoff + int(round(float(count) * mids_ratio))
