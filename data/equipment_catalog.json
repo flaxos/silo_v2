@@ -1,0 +1,370 @@
+{
+  "schema_version": "1.0.0",
+  "items": {
+    "part_seal": {
+      "name": "Impeller & Pressure Seal",
+      "icon": "parts",
+      "mass": 1,
+      "category": "spare_part"
+    },
+    "part_relay": {
+      "name": "Contactor & Data Relay",
+      "icon": "power",
+      "mass": 1,
+      "category": "spare_part"
+    },
+    "part_coil": {
+      "name": "Heavy Copper Winding",
+      "icon": "parts",
+      "mass": 2,
+      "category": "spare_part"
+    },
+    "crate_rations": {
+      "name": "Ration Supply Crate",
+      "icon": "rations",
+      "mass": 2,
+      "category": "consumable"
+    },
+    "kit_medical": {
+      "name": "Medical Trauma Kit",
+      "icon": "water",
+      "mass": 1,
+      "category": "consumable"
+    },
+    "scrap_stock": {
+      "name": "Reclaimed Steel Stock",
+      "icon": "parts",
+      "mass": 2,
+      "category": "material"
+    }
+  },
+  "equipment_defs": {
+    "eq_def_generator_turbine": {
+      "id": "eq_def_generator_turbine",
+      "name": "Deep Turbine Generator",
+      "category": "power_gen",
+      "owner_dept": "engineering",
+      "asset_id": "prop_deep_generator",
+      "footprint_tiles": [4, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [256, 192],
+      "power_role": "generator",
+      "rated_supply_mw": 46.0,
+      "power_demand_mw": 0.0,
+      "ports": [
+        { "id": "pwr_out", "type": "power", "dir": "out", "local_pos": [0.42, -0.10], "max_mw": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [-0.38, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "motor_winding",
+          "name": "Stator Copper Winding",
+          "repair_item": "part_coil",
+          "repair_s": 18.0,
+          "wear_per_cycle": 2.4,
+          "symptom": { "output_mult_failed": 0.35, "power_draw_mult_failed": 1.0, "label": "Output sag & copper overheat" }
+        },
+        {
+          "id": "impeller_seal",
+          "name": "Turbine Steam Seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.0,
+          "symptom": { "output_mult_failed": 0.60, "power_draw_mult_failed": 1.0, "label": "High steam bleed & vibration" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Governor Pressure Sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.4,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Noisy telemetry drift (+/-45%)" }
+        }
+      ],
+      "sensor_outputs": ["output_mw", "turbine_wear", "governor_temp"],
+      "fx_profile": "heavy_generator"
+    },
+    "eq_def_breaker_panel": {
+      "id": "eq_def_breaker_panel",
+      "name": "Distribution Breaker Switchboard",
+      "category": "power_control",
+      "owner_dept": "engineering",
+      "asset_id": "prop_breaker_panel",
+      "footprint_tiles": [2, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [128, 192],
+      "power_role": "breaker",
+      "trip_rating_mw": 24.0,
+      "trip_delay_s": 3.0,
+      "power_demand_mw": 0.5,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [0.0, -0.44], "max_mw": 50.0 },
+        { "id": "pwr_out_a", "type": "power", "dir": "out", "local_pos": [-0.34, 0.32], "max_mw": 35.0 },
+        { "id": "pwr_out_b", "type": "power", "dir": "out", "local_pos": [0.34, 0.32], "max_mw": 35.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "power_contactor",
+          "name": "Main Knife Contactor",
+          "repair_item": "part_relay",
+          "repair_s": 12.0,
+          "wear_per_cycle": 2.0,
+          "symptom": { "output_mult_failed": 0.0, "open_circuit": true, "label": "Contact arc & open circuit" }
+        },
+        {
+          "id": "trip_sensor",
+          "name": "Thermal Load Shunt",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Erratic load shunt readout" }
+        }
+      ],
+      "sensor_outputs": ["load_mw", "breaker_state", "downstream_mw"],
+      "fx_profile": "electrical_panel"
+    },
+    "eq_def_air_scrubber": {
+      "id": "eq_def_air_scrubber",
+      "name": "Industrial Atmospheric Scrubber",
+      "category": "life_support",
+      "owner_dept": "engineering",
+      "asset_id": "prop_air_scrubber",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 14.0,
+      "air_scrub_output": 42.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, 0.12], "max_mw": 24.0 },
+        { "id": "air_out", "type": "air", "dir": "out", "local_pos": [0.0, -0.44] },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.20] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Blower Bearing & Seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.8,
+          "symptom": { "output_mult_failed": 0.25, "power_draw_mult_failed": 1.25, "label": "Airflow choke (25%) & +25% overload draw" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Drive Motor Coil",
+          "repair_item": "part_coil",
+          "repair_s": 18.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.0, "power_draw_mult_failed": 0.15, "label": "Seized motor rotor" }
+        },
+        {
+          "id": "air_sensor",
+          "name": "Intake Flow Sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "False low-flow alarm" }
+        }
+      ],
+      "sensor_outputs": ["airflow_pct", "power_draw_mw", "vibration_wear"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_it_mainframe": {
+      "id": "eq_def_it_mainframe",
+      "name": "IT Core Telemetry Mainframe",
+      "category": "it_core",
+      "owner_dept": "it",
+      "asset_id": "prop_server_rack",
+      "footprint_tiles": [2, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [128, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 8.0,
+      "data_role": "root",
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.34, 0.32], "max_mw": 16.0 },
+        { "id": "data_trunk_a", "type": "data", "dir": "out", "local_pos": [0.34, -0.28] },
+        { "id": "data_trunk_b", "type": "data", "dir": "out", "local_pos": [0.34, 0.12] }
+      ],
+      "components": [
+        {
+          "id": "tape_bus",
+          "name": "Core Tape Bus Array",
+          "repair_item": "part_relay",
+          "repair_s": 12.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.40, "label": "Compute bandwidth degradation" }
+        },
+        {
+          "id": "power_contactor",
+          "name": "UPS Power Module",
+          "repair_item": "part_relay",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 0.0, "open_circuit": true, "label": "Mainframe power drop" }
+        }
+      ],
+      "sensor_outputs": ["compute_mw", "trunk_status"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_data_relay": {
+      "id": "eq_def_data_relay",
+      "name": "Spine Data Trunk Relay",
+      "category": "data_relay",
+      "owner_dept": "it",
+      "asset_id": "prop_data_relay",
+      "footprint_tiles": [2, 2],
+      "anchor": "wall_mount",
+      "interaction_hitbox_px": [128, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 2.0,
+      "data_role": "bus",
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.36, 0.26], "max_mw": 8.0 },
+        { "id": "data_in", "type": "data", "dir": "in", "local_pos": [0.0, -0.42] },
+        { "id": "data_out", "type": "data", "dir": "out", "local_pos": [0.36, 0.16] }
+      ],
+      "components": [
+        {
+          "id": "signal_repeater",
+          "name": "Trunk Signal Repeater",
+          "repair_item": "part_relay",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.8,
+          "symptom": { "output_mult_failed": 0.0, "label": "Downstream CCTV & sensor blackout" }
+        }
+      ],
+      "sensor_outputs": ["signal_integrity", "link_state"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_water_pump": {
+      "id": "eq_def_water_pump",
+      "name": "Centrifugal Water Pump Skid",
+      "category": "life_support",
+      "owner_dept": "engineering",
+      "asset_id": "prop_water_pump_skid",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 10.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, -0.10], "max_mw": 18.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Pump Impeller Seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.4,
+          "symptom": { "output_mult_failed": 0.25, "power_draw_mult_failed": 1.25, "label": "Pressure loss & steam leak" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Pump Drive Motor",
+          "repair_item": "part_coil",
+          "repair_s": 16.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.0, "label": "Pump stalled" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Manifold Pressure Gauge",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Sensor pressure drift" }
+        }
+      ],
+      "sensor_outputs": ["water_pressure", "power_draw_mw"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_supply_rack": {
+      "id": "eq_def_supply_rack",
+      "name": "Spare Parts Supply Rack",
+      "category": "logistics",
+      "owner_dept": "engineering",
+      "asset_id": "prop_supply_rack",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "storage_slots": 24,
+      "ports": [
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.30] }
+      ],
+      "components": [
+        {
+          "id": "manifest_scanner",
+          "name": "Stock Manifest Scanner",
+          "repair_item": "part_relay",
+          "repair_s": 6.0,
+          "wear_per_cycle": 0.8,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Unverified warehouse tally" }
+        }
+      ],
+      "sensor_outputs": ["stock_count"],
+      "fx_profile": "none"
+    },
+    "eq_def_maint_workbench": {
+      "id": "eq_def_maint_workbench",
+      "name": "Engineering Diagnostic Bench",
+      "category": "maintenance",
+      "owner_dept": "engineering",
+      "asset_id": "prop_maint_workbench",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 3.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, 0.10], "max_mw": 10.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.18] }
+      ],
+      "components": [
+        {
+          "id": "scope_unit",
+          "name": "Diagnostic Oscilloscope",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 0.5, "label": "Slower fault diagnosis" }
+        }
+      ],
+      "sensor_outputs": ["bench_power"],
+      "fx_profile": "electrical_panel"
+    },
+    "eq_def_cctv_node": {
+      "id": "eq_def_cctv_node",
+      "name": "Armored CCTV Camera Node",
+      "category": "surveillance",
+      "owner_dept": "it",
+      "asset_id": "prop_cctv_camera_node",
+      "footprint_tiles": [1, 1],
+      "anchor": "wall_mount",
+      "interaction_hitbox_px": [64, 64],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "data_role": "leaf",
+      "ports": [
+        { "id": "data_in", "type": "data", "dir": "in", "local_pos": [-0.36, 0.0] }
+      ],
+      "components": [
+        {
+          "id": "optic_feed",
+          "name": "Optic Sensor Tube",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 0.0, "label": "Room CCTV blind spot" }
+        }
+      ],
+      "sensor_outputs": ["cctv_live"],
+      "fx_profile": "it_terminal"
+    }
+  }
+}

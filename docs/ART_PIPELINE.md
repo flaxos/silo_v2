@@ -72,3 +72,43 @@ For every room bay node in `src/game/`:
 - **`Sprite2D` (Base):** Assign `res://assets/rooms/.../<id>.tres` (`CanvasTexture` with diffuse + normal map). Affected by scene `CanvasModulate` (dark subterranean ambient) and room `PointLight2D` nodes.
 - **`Sprite2D` (Emission Overlay):** Child node using `res://assets/rooms/.../<id>_e.png` with a `CanvasItemMaterial` set to `light_mode = Unshaded` and `blend_mode = Add`. Modulate its alpha/color directly by room backup/power state so CRT screens stay eerily lit during blackouts!
 - **`PointLight2D` (Room Lamps):** Warm sodium-amber (`#E8A24A`) overhead lights whose energy animates smoothly with room power state, brownout flicker, and emergency crimson alert states.
+
+---
+
+## 5. Interactive Equipment Metadata, Anchors, Port Offsets & Compositional Operational States (`ADR-036`)
+
+To support physically interactive equipment across rooms (`V3-1`+) without re-painting all 13 existing backdrops or burning 5× AI art quota on per-state machine variants:
+
+### 5.1 Three-Layer Room Composition
+1. **Layer A — Architectural Shell:** Existing normal-mapped Style-A room backdrops serve as structural bays (concrete arches, recessed fixtures, depth shading).
+2. **Layer B — Simulation-Owned Equipment (`EquipmentNodeView`):** Clickable normal-mapped machine sprites anchored to floor slabs (`anchor: "floor_center"`) or bulkheads (`anchor: "wall_mount"`) with normalized hitboxes and typed network port sockets (`power`, `data`, `air`, `fluid`).
+3. **Layer C — Compositional Operational States (1 Sprite → 5 Live States):**
+   - `OFF / ISOLATED`: Emission alpha `0.05`, desaturated steel modulate, lockout tag badge.
+   - `OPERATING`: Emission alpha `1.0` subtle pulse, active status indicator, subtle operating shimmer.
+   - `DEGRADED` (`component_health < 60%`): Flickering amber emission + `decal_grime_stain` + light steam particles.
+   - `FAULTED` (`component_health == 0%` or `TRIPPED`): Pulsing crimson emission + `decal_spark_conduit` + electrical arcs + unshaded fault badge.
+   - `REPAIRED / TUNED`: Brief phosphor-cyan pulse ring + restored steady emission glow.
+
+### 5.2 Backward-Compatible `art/manifest.json` `equipment_meta` Extension
+Prop sheets and props may carry an optional `equipment_meta` dictionary keyed by sliced asset ID:
+
+```json
+"equipment_meta": {
+  "prop_breaker_panel": {
+    "footprint_tiles": [2, 3],
+    "anchor": "floor_center",
+    "floor_y_trim_px": 4,
+    "hitbox_norm": [-0.36, -0.44, 0.72, 0.88],
+    "ports": [
+      { "id": "pwr_in", "type": "power", "dir": "in", "norm": [0.0, -0.44] },
+      { "id": "pwr_out_a", "type": "power", "dir": "out", "norm": [-0.34, 0.34] },
+      { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.28] }
+    ]
+  }
+}
+```
+
+### 5.3 Compiler Validation & Composite QA Gates (`V3-1` / `V3-5`)
+- **`--validate`:** Fails nonzero on wrong dimensions, missing `_n.png` / `_e.png` / `.tres`, residual magenta edge fringe (`> 0.5%`), out-of-bounds normalized ports (`outside [-0.5, 0.5]`), or broken `data/equipment_catalog.json` cross-references.
+- **Composite Lighting & Port QA (`art/qa/<id>_composite_qa.png`):** Composites each compiled equipment sprite onto real Style-A backdrops under simulated warm sodium lighting with colored port-socket crosshairs and hitbox overlays for instant visual verification before wiring into Godot.
+- **Pivot Art Quota Budget (`V3-0`–`V3-6`):** Strictly budgeted to **`2–4` total generations** (`1` `3×2` sheet `props_pivot_equipment_sheet` in `V3-1`, `0` in `V3-2`/`V3-3`/`V3-4`, `1–2` component/pipe sheets in `V3-5`, `0–1` neutral shell in `V3-6`). See `docs/pivot_plan/06_ART_PIPELINE_AND_AI_CONTENT.md` for full details.

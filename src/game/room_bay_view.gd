@@ -27,6 +27,8 @@ var current_power_state: String = WorldState.POWER_POWERED
 var _backdrop_sprite: Sprite2D
 var _emission_sprite: Sprite2D
 var _props_root: Node2D
+var _equipment_root: Node2D
+var equipment_views: Dictionary = {} # instance_id -> EquipmentNodeView
 var fx_layer: RoomFXLayer
 var _lights_root: Node2D
 var _room_lights: Array[Dictionary] = [] # {node: PointLight2D, base_energy: float}
@@ -82,6 +84,12 @@ func setup(
 	add_child(_props_root)
 	for prop_def in room_cfg.get("props", []):
 		_spawn_prop(prop_def, unshaded_add_mat)
+
+	# 2b. Simulation-owned interactive equipment sprites (V3-1+)
+	_equipment_root = Node2D.new()
+	_equipment_root.name = "Equipment"
+	_equipment_root.z_index = 1
+	add_child(_equipment_root)
 
 	# 3. Unshaded additive emission overlay (lamps + glowing CRT screens)
 	_emission_sprite = Sprite2D.new()
@@ -179,6 +187,29 @@ func _spawn_prop(prop_def: Dictionary, unshaded_add_mat: Material) -> void:
 
 func get_world_rect() -> Rect2:
 	return Rect2(global_position - room_size * 0.5, room_size)
+
+
+func mount_equipment(
+	eq_cfg: Dictionary,
+	eq_def: Dictionary,
+	unshaded_add_mat: Material,
+	floor_inset: float = 48.0
+) -> EquipmentNodeView:
+	if _equipment_root == null:
+		return null
+	var ev := EquipmentNodeView.new()
+	ev.name = str(eq_cfg.get("instance_id", "eq"))
+	_equipment_root.add_child(ev)
+	ev.setup(eq_cfg, eq_def, room_size, unshaded_add_mat, floor_inset)
+	equipment_views[ev.instance_id] = ev
+	return ev
+
+
+func clear_equipment() -> void:
+	for ev in equipment_views.values():
+		if is_instance_valid(ev):
+			(ev as Node).queue_free()
+	equipment_views.clear()
 
 
 func _redraw_overlays() -> void:

@@ -73,10 +73,8 @@ func _ready() -> void:
 	world_state.load_configs(sim_config, layout_config, balance_config, dept_config, chains_config, campaign_config, CampaignDirector.MODE_CAMPAIGN, false, incidents_config)
 	world_state.autosave_enabled = (DisplayServer.get_name() != "headless")
 
-	_light_tex = _create_radial_light_texture()
-	_unshaded_add_mat = CanvasItemMaterial.new()
-	_unshaded_add_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	_unshaded_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_light_tex = CutawayLayoutBuilder.create_radial_light_texture()
+	_unshaded_add_mat = CutawayLayoutBuilder.create_unshaded_add_material()
 
 	_build_scene_graph()
 	_connect_hud()
@@ -91,85 +89,18 @@ func _build_scene_graph() -> void:
 	_ambient_modulate.name = "AmbientModulate"
 	add_child(_ambient_modulate)
 
-	_backdrop_frame = SiloBackdropFrame.new()
-	_backdrop_frame.name = "BackdropFrame"
-	_backdrop_frame.z_as_relative = false
-	_backdrop_frame.z_index = -10
-	add_child(_backdrop_frame)
-
-	_rooms_root = Node2D.new()
-	_rooms_root.name = "Rooms"
-	_rooms_root.z_as_relative = false
-	_rooms_root.z_index = 1
-	add_child(_rooms_root)
-
-	var grid: Dictionary = layout_config.get("grid", {})
-	var bay_w := float(grid.get("bay_width", 1024.0))
-	var bay_gap := float(grid.get("bay_gap", 12.0))
-	var spine_w := float(grid.get("spine_width", 768.0))
-	var wing_slots := int(grid.get("wing_slots", 2))
-	var level_h := float(grid.get("level_height", 576.0))
-	var slab_gap := float(grid.get("slab_gap", 18.0))
-	var wall_margin := float(grid.get("wall_margin", 460.0))
-	var cap_h := float(grid.get("crown_cap_height", 360.0))
-	var floor_h := float(grid.get("bedrock_floor_height", 360.0))
-
-	var level_labels: Array = layout_config.get("level_labels", [])
-	var num_levels := maxi(level_labels.size(), 10)
-	var wing_total_w := float(wing_slots) * bay_w + float(maxi(wing_slots - 1, 0)) * bay_gap
-	var total_shaft_w := wing_total_w * 2.0 + spine_w
-	var total_shaft_h := float(num_levels) * level_h + float(maxi(num_levels - 1, 0)) * slab_gap
-
-	_shaft_rect = Rect2(-total_shaft_w * 0.5, 0.0, total_shaft_w, total_shaft_h)
-	var outer_rect := Rect2(
-		_shaft_rect.position - Vector2(wall_margin, cap_h),
-		_shaft_rect.size + Vector2(wall_margin * 2.0, cap_h + floor_h)
-	)
-
-	var level_rows: Array[Dictionary] = []
-	for i in range(num_levels):
-		var lvl_num := i + 1
-		var y_top := float(i) * (level_h + slab_gap)
-		_level_centers_y[lvl_num] = y_top + level_h * 0.5
-		var lbl := "L%02d" % lvl_num
-		if i < level_labels.size():
-			lbl = str(level_labels[i].get("label", lbl))
-		level_rows.append({
-			"level": lvl_num,
-			"y_top": y_top,
-			"y_bottom": y_top + level_h,
-			"label": lbl,
-		})
-
-	# Mount continuous walkable Double-Helix Spine + Engineering Cavern access
-	var spine_cfg: Dictionary = layout_config.get("spine", {})
-	var spine_levels := int(spine_cfg.get("spine_levels", 8))
-	var gen_half_w := (bay_w * 2.0 + spine_w) * 0.5
-	_spine_view = SpineShaftView.new()
-	_spine_view.name = "CentralSpine"
-	add_child(_spine_view)
-	_spine_view.setup(
-		spine_w,
-		level_h,
-		slab_gap,
-		spine_levels,
-		num_levels,
-		gen_half_w,
-		str(spine_cfg.get("chasm_tres", "")),
-		str(spine_cfg.get("chasm_emission", "")),
-		_light_tex,
-		_unshaded_add_mat
-	)
-
-	# Mount all 31 multi-bay & multi-story rooms
-	var room_rects: Dictionary = {}
-	_room_rect_map.clear()
-	for room_cfg in layout_config.get("rooms", []):
-		var rid := str(room_cfg.get("id", ""))
-		var rect := _compute_room_rect(room_cfg, bay_w, bay_gap, spine_w, level_h, slab_gap)
-		_spawn_room(room_cfg, rect)
-		_room_rect_map[rid] = rect
-		room_rects[rid] = {"rect": rect, "cfg": room_cfg}
+	var built := CutawayLayoutBuilder.build_cutaway(self, layout_config, null, _light_tex, _unshaded_add_mat)
+	_backdrop_frame = built["backdrop_frame"]
+	_spine_view = built["spine_view"]
+	_rooms_root = built["rooms_root"]
+	_doors_overlay = built["doors_overlay"]
+	_room_views = built["room_views"]
+	_room_rect_map = built["room_rect_map"]
+	_door_records = built["door_records"]
+	_level_centers_y = built["level_centers_y"]
+	_shaft_rect = built["shaft_rect"]
+	var outer_rect: Rect2 = built["outer_rect"]
+	var spine_w := float((layout_config.get("grid", {}) as Dictionary).get("spine_width", 768.0))
 
 	# Mount continuous translucent cutaway shaft depth haze
 	_atmosphere = CutawayAtmosphere.new()
@@ -196,16 +127,7 @@ func _build_scene_graph() -> void:
 	var it_rect: Rect2 = _room_rect_map.get("l03_it_core", Rect2(0, 0, 100, 100))
 	_signal_pulses.setup(it_rect.get_center(), spine_w * 0.5, _room_rect_map)
 
-	# Mount side-on cutaway bulkhead doorways (synced live with room door_locked state!)
-	_doors_overlay = CutawayDoorsOverlay.new()
-	_doors_overlay.name = "CutawayDoors"
-	_doors_overlay.z_as_relative = false
-	_doors_overlay.z_index = 8
-	add_child(_doors_overlay)
-	_door_records = _build_cutaway_doorways(room_rects, spine_w, spine_levels, level_h, slab_gap)
 	_sync_door_locks()
-
-	_backdrop_frame.configure(_shaft_rect, outer_rect, level_rows, slab_gap, spine_w, spine_levels)
 
 	# Camera setup — start cleanly framed in the unobstructed viewport left of the 560px Ops Console
 	_camera = CutawayCamera.new()
@@ -222,145 +144,6 @@ func _build_scene_graph() -> void:
 	_hud = TacticalHUD.new()
 	_hud.name = "TacticalHUD"
 	add_child(_hud)
-
-
-func _compute_room_rect(
-	room_cfg: Dictionary,
-	bay_w: float,
-	bay_gap: float,
-	spine_w: float,
-	level_h: float,
-	slab_gap: float
-) -> Rect2:
-	var lvl := int(room_cfg.get("level", 1))
-	var wing := str(room_cfg.get("wing", "left"))
-	var slot := int(room_cfg.get("slot", 0))
-	var col_span := maxi(int(room_cfg.get("col_span", 1)), 1)
-	var row_span := maxi(int(room_cfg.get("row_span", 1)), 1)
-
-	var y_top := float(lvl - 1) * (level_h + slab_gap)
-	var h := float(row_span) * level_h + float(row_span - 1) * slab_gap
-
-	if wing == "center_mega":
-		var w := bay_w * 2.0 + spine_w
-		return Rect2(-w * 0.5, y_top, w, h)
-
-	var w := float(col_span) * bay_w + float(col_span - 1) * bay_gap
-	if wing == "left":
-		var right_edge := -spine_w * 0.5 - float(slot) * (bay_w + bay_gap)
-		return Rect2(right_edge - w, y_top, w, h)
-	var left_edge := spine_w * 0.5 + float(slot) * (bay_w + bay_gap)
-	return Rect2(left_edge, y_top, w, h)
-
-
-func _spawn_room(room_cfg: Dictionary, world_rect: Rect2) -> void:
-	var view := RoomBayView.new()
-	view.name = str(room_cfg.get("id", "room"))
-	view.position = world_rect.get_center()
-	_rooms_root.add_child(view)
-	view.setup(room_cfg, world_rect.size, _light_tex, _unshaded_add_mat)
-	_room_views[view.room_id] = view
-
-
-func _build_cutaway_doorways(
-	room_rects: Dictionary,
-	spine_w: float,
-	spine_levels: int,
-	level_h: float,
-	slab_gap: float
-) -> Array[Dictionary]:
-	var list: Array[Dictionary] = []
-	var seen_keys: Dictionary = {}
-	var floor_inset := _spine_view.floor_inset_from_bottom
-
-	# 1. Room-to-Spine landing doorways on L01..L08
-	for lvl in range(1, spine_levels + 1):
-		var fy := float(lvl - 1) * (level_h + slab_gap) + level_h - floor_inset
-		var left_rid := _find_room_touching_spine(room_rects, lvl, "left")
-		var right_rid := _find_room_touching_spine(room_rects, lvl, "right")
-		list.append({
-			"x_left": -spine_w * 0.5 - 57.0,
-			"x_right": -spine_w * 0.5 + 34.0,
-			"floor_y": fy,
-			"room_a": left_rid,
-			"room_b": "",
-			"locked": false,
-		})
-		list.append({
-			"x_left": spine_w * 0.5 - 34.0,
-			"x_right": spine_w * 0.5 + 57.0,
-			"floor_y": fy,
-			"room_a": right_rid,
-			"room_b": "",
-			"locked": false,
-		})
-
-	# 2. Horizontal dividing walls between any two rooms sharing a vertical seam
-	var ids := room_rects.keys()
-	for i in range(ids.size()):
-		var id_a: String = ids[i]
-		var ra: Rect2 = room_rects[id_a]["rect"]
-		var cfga: Dictionary = room_rects[id_a]["cfg"]
-		for j in range(i + 1, ids.size()):
-			var id_b: String = ids[j]
-			var rb: Rect2 = room_rects[id_b]["rect"]
-			var cfgb: Dictionary = room_rects[id_b]["cfg"]
-
-			var gap_ab := rb.position.x - ra.end.x
-			var gap_ba := ra.position.x - rb.end.x
-			var left_r: Rect2
-			var right_r: Rect2
-			if gap_ab >= -2.0 and gap_ab <= 24.0:
-				left_r = ra
-				right_r = rb
-			elif gap_ba >= -2.0 and gap_ba <= 24.0:
-				left_r = rb
-				right_r = ra
-			else:
-				continue
-
-			var wall_l := clampf(left_r.size.x * 0.056, 56.0, 158.0)
-			var wall_r := clampf(right_r.size.x * 0.056, 56.0, 158.0)
-			var x_left := left_r.end.x - wall_l
-			var x_right := right_r.position.x + wall_r
-
-			var lvl_a0 := int(cfga.get("level", 1))
-			var lvl_a1 := lvl_a0 + maxi(int(cfga.get("row_span", 1)), 1) - 1
-			var lvl_b0 := int(cfgb.get("level", 1))
-			var lvl_b1 := lvl_b0 + maxi(int(cfgb.get("row_span", 1)), 1) - 1
-			var ov_start := maxi(lvl_a0, lvl_b0)
-			var ov_end := mini(lvl_a1, lvl_b1)
-			if ov_end < ov_start:
-				continue
-
-			for shared_lvl in range(ov_start, ov_end + 1):
-				var fy := float(shared_lvl - 1) * (level_h + slab_gap) + level_h - floor_inset
-				var key := "%d_%d" % [int(round((x_left + x_right) * 0.5)), int(round(fy))]
-				if seen_keys.has(key):
-					continue
-				seen_keys[key] = true
-				list.append({
-					"x_left": x_left,
-					"x_right": x_right,
-					"floor_y": fy,
-					"room_a": id_a,
-					"room_b": id_b,
-					"locked": false,
-				})
-
-	return list
-
-
-func _find_room_touching_spine(room_rects: Dictionary, lvl: int, wing: String) -> String:
-	for rid in room_rects.keys():
-		var cfg: Dictionary = room_rects[rid]["cfg"]
-		if str(cfg.get("wing", "")) != wing or int(cfg.get("slot", 0)) != 0:
-			continue
-		var l0 := int(cfg.get("level", 1))
-		var l1 := l0 + maxi(int(cfg.get("row_span", 1)), 1) - 1
-		if lvl >= l0 and lvl <= l1:
-			return rid
-	return ""
 
 
 func _sync_door_locks() -> void:
@@ -505,6 +288,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 			KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6:
 				set_active_lens(ke.keycode - KEY_F1)
+				get_viewport().set_input_as_handled()
+			KEY_F9:
+				open_silo_workbench()
 				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				world_state.enqueue_command(WorldState.CMD_TOGGLE_PAUSE)
@@ -829,24 +615,9 @@ func _fly_to_level(level_num: int) -> void:
 		_camera.fly_to(Vector2(pan_x, target_y + pan_y), target_z)
 
 
-func _create_radial_light_texture() -> GradientTexture2D:
-	var grad := Gradient.new()
-	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	grad.offsets = PackedFloat32Array([0.0, 0.28, 0.65, 1.0])
-	grad.colors = PackedColorArray([
-		Color(1.0, 1.0, 1.0, 1.0),
-		Color(0.88, 0.88, 0.88, 0.82),
-		Color(0.32, 0.32, 0.32, 0.30),
-		Color(0.0, 0.0, 0.0, 0.0),
-	])
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.width = 512
-	tex.height = 512
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	return tex
+func open_silo_workbench() -> void:
+	if ResourceLoader.exists("res://src/tools_runtime/silo_workbench.tscn") and get_tree() != null:
+		get_tree().change_scene_to_file("res://src/tools_runtime/silo_workbench.tscn")
 
 
 func _arr_to_color(arr: Array) -> Color:

@@ -265,3 +265,93 @@ Non-trivial architectural and technical decisions for `silo_v2`. Every ADR captu
   3. **Bounded Multi-Decade Archives & Edge-Case Hardening (`src/sim/people/shadow_network.gd`, `department_heads.gd`, `it_operations.gd`, `dynasty_politics.gd`, `vault_and_crises.gd`, `data/campaign_config.json`):** Capped all 6 archival collections (`MAX_HANDOVER_LOG := 32`, `MAX_COMPLETED_INCIDENTS := 40`, `MAX_SIGNED_REPORTS := 40`, `MAX_BURIED_ARCHIVE := 32`, `MAX_DOSSIERS := 24`, `MAX_COMPLETED_PLAYS := 32`); hardened `execute_interim_succession()` for missing-Shadow retirements, `arrest_informant()` mid-op badge revocations, and depleted-pool/shortlist duplicate cleanup on simultaneous 5-Head retirements; and tuned Endless wear multiplier scaling (`0.004`/cycle over 30, capped `1.35x`, leaving Campaign Acts 1–3 untouched) so max repair throughput outpaces 50-year wear.
   4. **Data-Oriented `CrowdRenderer.update_crowd()` Hot-Loop Optimization (`src/game/crowd_renderer.gd`, `src/game/room_fx_layer.gd`, `src/sim/ops/telemetry_monitor.gd`, `src/ui/monitor_tab_view.gd`):** Pre-cached room states once per frame in `PackedByteArray`s (`O(31)`), precomputed room geometry bounds in `PackedFloat32Array`s, hoisted `DwellerStore` packed arrays, and inlined double-helix stair math with zero per-frame `Dictionary`/`String` allocations — cutting render-side crowd update time by `~10 ms/frame`.
 - **Consequences:** All `470/470` headless tests across `15` suites, `89/89` live-scene UAT assertions (`S0–S9`), `10/10` 50-year soak seeds (`tools/soak_50yr.gd`, `600` cycles, `gen=3`, `unrest=0.0%–0.1%` in `159.0s`), `1,200`-dweller sim (`1.594–1.619 ms` `< 2.000 ms`) & live Vulkan Forward+ profiling (`10.98 ms / 91.0 FPS` Desktop `1600×900`, `10.74 ms / 93.1 FPS` Android Touch `1.4×`), zero-RNG/zero-audio audits, and signed Android APK (`v0.9.0-sprint9`) pass cleanly ahead of human playtest sign-off.
+
+---
+
+## ADR-028: Sprint 10 IT-Only Opening Decision Flow & Guided Tutorial Plan *(Historical Draft — Superseded)*
+- **Date:** Pre-Pivot Draft (between Sprint 9 and V3-0)
+- **Status:** Superseded by ADR-029 & ADR-030 (Approved `DEC-02`)
+- **Context:** An initial uncommitted Sprint 10 planning draft proposed spending Sprint 10 polishing an IT-only Cycle-1 opening prompt, guided mission cards, and IT-service-desk economy calibration. Before implementation began, the project pivoted to the Systemic Cutaway & Multi-Role Silo Simulation direction (`docs/PIVOT_BOOTSTRAP.md`, `docs/pivot_plan/`).
+- **Decision:** Keep the `v0.9.0-sprint9` Legacy IT baseline clean without partial Sprint 10 IT-only tutorial promises. Absorb its strongest UX lessons (cutaway-first entry, plain-language stakes, skippable contextual hints, and fresh-player comprehension timing checks) directly into **`V3-2`** and **`V3-8`**.
+- **Consequences:** Preserves Sprint 9 cleanly as `baseline/pre-pivot-legacy-it` while avoiding throwaway tutorial work on the retired recurring IT ticket loop.
+
+## ADR-029: Single-Clock Dual-Horizon Time Semantics & Tactile Focus Slow-Mo
+- **Date:** V3-0 (Pivot Approval — `DEC-04`)
+- **Status:** Accepted (Revises `ADR-001`)
+- **Context:** `96s = 1 Silo Month` makes multi-generational Shadow succession playable (~48 min for 30 cycles) but turns a 15-second physical component repair or Porter haul into 4.5 simulated days.
+- **Decision:** Keep ONE deterministic `5 Hz` (`0.20s`) `SimClock`. Calibrate physical travel, Porter hauls, breaker trips, and component repairs in **sim-seconds** (`10–30s` at `1×`), while institutional aging/cycles trigger every `seconds_per_cycle` (`120.0s` default in Systemic mode; `96.0s` preserved in Legacy IT mode; configurable `shifts_per_cycle = 1 or 2`). Opening a tactile Equipment Cutaway Workbench smoothly engages `0.25×` Tactical Slow-Mo (or Pause on Touch) via `CommandBus`.
+- **Consequences:** Physical repairs and Spine hauls feel responsive and legible while preserving multi-generational Endless play and bit-exact `1×/2×/4×` replay.
+
+## ADR-030: Combined Chief Engineer (Engineering + Maintenance) Second Playable Role & 3-Role Cap
+- **Date:** V3-0 (Pivot Approval — `DEC-03`, `DEC-05`, `DEC-07`)
+- **Status:** Accepted (Evolves `ADR-014`)
+- **Context:** Splitting Engineering (topology) and Maintenance (machine repair) before proving systemic fun risks two thin half-loops; attempting 6–8 playable departments upfront risks SILO v1 bloat.
+- **Decision:** Merge Engineering & Maintenance into ONE second playable role (`"engineering"`, *Chief Engineer*), retaining canonical department IDs. Commit strictly to **2 roles (`"it"` + `"engineering"`)** through `V3-5`, evaluate **Supply/Logistics** as Role #3 only after Human Fun Gates #1 & #2 pass, and keep Security/Medical/Council/Deep Labor as belief-driven AI counterparties until P6+. Direct interaction uses **Diagnostic/Switch Authority + Dispatched Physical Crew** (no head teleporting), and Campaign runs commit to one role while Sandbox / Survival Lab supports Snapshot Forking (`ENTER SILO AS [ROLE]`).
+- **Consequences:** Delivers stark asymmetry (*Information & Cables* vs. *Power, Air & Wrenches*) with disciplined scope and zero teleport breaks.
+
+## ADR-031: Runtime-First Shared Authoring Platform (`BlueprintService` + `SiloWorkbench` + Thin `EditorPlugin`)
+- **Date:** V3-0 (Pivot Approval — `DEC-06`)
+- **Status:** Accepted
+- **Context:** A pure Godot `EditorPlugin` cannot ship inside Silo Architect Mode (Desktop/Android), duplicates cutaway rendering code, and breaks headless CI/AI tooling.
+- **Decision:** Place all schema, undo/redo, and topology validation logic in SceneTree-free `src/sim/blueprint/` (`BlueprintSchema`, `BlueprintResolver`, `BlueprintService`, `TopologyValidator`, `EquipmentCatalog`); build one runtime Godot 2D visual workbench (`src/tools_runtime/silo_workbench.tscn`) reusing `CutawayLayoutBuilder`, `RoomBayView`, and `SpineShaftView`; expose a thin ~40-line `addons/silo_author/plugin.gd` Editor launcher and a headless `tools/blueprint_cli.gd` CLI sharing the identical service.
+- **Consequences:** One tested codebase powers Dev Authoring, AI Agent CLI, Silo Architect Sandbox (Desktop & Android), and Engineering Planning overlays.
+
+## ADR-032: Staged Graph & Room-Zone Simulation Architecture (`< 2.5 ms` Budget)
+- **Date:** V3-0 (Pivot Approval)
+- **Status:** Accepted
+- **Context:** Full per-tile fluid CFD and Kirchhoff/SPICE circuit solvers threaten Android mobile frame budgets (`1,200` dwellers) and risk repeating SILO v1's 22-sprint backend sinkhole.
+- **Decision:** Implement four lightweight, deterministic abstractions staged across sprints: (1) `PowerNetworkSim` (`O(V+E)` directed supply/breaker islands, `V3-1`), (2) `RoomAtmosphereSim` (room-zone scalar air quality + door exchange, `V3-1`; heat/O2 gated to `V3-7`), (3) `DataNetworkSim` (IT trunk reachability graph, `V3-2`), and (4) `LogisticsSim` (`6` discrete item types + `WorkJobQueue` over real SoA Porters/Techs, `V3-3`). Enforce single-source-of-truth resource migration (retiring legacy scalars as read-only rollups as each layer lands).
+- **Consequences:** Real spatial causality (`< 0.35 ms` incremental sim cost) while keeping total `1,200`-dweller fixed tick `< 2.500 ms` (`<= 2.000 ms` in `V3-1`–`V3-3`) and `60+ FPS`.
+
+## ADR-033: Diagnostic Equipment Workbench & "Master → Delegate" Anti-Chore Loop
+- **Date:** V3-0 (Pivot Approval — `DEC-05`)
+- **Status:** Accepted
+- **Context:** Repetitive manual repair minigames degrade replayability and hurt mobile thumb usability.
+- **Decision:** Equipment inspection is a **diagnostic & risk-judgment workbench** (`3–4` real internal components, symptom gauges, Safe Lockout vs. Risky Hot-Swap, right-part selection) using `>= 48px` touch tiles with zero arcade dexterity gates. Once mastered, Chief Engineer unlocks Standing Maintenance Policies (`V3-4`) to delegate routine work to autonomous crews.
+- **Consequences:** Tactile, rewarding troubleshooting in crises without late-game click fatigue.
+
+## ADR-034: Authority-Checked `CommandBus`, `KnowledgeStore` Projections & `CausalEventLog`
+- **Date:** V3-0 (Pivot Approval — `DEC-07`)
+- **Status:** Accepted (Extends `ADR-005` & `ADR-014`)
+- **Context:** Direct UI reads of `WorldState` leak ground truth across blind spots and roles; unguarded commands allow role boundary violations.
+- **Decision:** Wrap all `CommandBus` dispatches with `{actor_id, role_id, authority}` permission checks (rejecting unauthorized mutations with zero state change). Maintain a per-role `KnowledgeStore` of timestamped observations (`sensor`, `cctv_badge`, `visual_crew`, `informant`, `report`) and expose `WorldState.get_role_view(role_id, entity_id)` for all gameplay UI & `DeptAIController` decisions. Link faults, effects, jobs, and reports via bounded `CausalEventLog` (`MAX = 64`, deduplicated by `dedup_key`).
+- **Consequences:** Zero truth leakage, genuinely belief-driven AI mistakes/audits when IT alters reports, and clean separation of Dev Sim Lab / Observer tools vs. Campaign UI.
+
+## ADR-035: Versioned JSON Source of Truth & Blueprint/Scenario/Save Tri-Split (`SAVE_VERSION = 2`)
+- **Date:** V3-0 (Pivot Approval — `DEC-09`)
+- **Status:** Accepted (Extends `ADR-017`)
+- **Context:** `.tres` authoring files create Git UID conflicts and security risks for player-shared blueprints; raw seeds cannot recreate manually edited layouts.
+- **Decision:** Keep all blueprints, equipment catalogs, and scenarios as schema-validated JSON (`v1.0.0`). Strictly separate **Blueprint** (structure + SHA-256 hash), **Scenario/Seed** (initial state + seed + objectives), and **Save Snapshot** (`SAVE_VERSION = 2`, embedding custom blueprints when needed + lossless 64-bit RNG + `migrate_v1_to_v2()` backward compatibility). Restrict `V3-6` Silo Architect to the validated modular bay grid (`3–12` levels, central double-helix Spine, `allow_lifts: false` default per `DEC-08`/`DEC-09`); defer procedural generation to P6+.
+- **Consequences:** Clean Git diffs, safe player blueprint sharing, AI CLI compatibility, and zero regression on Sprint 4–9 save fixtures.
+
+## ADR-036: Compositional Style-A Equipment Pipeline & Anchor Metadata
+- **Date:** V3-0 (Pivot Approval)
+- **Status:** Accepted (Extends `ADR-004` & `ADR-006`)
+- **Context:** Generating 5 separate state sprites per machine would blow the AI art quota and break visual consistency.
+- **Decision:** Keep the Style-A `compile_assets.py` workflow, extend `art/manifest.json` with optional `equipment_meta` (footprints, floor/wall anchors, hitboxes, typed port offsets), compose all 5 equipment states (`off/operating/degraded/faulted/repaired`) via emission/modulate/decal overlays, and add `--validate` + multi-backdrop composite QA previews. Budget `1` `3×2` sheet for the entire P1–P2 Vertical Slice (`2–4` total across P0–P5).
+- **Consequences:** Interactive, cleanly aligned machines across all rooms at near-zero AI art quota cost.
+
+## ADR-037: Semantic Room Tagging (`BlueprintResolver`) to Retire 183 Hardcoded SILO-09 IDs
+- **Date:** V3-0 (Pivot Approval)
+- **Status:** Accepted
+- **Context:** Repository audit uncovered `183` hardcoded `l01_*..l10_*` room IDs across `18` scripts and a `maxi(levels, 10)` floor in `silo_stage.gd`, blocking smaller testbeds and custom Architect silos.
+- **Decision:** Tag every blueprint room with semantic capabilities (`housing`, `power_gen`, `air_scrubber`, `supply_warehouse`, `it_core`, etc.) and resolve all systemic lookups through `BlueprintResolver`, gracefully skipping absent tags (e.g., no `legacy_vault` on the 7-room *Sub-Sector 06* testbed).
+- **Consequences:** Arbitrary 3–12 level silos work out of the box while canonical `SILO-09` preserves 100% behavioral fidelity.
+
+## ADR-038: Preserving Sprint 9 as Legacy Baseline (`baseline/pre-pivot-legacy-it`), Single-Repo Pivot & Deferred Audio Gate
+- **Date:** V3-0 (Pivot Approval — `DEC-01`, `DEC-08`, `DEC-10`)
+- **Status:** Accepted
+- **Context:** Sprint 9 achieved verified `470/470` tests, `89/89` UAT, `10/10` 50-year soak, and `91+ FPS` 1,200-dweller profiling, while `origin/main` remained at Sprint 0.
+- **Decision:** Do not fork the repo or branch from `main`. Lock Sprint 9 cleanly as `v0.9.0-sprint9` (`01efbc8`, PR `#13`) with annotated recovery tag `baseline/pre-pivot-legacy-it`, branch `feat/pivot-v3-systemic-silo` directly off it, retain a runnable `legacy_it` mode through `V3-1`–`V3-3` to keep all `470` legacy tests green, converge onto unified systemic `SILO-09` in `V3-4`, preserve canonical zero-lift Spine (`DEC-08`), and retain the Zero-Audio guardrail through Fun Gate #1 (`V3-2`) for explicit re-evaluation at `V3-4`/`V3-6` (`DEC-10`).
+- **Consequences:** Zero lost Sprint 9 engineering, instant rollback safety, continuous regression coverage, and focused execution through Human Fun Gate #1.
+
+## ADR-039: V3-1 CutawayLayoutBuilder Extraction, Single-Source Power/Air Solver & Runtime SiloWorkbench Implementation
+- **Date:** V3-1 (Phase P1)
+- **Status:** Accepted
+- **Context:** Implementing Phase P1 (`ADR-031`, `ADR-032`, `ADR-035`, `ADR-036`, `ADR-037`) required generalizing SILO's cutaway renderer from a hardcoded 10-level SILO-09 scene to arbitrary 3–12 level authored blueprints while protecting `470/470` legacy Sprint 0–9 tests and `< 2.000 ms` `1,200`-dweller performance.
+- **Decision:**
+  1. **Shared `CutawayLayoutBuilder` & Generalized `SpineShaftView` (`src/game/cutaway_layout_builder.gd`, `spine_shaft_view.gd`, `silo_backdrop_frame.gd`):** Extracted cutaway mounting and doorway calculation out of `SiloStage` (`-233` lines), added `has_generator_gantry: bool` to `SpineShaftView` so 3–12 level silos terminate cleanly at their bottom floor without out-of-bounds array access while canonical 10-level `SILO-09` renders identically, and scaled concrete cap/bedrock ribs proportionally to `shaft_rect.size.x`.
+  2. **Pure `src/sim/blueprint/` Kernel + Dual-Mode `WorldState` (`load_blueprint()`):** Separated canonical JSON serialization (`BlueprintSchema`), semantic tag/door resolution (`BlueprintResolver`), deterministic validation (`TopologyValidator`), and transactional 64-step Undo/Redo + atomic batch rollback (`BlueprintService`) with zero SceneTree coupling. Kept `WorldState.blueprint_mode == false` on the untouched Sprint 9 hot path while executing `EquipmentStore -> PowerNetworkSim -> RoomAtmosphereSim -> DwellerStore -> read-only rollups` when `blueprint_mode == true`.
+  3. **Directed Supply Conservation & Spine Air Plenum (`power_network_sim.gd`, `room_atmosphere_sim.gd`):** Enforced directed generator reachability, strict MW conservation (`sum(allocated) <= sum(supply)`), immediate same-tick re-solve upon sustained breaker overload trips (`> 3.0 sim-s`), and Spine air-plenum exchange that automatically seals (`vent_sealed = door_locked`) whenever a room's blast door closes.
+  4. **Runtime `SiloWorkbench`, Thin `addons/silo_author` Launcher & Android Blueprint Packaging (`src/tools_runtime/`, `export_presets.cfg`, `tools/blueprint_cli.gd`):** Shared one runtime scene across Dev Authoring, EditorPlugin (`49` lines), and Android/Desktop playtest (`MODE [M]` launcher + `F9`), updating `export_presets.cfg` `include_filter` to explicitly pack `data/blueprints/*.json` and `data/scenarios/*.json` into exported APKs.
+- **Consequences:** `520/520` headless tests (`470` legacy + `50` `V3-1`), `96/96` live-scene UAT (`S0–S9 + V3-1`), `61/61` art `--validate-only`, `tools/blueprint_cli.gd`, live Vulkan `1,200`-dweller profiling (`1.625 ms` sim, `93.1 FPS` Desktop, `99.4 FPS` Touch `1.4×`), and signed local preview APK (`v0.10.0-v3-1`, `76M`) all pass with zero regression ahead of human playtest sign-off.

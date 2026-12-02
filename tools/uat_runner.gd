@@ -62,6 +62,9 @@ func _run_uat() -> void:
 
 	root.remove_child(stage)
 	stage.free()
+
+	# V3-1 UAT suite mounts live runtime SiloWorkbench on Sub-Sector 06, exercises visual authoring, TEST RUN fault cascade & recovery!
+	await _run_uat_v3_1()
 	_finish(report_path)
 
 
@@ -1183,6 +1186,89 @@ func _run_uat_sprint9(stage: SiloStage) -> void:
 		ws.step_fixed(0.20)
 	var avg_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 200.0
 	_check(avg_ms < 2.0, "S9-Perf1200Dwellers", "Live-stage 1,200-dweller WorldState.step_fixed(0.20) avg = %.3f ms (< 2.000 ms gate)" % avg_ms)
+
+
+func _run_uat_v3_1() -> void:
+	_log("\n--- UAT SUITE V3-1: SILO WORKBENCH, BLUEPRINT PLATFORM & LIVE POWER/AIR GRAPH ---")
+	var wb_scene := load("res://src/tools_runtime/silo_workbench.tscn") as PackedScene
+	var wb: SiloWorkbench = wb_scene.instantiate() as SiloWorkbench if wb_scene != null else null
+	_check(wb != null, "V3-1-WorkbenchBoot", "silo_workbench.tscn instantiates cleanly as SiloWorkbench")
+	if wb == null:
+		return
+	root.add_child(wb)
+	await process_frame
+
+	# 1. CutawayLayoutBuilder mounts 4-level Sub-Sector 06 (7 rooms, 10 equipment views, valid topology)
+	var val0 := wb.service.validate(true)
+	_check(
+		wb._room_views.size() == 7 and wb._equipment_views.size() == 10 and bool(val0["ok"]) and int(val0["warning_count"]) == 0,
+		"V3-1-SubSector06Mount",
+		"CutawayLayoutBuilder mounts 7 rooms & 10 interactive EquipmentNodeViews across 4 levels (0 errors, 0 warnings)"
+	)
+
+	# 2. Visual Authoring round-trip (add room + place breaker + wire power + validate + undo back to clean state)
+	var h0 := wb.service.get_hash()
+	var r_add := wb.service.add_room("r_uat_aux", 4, "left", 0, "deep_mechanical", 1, 1, ["substation"], "eq_breaker_main")
+	var e_add := wb.service.place_equipment("eq_uat_brk", "eq_def_breaker_panel", "r_uat_aux", [0.0, 0.24])
+	var w_add := wb.service.connect_ports("power", "eq_gen_01", "pwr_out", "eq_uat_brk", "pwr_in", 24.0)
+	wb._rebuild_cutaway(false)
+	var edited_ok := bool(r_add["ok"]) and bool(e_add["ok"]) and bool(w_add["ok"]) and wb._room_views.size() == 8 and wb._equipment_views.size() == 11 and bool(wb.service.validate(true)["ok"])
+	wb.service.undo()
+	wb.service.undo()
+	wb.service.undo()
+	wb._rebuild_cutaway(false)
+	_check(edited_ok and wb.service.get_hash() == h0 and wb._room_views.size() == 7, "V3-1-AuthorUndoRedo", "Add room + place equipment + wire power + 3x Undo restores exact Sub-Sector 06 cutaway")
+
+	# 3. 1-Click TEST RUN enters live Sim Lab with 48 MultiMesh dwellers & healthy grid
+	var tr_res := wb.enter_test_run(6001)
+	await process_frame
+	wb._process(0.20)
+	var ws := wb.world_state
+	_check(
+		bool(tr_res["ok"]) and wb.test_run_active and ws != null and ws.dwellers.count == 48 and ws.power_net.tripped_breakers.is_empty(),
+		"V3-1-TestRunLive",
+		"1-click TEST RUN launches live 48-dweller Sim Lab on Sub-Sector 06 with healthy grid (%.1f/%.1f MW)" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw]
+	)
+
+	# 4. Trigger Scrubber Seal Fault -> Overload Trip -> Downstream Blackout & Air Drop (Sibling Stays Powered!)
+	wb.trigger_demo_seal_fault()
+	for _i in range(20): # 4.0 sim-s -> trips eq_breaker_life after 3.0s
+		wb._process(0.20)
+	var tripped := "eq_breaker_life" in ws.power_net.tripped_breakers
+	var down_dark := ws.get_room_power_state("r_scrubber_bay") == WorldState.POWER_BLACKOUT and ws.get_room_power_state("r_hab_deck") == WorldState.POWER_BLACKOUT
+	var sib_lit := ws.get_room_power_state("r_it_relay") == WorldState.POWER_POWERED and ws.get_room_power_state("r_maint_shop") == WorldState.POWER_POWERED
+	var air_before := ws.atmosphere.get_room_air("r_hab_deck")
+	for _j in range(60): # 12.0 sim-s blackout air decay
+		wb._process(0.20)
+	var air_after := ws.atmosphere.get_room_air("r_hab_deck")
+	_check(
+		tripped and down_dark and sib_lit and air_after < air_before - 3.0,
+		"V3-1-FaultCascade",
+		"Impeller seal fault trips eq_breaker_life, darkens life-support subtree & drops Hab air (%.1f%% -> %.1f%%) while IT/Maint stay powered" % [air_before, air_after]
+	)
+
+	# 5. Swap Component + Reset Breaker -> Live Visual Recovery
+	ws.enqueue_command(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_scrubber_01", "comp_id": "impeller_seal"})
+	ws.enqueue_command(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	for _k in range(75): # 15.0 sim-s recovery
+		wb._process(0.20)
+	var air_rec := ws.atmosphere.get_room_air("r_hab_deck")
+	var rec_ok := ws.power_net.tripped_breakers.is_empty() and ws.get_room_power_state("r_scrubber_bay") == WorldState.POWER_POWERED and air_rec > air_after + 2.5
+	_check(rec_ok, "V3-1-RepairRecovery", "Swapping impeller_seal + resetting breaker restores power & recovers Hab air (%.1f%% -> %.1f%%)" % [air_after, air_rec])
+
+	# 6. Return to Edit Mode + Workbench Typography Audit (>= 12px)
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(wb._ui_layer, fstats)
+	wb.exit_test_run()
+	await process_frame
+	_check(
+		not wb.test_run_active and wb.world_state == null and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-1-EditReturnAndFonts",
+		"STOP -> EDIT cleanly disposes Sim Lab & restores Workbench; UI min_font=%dpx (>= 12px)" % int(fstats["min_font"])
+	)
+
+	root.remove_child(wb)
+	wb.free()
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
