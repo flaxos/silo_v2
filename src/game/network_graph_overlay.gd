@@ -16,6 +16,7 @@ var show_power_graph: bool = true
 var show_data_graph: bool = false
 var show_air_overlay: bool = true
 var show_ports: bool = false
+var view_role_id: String = "dev_lab" # Enforces KnowledgeStore blind spots for gameplay roles (ADR-034)
 
 var _equipment_views: Dictionary = {} # instance_id -> EquipmentNodeView
 var _room_rects: Dictionary = {} # room_id -> Rect2
@@ -23,6 +24,7 @@ var _power_edges: Array[Dictionary] = []
 var _data_edges: Array[Dictionary] = []
 var _room_air: Dictionary = {} # room_id -> float
 var _room_sealed: Dictionary = {} # room_id -> bool
+var _room_signal_status: Dictionary = {} # room_id -> String ("live"|"informant"|"no_signal"|"stale"|"ground_truth")
 var _spine_half_w: float = 384.0
 var _elapsed: float = 0.0
 
@@ -72,11 +74,40 @@ func update_from_world(ws: WorldState, elapsed: float) -> void:
 	if ws == null or not ws.blueprint_mode:
 		return
 	_power_edges = ws.power_net.edges
-	_room_air = ws.atmosphere.room_air
+	_data_edges = ws.data_net.edges
+	_room_air.clear()
 	_room_sealed.clear()
+	_room_signal_status.clear()
 	for rid in ws.room_order:
-		_room_sealed[rid] = bool(ws.rooms[rid].get("vent_sealed", false))
+		var view := ws.get_role_view(view_role_id, rid)
+		var sig := str(view.get("signal_status", KnowledgeStore.SIG_GROUND))
+		_room_signal_status[rid] = sig
+		_room_sealed[rid] = bool(view.get("vent_sealed", false))
+		if sig in [KnowledgeStore.SIG_GROUND, KnowledgeStore.SIG_LIVE, KnowledgeStore.SIG_INFORMANT, KnowledgeStore.SIG_STALE]:
+			var air_v := float(view.get("air_quality_pct", -1.0))
+			if air_v >= 0.0:
+				_room_air[rid] = air_v
 	queue_redraw()
+
+
+func build_traced_polyline(path_eq_ids: Array[String]) -> PackedVector2Array:
+	## Converts a DataNetworkSim equipment-ID hop list into an orthogonal Spine-routed polyline!
+	var out := PackedVector2Array()
+	if path_eq_ids.size() < 2:
+		return out
+	for i in range(path_eq_ids.size() - 1):
+		var a_id := path_eq_ids[i]
+		var b_id := path_eq_ids[i + 1]
+		if not _equipment_views.has(a_id) or not _equipment_views.has(b_id):
+			continue
+		var p0: Vector2 = (_equipment_views[a_id] as EquipmentNodeView).global_position
+		var p1: Vector2 = (_equipment_views[b_id] as EquipmentNodeView).global_position
+		var seg := _route_orthogonal(p0, p1, 18.0)
+		for k in range(seg.size()):
+			if k == 0 and not out.is_empty():
+				continue
+			out.append(seg[k])
+	return out
 
 
 func update_edit_time(elapsed: float) -> void:
@@ -102,12 +133,28 @@ func pick_port_at_world(world_pos: Vector2, radius: float = 24.0, network_filter
 func _draw() -> void:
 	var font := SiloUITheme.sans_bold()
 
-	# 1. Room-zone Atmospheric Air Quality tint & badge (when live air data present)
-	if show_air_overlay and not _room_air.is_empty():
+	# 1. Room-zone Atmospheric Air Quality tint & badge + IT Blind-Spot [NO SIGNAL] overlay
+	if show_air_overlay or view_role_id == KnowledgeStore.ROLE_IT:
 		for rid in _room_rects.keys():
-			if not _room_air.has(rid):
-				continue
 			var rect: Rect2 = _room_rects[rid]
+			var sig := str(_room_signal_status.get(rid, KnowledgeStore.SIG_GROUND))
+			if view_role_id == KnowledgeStore.ROLE_IT and sig == KnowledgeStore.SIG_NO_SIGNAL:
+				# Strict Epistemic Blind-Spot overlay: NEVER show ground-truth air %!
+				draw_rect(rect.grow(-8.0), Color(0.18, 0.03, 0.04, 0.34), true)
+				draw_rect(rect.grow(-6.0), Color(COL_PWR_CRIT.r, COL_PWR_CRIT.g, COL_PWR_CRIT.b, 0.78), false, 3.0)
+				if font != null:
+					var btxt := "NO SIGNAL · BLIND SPOT"
+					var fs_b := 24
+					var bw := font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_b).x + 28.0
+					var bh := 40.0
+					var br := Rect2(rect.position.x + 20.0, rect.end.y - bh - 18.0, bw, bh)
+					draw_rect(br, Color(0.10, 0.02, 0.03, 0.94), true)
+					draw_rect(br, COL_PWR_CRIT, false, 3.0)
+					var by := br.position.y + (bh + font.get_ascent(fs_b) - font.get_descent(fs_b)) * 0.5
+					draw_string(font, Vector2(br.position.x + 14.0, by), btxt, HORIZONTAL_ALIGNMENT_LEFT, bw - 18.0, fs_b, Color(1.0, 0.56, 0.52, 1.0))
+				continue
+			if not show_air_overlay or not _room_air.has(rid):
+				continue
 			var air := float(_room_air[rid])
 			var sealed := bool(_room_sealed.get(rid, false))
 			var col := COL_PWR_OK
@@ -122,27 +169,45 @@ func _draw() -> void:
 				draw_rect(rect.grow(-8.0), Color(col.r, col.g, col.b, haze_a), true)
 				draw_rect(rect.grow(-6.0), Color(col.r, col.g, col.b, 0.72), false, 2.5)
 			if font != null:
-				var txt := "AIR %d%%%s" % [int(round(air)), " · SEALED" if sealed else ""]
+				var prefix := "EYES · " if sig == KnowledgeStore.SIG_INFORMANT else ("STALE · " if sig == KnowledgeStore.SIG_STALE else "")
+				var txt := "%sAIR %d%%%s" % [prefix, int(round(air)), " · SEALED" if sealed else ""]
 				var fs := 26
 				var mw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var pw := maxf(mw + 28.0, 156.0)
 				var ph := 40.0
 				var pr := Rect2(rect.position.x + 20.0, rect.end.y - ph - 18.0, pw, ph)
+				var bcol := COL_DATA_LINE if sig == KnowledgeStore.SIG_INFORMANT else col
 				draw_rect(pr, Color(0.03, 0.05, 0.07, 0.92), true)
-				draw_rect(pr, col, false, 3.0)
+				draw_rect(pr, bcol, false, 3.0)
 				var ty := pr.position.y + (ph + font.get_ascent(fs) - font.get_descent(fs)) * 0.5
-				draw_string(font, Vector2(pr.position.x + 14.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, pw - 20.0, fs, col.lightened(0.25))
+				draw_string(font, Vector2(pr.position.x + 14.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, pw - 20.0, fs, bcol.lightened(0.25))
 
-	# 2. Data edges (when shown in Workbench / Data Lens)
+	# 2. Data edges (live cyan telemetry links vs crimson LINK DOWN severed trunks!)
 	if show_data_graph:
 		for e in _data_edges:
 			var p0 := _resolve_port(str(e.get("from_eq", "")), str(e.get("from_port", "")))
 			var p1 := _resolve_port(str(e.get("to_eq", "")), str(e.get("to_port", "")))
 			if p0 == Vector2.ZERO and p1 == Vector2.ZERO:
 				continue
-			var pts := _route_orthogonal(p0, p1, 16.0)
-			draw_polyline(pts, Color(0.03, 0.05, 0.07, 0.75), 6.5, true)
-			draw_polyline(pts, COL_DATA_LINE, 3.0, true)
+			var pts := _route_orthogonal(p0, p1, 18.0)
+			var is_on := bool(e.get("online", true))
+			var dcol := COL_DATA_LINE if is_on else COL_PWR_CRIT
+			draw_polyline(pts, Color(0.02, 0.04, 0.06, 0.85), 9.5, true)
+			draw_polyline(pts, dcol, 5.0 if is_on else 4.5, true)
+			draw_circle(p0, 7.0, dcol)
+			draw_circle(p1, 7.0, dcol)
+			if is_on:
+				_draw_flow_beads(pts, COL_DATA_LINE, 0.72)
+			elif font != null:
+				var mid_d := _sample_polyline(pts, 0.5)
+				var dlbl := "LINK DOWN"
+				var fs_d := 22
+				var mw_d := font.get_string_size(dlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs_d).x
+				var lr_d := Rect2(mid_d - Vector2((mw_d + 22.0) * 0.5, 16.0), Vector2(mw_d + 22.0, 32.0))
+				draw_rect(lr_d, Color(0.14, 0.02, 0.03, 0.94), true)
+				draw_rect(lr_d, COL_PWR_CRIT, false, 2.5)
+				var tyd := lr_d.position.y + (32.0 + font.get_ascent(fs_d) - font.get_descent(fs_d)) * 0.5
+				draw_string(font, Vector2(lr_d.position.x + 11.0, tyd), dlbl, HORIZONTAL_ALIGNMENT_LEFT, mw_d + 6.0, fs_d, Color(1.0, 0.58, 0.55, 1.0))
 
 	# 3. Power edges (orthogonal conduits + live load coloring + animated flow dots + MW labels)
 	if show_power_graph:

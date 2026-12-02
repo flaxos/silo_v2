@@ -266,6 +266,14 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_end)
 
+	var b_slice := SiloUITheme.make_btn("PLAY V3-2 TWO-ROLE SLICE · SUB-SECTOR 06 (SEED 6001)", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_BODY, "Launch Human Fun Gate #1: play Sub-Sector 06 Seed 6001 as Chief Engineer (Equipment Workbench) AND Head of IT (Blind Spots & Disclosure)!")
+	b_slice.pressed.connect(func() -> void:
+		mode_overlay.visible = false
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
+	)
+	mv.add_child(b_slice)
+
 	var b_wb := SiloUITheme.make_btn("OPEN SILO WORKBENCH · SUB-SECTOR 06 (V3 TESTBED)", SiloUITheme.COL_AMBER_HDR, 34.0, SiloUITheme.FS_BODY, "Launch the runtime visual Blueprint Workbench & live Power/Air Sim Lab.")
 	b_wb.pressed.connect(func() -> void:
 		mode_overlay.visible = false

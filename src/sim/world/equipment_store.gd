@@ -291,6 +291,72 @@ func inject_component_health(iid: String, comp_id: String, health: float) -> boo
 	return true
 
 
+func get_diagnostic_gauges(iid: String) -> Dictionary:
+	## Produces physical symptom gauges for the Chief Engineer Cutaway Workbench (ADR-033).
+	## Deliberately exposes physical clues (draw spike, airflow drop, vibration, sensor drift)
+	## rather than handing away the exact broken component ID!
+	if not instances.has(iid):
+		return {}
+	var inst: Dictionary = instances[iid]
+	var nominal_mw := float(inst["base_demand_mw"])
+	var draw_mw := get_effective_power_draw_mw(iid)
+	var eff := _compute_output_efficiency(inst)
+	var p_ratio := float(inst["powered_ratio"])
+	var isolated := bool(inst["isolated"])
+	var sensor_bad := is_sensor_corrupted(iid)
+
+	var draw_pct := (draw_mw / maxf(nominal_mw, 0.01) * 100.0) if nominal_mw > 0.01 else 0.0
+	var output_pct := 0.0 if isolated else (eff * 100.0 if (p_ratio >= 0.45 or str(inst["power_role"]) in ["generator", "none"]) else 0.0)
+
+	var vibration := "NOMINAL"
+	var clues: Array[String] = []
+	var comps: Dictionary = inst["components"]
+	for cid in inst["component_order"]:
+		var c: Dictionary = comps[cid]
+		var st := str(c["fault_state"])
+		var sym: Dictionary = c.get("symptom", {})
+		if st == COMP_FAILED or st == COMP_DEGRADED:
+			var draw_m := float(sym.get("power_draw_mult_failed", 1.0))
+			var out_m := float(sym.get("output_mult_failed", 1.0))
+			if draw_m > 1.05:
+				vibration = "SEVERE" if st == COMP_FAILED else "ELEVATED"
+				clues.append("Mechanical resistance: motor drawing +%.0f%% overload current while output choked to %.0f%%." % [(draw_m - 1.0) * 100.0, eff * 100.0])
+			elif out_m <= 0.05 and not bool(sym.get("open_circuit", false)):
+				vibration = "STALLED (0 RPM)"
+				clues.append("Zero rotor torque / output dead despite line voltage.")
+			elif bool(sym.get("open_circuit", false)):
+				clues.append("Open internal circuit: contact continuity broken across terminal bus.")
+			elif bool(sym.get("sensor_corrupt", false)):
+				clues.append("Erratic telemetry readings (+/-45%% drift) while mechanical output stays steady.")
+			elif out_m < 0.9:
+				clues.append("Degraded output efficiency (%.0f%% rated)." % (eff * 100.0))
+
+	if isolated:
+		clues.push_front("LOCKOUT ENGAGED: unit safely de-energized for zero-arc component swap.")
+	elif str(inst["power_role"]) == "consumer" and p_ratio < 0.45:
+		clues.push_front("LINE UNPOWERED: upstream breaker open or tripped (safe to inspect; reset breaker after swap).")
+	elif clues.is_empty():
+		clues.append("All mechanical, electrical, and telemetry gauges within nominal tolerances.")
+
+	return {
+		"eq_id": iid,
+		"name": str(inst["name"]),
+		"operational_state": str(inst["operational_state"]),
+		"isolated": isolated,
+		"powered_ratio": p_ratio,
+		"input_power_pct": p_ratio * 100.0,
+		"nominal_draw_mw": nominal_mw,
+		"actual_draw_mw": draw_mw,
+		"draw_pct": draw_pct,
+		"output_efficiency_pct": eff * 100.0,
+		"live_output_pct": output_pct,
+		"vibration": vibration,
+		"telemetry_status": "DRIFT / CORRUPT" if sensor_bad else "CONSISTENT",
+		"is_energized_live": (not isolated) and (p_ratio >= 0.45 or str(inst["power_role"]) == "generator"),
+		"clues": clues,
+	}
+
+
 func _compute_output_efficiency(inst: Dictionary) -> float:
 	var eff := 1.0
 	var comps: Dictionary = inst["components"]

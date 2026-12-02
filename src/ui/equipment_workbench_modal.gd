@@ -1,0 +1,377 @@
+class_name EquipmentWorkbenchModal
+extends PanelContainer
+## Chief Engineer's tactile Equipment Cutaway Workbench (ADR-033, ADR-029).
+## Automatically engages 0.25x Tactical Slow-Mo while open, presents physical symptom gauges
+## (without spoiling the broken part), Safe Lockout vs. Risky Hot-Swap (25% arc risk), and
+## >= 48px Touch-ergonomic component swap bays.
+
+signal command_requested(cmd_type: String, payload: Dictionary)
+signal closed()
+
+var active_eq_id: String = ""
+var _ws: WorldState
+var _title_lbl: Label
+var _slowmo_pill: Label
+var _sprite_preview: TextureRect
+var _state_badge: Label
+var _gauges_rt: RichTextLabel
+var _clues_rt: RichTextLabel
+var _feedback_panel: PanelContainer
+var _feedback_lbl: Label
+var _lockout_btn: Button
+var _breaker_btn: Button
+var _pause_btn: Button
+var _comp_box: VBoxContainer
+var _built: bool = false
+
+
+func _ready() -> void:
+	setup()
+
+
+func setup() -> void:
+	if _built:
+		return
+	_built = true
+	visible = false
+	set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	grow_horizontal = Control.GROW_DIRECTION_END
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	offset_left = 48.0
+	offset_right = 940.0
+	offset_top = -290.0
+	offset_bottom = 290.0
+	add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 4, 16, 14, 6))
+
+	var root_v := VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 10)
+	add_child(root_v)
+
+	# Header Row
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	root_v.add_child(hdr)
+
+	var icon_r := TextureRect.new()
+	icon_r.texture = SiloUITheme.icon("parts")
+	icon_r.custom_minimum_size = Vector2(22.0, 22.0)
+	icon_r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_r.modulate = SiloUITheme.COL_AMBER_HDR
+	hdr.add_child(icon_r)
+
+	_title_lbl = Label.new()
+	_title_lbl.text = "EQUIPMENT CUTAWAY WORKBENCH"
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
+	_title_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_TITLE)
+	_title_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
+	hdr.add_child(_title_lbl)
+
+	_slowmo_pill = Label.new()
+	_slowmo_pill.text = "TACTICAL FOCUS: 0.25x"
+	_slowmo_pill.add_theme_font_override("font", SiloUITheme.mono_bold())
+	_slowmo_pill.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	_slowmo_pill.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
+	hdr.add_child(_slowmo_pill)
+
+	_pause_btn = SiloUITheme.make_btn("PAUSE", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Pause or resume the simulation while diagnosing.")
+	_pause_btn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_PAUSE, {}))
+	hdr.add_child(_pause_btn)
+
+	var close_btn := SiloUITheme.make_btn("CLOSE [ESC]", SiloUITheme.COL_CRIT_BORDER, 34.0, SiloUITheme.FS_META, "Close workbench and restore normal simulation speed.")
+	close_btn.pressed.connect(close_workbench)
+	hdr.add_child(close_btn)
+
+	# Feedback Banner (Wrong component / Arc fault / Clean repair)
+	_feedback_panel = PanelContainer.new()
+	_feedback_panel.visible = false
+	_feedback_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_CARD, SiloUITheme.COL_OK, 2, 3, 10, 6))
+	root_v.add_child(_feedback_panel)
+	_feedback_lbl = Label.new()
+	_feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
+	_feedback_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_BODY)
+	_feedback_panel.add_child(_feedback_lbl)
+
+	# Main 2-Column Body inside ScrollContainer (safe for compact/mobile viewports!)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(820.0, 440.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_v.add_child(sc)
+
+	var cols := HBoxContainer.new()
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 14)
+	sc.add_child(cols)
+
+	# Left Column: Cutaway Machine Visual + Physical Diagnostic Gauges
+	var left_v := VBoxContainer.new()
+	left_v.custom_minimum_size = Vector2(360.0, 0.0)
+	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_v.add_theme_constant_override("separation", 8)
+	cols.add_child(left_v)
+
+	var img_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
+	left_v.add_child(img_card)
+	var img_v := VBoxContainer.new()
+	img_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	img_v.add_theme_constant_override("separation", 6)
+	img_card.add_child(img_v)
+
+	_sprite_preview = TextureRect.new()
+	_sprite_preview.custom_minimum_size = Vector2(180.0, 150.0)
+	_sprite_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sprite_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img_v.add_child(_sprite_preview)
+
+	_state_badge = Label.new()
+	_state_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_state_badge.add_theme_font_override("font", SiloUITheme.mono_bold())
+	_state_badge.add_theme_font_size_override("font_size", SiloUITheme.FS_CARD)
+	img_v.add_child(_state_badge)
+
+	var gauge_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
+	left_v.add_child(gauge_card)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 6)
+	gauge_card.add_child(gv)
+	gv.add_child(SiloUITheme.make_section_header("◈", "PHYSICAL DIAGNOSTIC GAUGES", SiloUITheme.COL_INTEL, "monitor"))
+	_gauges_rt = SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+	gv.add_child(_gauges_rt)
+
+	var clue_card := SiloUITheme.make_card(SiloUITheme.COL_WARN)
+	left_v.add_child(clue_card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 4)
+	clue_card.add_child(cv)
+	cv.add_child(SiloUITheme.make_section_header("▲", "FIELD SYMPTOM CLUES", SiloUITheme.COL_WARN))
+	_clues_rt = SiloUITheme.make_rich(SiloUITheme.FS_BODY)
+	cv.add_child(_clues_rt)
+
+	# Right Column: Lockout Switch + Component Swap Bays
+	var right_v := VBoxContainer.new()
+	right_v.custom_minimum_size = Vector2(420.0, 0.0)
+	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_v.add_theme_constant_override("separation", 8)
+	cols.add_child(right_v)
+
+	var safe_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
+	right_v.add_child(safe_card)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	safe_card.add_child(sv)
+	sv.add_child(SiloUITheme.make_section_header("⚡", "STEP 1: ISOLATION & SAFETY", SiloUITheme.COL_AMBER_HDR, "power"))
+
+	_lockout_btn = SiloUITheme.make_btn("ENGAGE SAFE LOCKOUT (0% ARC RISK)", SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_BODY, "De-energize unit before opening casing for zero arc-fault risk.")
+	_lockout_btn.pressed.connect(_on_toggle_lockout)
+	sv.add_child(_lockout_btn)
+
+	_breaker_btn = SiloUITheme.make_btn("RESET UPSTREAM TRIPPED BREAKER", SiloUITheme.COL_CRIT_BORDER, 40.0, SiloUITheme.FS_BODY, "Re-close the tripped breaker once the overload fault is repaired.")
+	_breaker_btn.visible = false
+	_breaker_btn.pressed.connect(_on_reset_upstream_breaker)
+	sv.add_child(_breaker_btn)
+
+	var bays_hdr := SiloUITheme.make_section_header("⚙", "STEP 2: DIAGNOSE & SWAP COMPONENT", SiloUITheme.COL_OK, "parts")
+	right_v.add_child(bays_hdr)
+
+	_comp_box = VBoxContainer.new()
+	_comp_box.add_theme_constant_override("separation", 8)
+	right_v.add_child(_comp_box)
+
+
+func open_for_equipment(ws: WorldState, eq_id: String) -> void:
+	if ws == null or not ws.equipment.instances.has(eq_id):
+		return
+	setup()
+	_ws = ws
+	active_eq_id = eq_id
+	visible = true
+	command_requested.emit(WorldState.CMD_SET_TACTICAL_SLOWMO, {"enabled": true})
+	refresh(ws)
+
+
+func close_workbench() -> void:
+	if not visible:
+		return
+	visible = false
+	active_eq_id = ""
+	command_requested.emit(WorldState.CMD_SET_TACTICAL_SLOWMO, {"enabled": false})
+	closed.emit()
+
+
+func refresh(ws: WorldState) -> void:
+	if not visible or ws == null or active_eq_id.is_empty() or not ws.equipment.instances.has(active_eq_id):
+		return
+	_ws = ws
+	var inst: Dictionary = ws.equipment.instances[active_eq_id]
+	var gauges := ws.equipment.get_diagnostic_gauges(active_eq_id)
+
+	_title_lbl.text = "WORKBENCH // %s (%s)" % [str(inst["name"]).to_upper(), active_eq_id]
+	_slowmo_pill.text = "PAUSED" if ws.clock.paused else ("TACTICAL FOCUS: 0.25x" if ws.clock.tactical_slowmo else "SPEED: %.1fx" % ws.clock.speed_multiplier)
+	_pause_btn.text = "RESUME" if ws.clock.paused else "PAUSE"
+
+	var asset_path := "res://assets/props/%s.png" % str(inst.get("asset_id", ""))
+	if ResourceLoader.exists(asset_path):
+		_sprite_preview.texture = load(asset_path) as Texture2D
+
+	var st := str(inst["operational_state"]).to_upper()
+	var st_col := SiloUITheme.COL_OK
+	if st == "FAULTED":
+		st_col = SiloUITheme.COL_CRIT
+	elif st == "DEGRADED" or st == "OFF":
+		st_col = SiloUITheme.COL_WARN
+	elif st == "REPAIRED":
+		st_col = SiloUITheme.COL_INTEL
+	_state_badge.text = "STATUS: %s%s" % [st, " · LOCKED OUT" if bool(inst["isolated"]) else ""]
+	_state_badge.add_theme_color_override("font_color", st_col)
+
+	var p_pct := float(gauges.get("input_power_pct", 0.0))
+	var draw_mw := float(gauges.get("actual_draw_mw", 0.0))
+	var nom_mw := float(gauges.get("nominal_draw_mw", 0.0))
+	var out_eff := float(gauges.get("output_efficiency_pct", 100.0))
+	var vib := str(gauges.get("vibration", "NOMINAL"))
+	var tel := str(gauges.get("telemetry_status", "CONSISTENT"))
+
+	var draw_hex := SiloUITheme.HEX_CRIT if (nom_mw > 0.1 and draw_mw > nom_mw * 1.12) else SiloUITheme.HEX_OK
+	var out_hex := SiloUITheme.HEX_CRIT if out_eff < 50.0 else (SiloUITheme.HEX_WARN if out_eff < 85.0 else SiloUITheme.HEX_OK)
+	var vib_hex := SiloUITheme.HEX_CRIT if vib != "NOMINAL" else SiloUITheme.HEX_OK
+	var tel_hex := SiloUITheme.HEX_WARN if tel != "CONSISTENT" else SiloUITheme.HEX_OK
+
+	_gauges_rt.text = (
+		"%s\n%s\n%s\n%s\n%s" % [
+			SiloUITheme.bb_kv("Input Line Power", "%.0f%%" % p_pct, SiloUITheme.HEX_OK if p_pct >= 90.0 else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_kv("Motor Load Draw", "%.1f MW (Nominal %.1f MW)" % [draw_mw, nom_mw], draw_hex),
+			SiloUITheme.bb_kv("Mechanical Efficiency", "%.0f%% Rated Output" % out_eff, out_hex),
+			SiloUITheme.bb_kv("Shaft Vibration", vib, vib_hex),
+			SiloUITheme.bb_kv("Sensor Telemetry", tel, tel_hex),
+		]
+	)
+
+	var clues: Array = gauges.get("clues", [])
+	var clue_lines: Array[String] = []
+	for cl in clues:
+		clue_lines.append("• %s" % str(cl))
+	_clues_rt.text = "\n".join(clue_lines)
+
+	var isolated := bool(inst["isolated"])
+	var live_hot := bool(gauges.get("is_energized_live", false))
+	if isolated:
+		_lockout_btn.text = "LOCKOUT ENGAGED (SAFE 0% ARC) — CLICK TO RE-ENERGIZE"
+		_lockout_btn.modulate = SiloUITheme.COL_OK.lightened(0.15)
+	elif live_hot:
+		_lockout_btn.text = "LIVE ENERGIZED (25% HOT-SWAP ARC RISK) — ENGAGE LOCKOUT"
+		_lockout_btn.modulate = SiloUITheme.COL_WARN.lightened(0.12)
+	else:
+		_lockout_btn.text = "LINE DEAD (BREAKER OPEN/TRIPPED) — ENGAGE SAFETY LOCKOUT"
+		_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.12)
+
+	var up_trip := _find_tripped_upstream_breaker(ws, active_eq_id)
+	_breaker_btn.visible = not up_trip.is_empty()
+	if not up_trip.is_empty():
+		_breaker_btn.text = "RESET UPSTREAM BREAKER (%s)" % up_trip.to_upper()
+
+	# Feedback Banner
+	var fb := ws.last_repair_feedback
+	if not fb.is_empty() and str(fb.get("eq_id", "")) == active_eq_id:
+		_feedback_panel.visible = true
+		var fb_col := SiloUITheme.COL_OK
+		if bool(fb.get("arc_fault", false)) or not bool(fb.get("ok", true)):
+			fb_col = SiloUITheme.COL_CRIT
+		elif bool(fb.get("wrong_component", false)):
+			fb_col = SiloUITheme.COL_WARN
+		_feedback_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_CARD, fb_col, 2, 3, 10, 6))
+		_feedback_lbl.text = str(fb.get("message", ""))
+		_feedback_lbl.add_theme_color_override("font_color", fb_col.lightened(0.18))
+	else:
+		_feedback_panel.visible = false
+
+	_rebuild_component_cards(ws, inst, live_hot)
+
+
+func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) -> void:
+	for c in _comp_box.get_children():
+		_comp_box.remove_child(c)
+		c.queue_free()
+
+	var comps: Dictionary = inst["components"]
+	for cid_raw in inst["component_order"]:
+		var cid := str(cid_raw)
+		var comp: Dictionary = comps[cid]
+		var part_id := str(comp.get("repair_item", "part_relay"))
+		var stock := int(ws.systemic_inventory.get(part_id, 0))
+		var sym: Dictionary = comp.get("symptom", {})
+		var sym_lbl := str(sym.get("label", "Internal assembly"))
+
+		var card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_CARD)
+		_comp_box.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+
+		var top_r := HBoxContainer.new()
+		cv.add_child(top_r)
+		var nl := Label.new()
+		nl.text = str(comp["name"]).to_upper()
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.add_theme_font_override("font", SiloUITheme.sans_bold())
+		nl.add_theme_font_size_override("font_size", SiloUITheme.FS_CARD)
+		nl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
+		top_r.add_child(nl)
+
+		var pl := Label.new()
+		pl.text = "%s (%d in stock)" % [part_id, stock]
+		pl.add_theme_font_override("font", SiloUITheme.mono_bold())
+		pl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+		pl.add_theme_color_override("font_color", SiloUITheme.COL_OK if stock > 0 else SiloUITheme.COL_CRIT)
+		top_r.add_child(pl)
+
+		var sl := Label.new()
+		sl.text = "Failure signature: %s" % sym_lbl
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+		sl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
+		cv.add_child(sl)
+
+		var mode_tag := "HOT-SWAP (25% ARC RISK)" if live_hot else "SAFE LOCKOUT SWAP"
+		var accent := SiloUITheme.COL_WARN if live_hot else SiloUITheme.COL_OK
+		var btn := SiloUITheme.make_btn("%s — %s" % [mode_tag, str(comp["name"]).to_upper()], accent, 42.0, SiloUITheme.FS_META, "Swap this internal component using 1x %s from Supply Bay." % part_id, "parts")
+		btn.disabled = stock <= 0
+		var cap_cid := cid
+		var cap_mode := "hot_swap" if live_hot else "lockout"
+		btn.pressed.connect(func() -> void:
+			command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+				"eq_id": active_eq_id,
+				"comp_id": cap_cid,
+				"mode": cap_mode,
+			})
+		)
+		cv.add_child(btn)
+
+
+func _on_toggle_lockout() -> void:
+	if _ws == null or active_eq_id.is_empty() or not _ws.equipment.instances.has(active_eq_id):
+		return
+	var cur := bool(_ws.equipment.instances[active_eq_id]["isolated"])
+	command_requested.emit(WorldState.CMD_SET_EQUIP_ISOLATED, {
+		"eq_id": active_eq_id,
+		"isolated": not cur,
+	})
+
+
+func _on_reset_upstream_breaker() -> void:
+	if _ws == null or active_eq_id.is_empty():
+		return
+	var bid := _find_tripped_upstream_breaker(_ws, active_eq_id)
+	if not bid.is_empty():
+		command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid})
+
+
+func _find_tripped_upstream_breaker(ws: WorldState, eq_id: String) -> String:
+	for edge in ws.power_net.edges:
+		if str(edge["to_eq"]) == eq_id:
+			var up := str(edge["from_eq"])
+			if ws.equipment.instances.has(up) and bool(ws.equipment.instances[up]["breaker_tripped"]):
+				return up
+	return ""

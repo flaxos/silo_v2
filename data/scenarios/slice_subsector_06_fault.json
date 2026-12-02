@@ -14,6 +14,11 @@
       "cmd": "inject_comp_wear",
       "authority": "scenario_init",
       "payload": { "eq_id": "eq_scrubber_01", "comp_id": "impeller_seal", "health": 12.0 }
+    },
+    {
+      "cmd": "inject_comp_wear",
+      "authority": "scenario_init",
+      "payload": { "eq_id": "eq_relay_l03", "comp_id": "signal_repeater", "health": 5.0 }
     }
   ],
   "objectives": {

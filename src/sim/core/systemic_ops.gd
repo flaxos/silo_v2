@@ -1,0 +1,375 @@
+class_name SystemicOps
+extends RefCounted
+## Modular V3-2 systemic command handlers, spare-parts consumption, hot-swap arc risk,
+## data-relay restoration, IT disclosure routing, and CausalEventLog synchronization.
+## Zero SceneTree dependencies; deterministic via ws.rng.
+
+const RELAY_REPAIR_COMPUTE_COST := 8.0
+const INFORMANT_QUERY_COMPUTE_COST := 6.0
+const HOT_SWAP_ARC_RISK := 0.25
+
+
+static func load_inventory_from_blueprint(blueprint: Dictionary) -> Dictionary:
+	var pool: Dictionary = {}
+	var inv_map: Variant = blueprint.get("initial_inventories", {})
+	if inv_map is Dictionary:
+		for rid in (inv_map as Dictionary).keys():
+			var rec: Variant = (inv_map as Dictionary)[rid]
+			if rec is Dictionary and (rec as Dictionary).get("items") is Dictionary:
+				var items: Dictionary = (rec as Dictionary)["items"]
+				for item_id in items.keys():
+					pool[str(item_id)] = int(pool.get(str(item_id), 0)) + int(items[item_id])
+	return pool
+
+
+static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var eq_id := str(p.get("eq_id", ""))
+	var comp_id := str(p.get("comp_id", ""))
+	if not ws.equipment.instances.has(eq_id):
+		return false
+	var inst: Dictionary = ws.equipment.instances[eq_id]
+	var comps: Dictionary = inst["components"]
+	if not comps.has(comp_id):
+		return false
+
+	var comp: Dictionary = comps[comp_id]
+	var part_id := str(comp.get("repair_item", "part_relay"))
+	var consume_part := bool(p.get("consume_part", not ws.dev_lab_enabled))
+	if consume_part:
+		var have := int(ws.systemic_inventory.get(part_id, 0))
+		if have <= 0:
+			ws.last_repair_feedback = {
+				"ok": false,
+				"eq_id": eq_id,
+				"comp_id": comp_id,
+				"reason": "missing_part",
+				"part_id": part_id,
+				"message": "No %s left in Supply Bay stock!" % part_id,
+			}
+			return false
+		ws.systemic_inventory[part_id] = have - 1
+
+	var was_healthy := str(comp["fault_state"]) == EquipmentStore.COMP_NOMINAL and float(comp["health"]) >= 80.0
+	var is_live_energized := (not bool(inst["isolated"])) and (
+		float(inst["powered_ratio"]) >= 0.45 or str(inst["power_role"]) == "generator"
+	)
+	var mode := str(p.get("mode", "hot_swap" if is_live_energized else "lockout"))
+	var arc_fault := false
+	var tripped_upstream := ""
+
+	# Risky Hot-Swap while energized carries deterministic 25% arc-fault risk (ADR-033)!
+	if not ws.dev_lab_enabled and is_live_energized and mode != "lockout":
+		var roll := ws.rng.next_float()
+		if roll < HOT_SWAP_ARC_RISK:
+			arc_fault = true
+			tripped_upstream = _trip_upstream_breaker(ws, eq_id)
+			ws.eng_standing = clampf(ws.eng_standing - 10.0, 0.0, 100.0)
+			ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + 6.0, 0.0, 100.0)
+			ws.causal_log.emit_event(
+				ws.clock.sim_elapsed_seconds,
+				ws.clock.format_label(),
+				"arc_fault",
+				"crit",
+				str(inst["room_id"]),
+				eq_id,
+				"HOT-SWAP ARC FAULT: %s" % str(inst["name"]),
+				"Live swap arced across bus (upstream %s tripped; technician shaken)." % (tripped_upstream if not tripped_upstream.is_empty() else "circuit"),
+				ws.causal_log.get_active_id("comp_failed:%s:%s" % [eq_id, comp_id])
+			)
+			ws.shadow_ops.push_alert(
+				ws.clock.format_label(),
+				"crit",
+				"ARC FAULT DURING HOT-SWAP",
+				"Live repair on %s arced and tripped %s! Engage Safe Lockout next time." % [str(inst["name"]), tripped_upstream if not tripped_upstream.is_empty() else "line"],
+				str(inst["room_id"])
+			)
+
+	if was_healthy:
+		ws.last_repair_feedback = {
+			"ok": true,
+			"wrong_component": true,
+			"arc_fault": arc_fault,
+			"tripped_upstream": tripped_upstream,
+			"eq_id": eq_id,
+			"comp_id": comp_id,
+			"part_used": part_id if consume_part else "",
+			"message": "WRONG COMPONENT: %s was already healthy! Consumed 1x %s — original fault still active." % [str(comp["name"]), part_id],
+		}
+		ws.shadow_ops.push_alert(
+			ws.clock.format_label(),
+			"warn",
+			"WRONG COMPONENT SWAPPED",
+			"%s was healthy — check symptom gauges again (consumed 1x %s)." % [str(comp["name"]), part_id],
+			str(inst["room_id"])
+		)
+	else:
+		ws.equipment.repair_component(eq_id, comp_id)
+		ws.causal_log.resolve_dedup("comp_failed:%s:%s" % [eq_id, comp_id])
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"comp_repaired",
+			"info",
+			str(inst["room_id"]),
+			eq_id,
+			"REPAIRED: %s (%s)" % [str(inst["name"]), str(comp["name"])],
+			"Swapped %s via %s%s." % [str(comp["name"]), "SAFE LOCKOUT" if not is_live_energized else "LIVE HOT-SWAP", " (ARC FAULT!)" if arc_fault else ""],
+			ws.causal_log.get_active_id("comp_failed:%s:%s" % [eq_id, comp_id])
+		)
+		ws.eng_standing = clampf(ws.eng_standing + (4.0 if not arc_fault else 0.0), 0.0, 100.0)
+		ws.last_repair_feedback = {
+			"ok": true,
+			"wrong_component": false,
+			"arc_fault": arc_fault,
+			"tripped_upstream": tripped_upstream,
+			"eq_id": eq_id,
+			"comp_id": comp_id,
+			"part_used": part_id if consume_part else "",
+			"message": "SWAPPED %s cleanly%s." % [str(comp["name"]), " — WARNING: arc tripped %s!" % tripped_upstream if arc_fault else " (safe zero-arc repair)"],
+		}
+
+	ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+	ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
+	ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
+	ws._sync_systemic_rollups()
+	return true
+
+
+static func handle_repair_data_relay(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var eq_id := str(p.get("eq_id", ""))
+	if not ws.equipment.instances.has(eq_id):
+		return false
+	var inst: Dictionary = ws.equipment.instances[eq_id]
+	if str(inst.get("data_role", "none")) not in ["bus", "leaf", "root"]:
+		return false
+	if str(inst.get("power_role", "none")) != "none" and float(inst.get("powered_ratio", 0.0)) < 0.45:
+		ws.shadow_ops.push_alert(
+			ws.clock.format_label(),
+			"warn",
+			"RELAY UNPOWERED",
+			"%s has no electrical feed — request Engineering to restore upstream breaker first." % str(inst["name"]),
+			str(inst["room_id"])
+		)
+		return false
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < RELAY_REPAIR_COMPUTE_COST:
+		return false
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute = maxf(0.0, ws.habitat.it_compute - RELAY_REPAIR_COMPUTE_COST)
+
+	for cid in inst["component_order"]:
+		ws.equipment.repair_component(eq_id, str(cid))
+		ws.causal_log.resolve_dedup("comp_failed:%s:%s" % [eq_id, str(cid)])
+	ws.causal_log.resolve_dedup("data_link_down:%s" % eq_id)
+	ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
+	ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
+	ws.last_signal_traces.append(ws.data_net.get_signal_trace(eq_id, ws.equipment))
+	ws.causal_log.emit_event(
+		ws.clock.sim_elapsed_seconds,
+		ws.clock.format_label(),
+		"data_relay_restored",
+		"info",
+		str(inst["room_id"]),
+		eq_id,
+		"DATA TRUNK RESTORED: %s" % str(inst["name"]),
+		"IT Core re-synced repeater link (-%d CMP); downstream telemetry live." % int(RELAY_REPAIR_COMPUTE_COST)
+	)
+	ws.shadow_ops.push_alert(
+		ws.clock.format_label(),
+		"info",
+		"DATA RELAY RESTORED: %s" % eq_id.to_upper(),
+		"Downstream sensors and CCTV links back online.",
+		str(inst["room_id"])
+	)
+	return true
+
+
+static func handle_query_informant(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var rid := str(p.get("room_id", ""))
+	if not ws.rooms.has(rid):
+		return false
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < INFORMANT_QUERY_COMPUTE_COST:
+		return false
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute = maxf(0.0, ws.habitat.it_compute - INFORMANT_QUERY_COMPUTE_COST)
+	var intel := ws.knowledge.record_informant_intel(ws, rid, ws.clock.sim_elapsed_seconds)
+	ws.causal_log.emit_event(
+		ws.clock.sim_elapsed_seconds,
+		ws.clock.format_label(),
+		"informant_intel",
+		"info",
+		rid,
+		str(intel.get("eq_id", "")),
+		"HUMAN EYES: %s" % str(ws.rooms[rid]["name"]),
+		str(intel.get("summary", "Informant reported room status."))
+	)
+	ws.shadow_ops.push_alert(
+		ws.clock.format_label(),
+		"info",
+		"INFORMANT REPORT: %s" % rid.to_upper(),
+		str(intel.get("summary", "")),
+		rid
+	)
+	return true
+
+
+static func handle_file_it_disclosure(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var eq_id := str(p.get("eq_id", ""))
+	var choice := str(p.get("choice", KnowledgeStore.CHOICE_VERIFIED))
+	var divert_eq := str(p.get("divert_eq_id", ""))
+	if not ws.equipment.instances.has(eq_id):
+		return false
+	var parent_evt := ws.causal_log.get_active_id("comp_failed:%s:impeller_seal" % eq_id)
+	if parent_evt.is_empty():
+		parent_evt = ws.causal_log.get_active_id("room_air_drop:r_hab_deck")
+	var rep := ws.knowledge.file_it_disclosure(ws, eq_id, choice, divert_eq, parent_evt)
+	if rep.is_empty():
+		return false
+
+	var sev := "info" if choice == KnowledgeStore.CHOICE_VERIFIED else "warn"
+	if choice == KnowledgeStore.CHOICE_ALTER:
+		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 6.0, 0.0, 100.0)
+	elif choice == KnowledgeStore.CHOICE_SUPPRESS:
+		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 4.0, 0.0, 100.0)
+
+	ws.causal_log.emit_event(
+		ws.clock.sim_elapsed_seconds,
+		ws.clock.format_label(),
+		"it_disclosure_filed",
+		sev,
+		str(rep["room_id"]),
+		eq_id,
+		"IT DISCLOSURE (%s): %s" % [choice.to_upper(), str(rep["report_id"])],
+		str(rep["note"]),
+		parent_evt
+	)
+	ws.last_signal_traces.append(ws.data_net.get_signal_trace(eq_id, ws.equipment))
+	return true
+
+
+static func handle_dispatch_eng_inspect(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var rid := str(p.get("room_id", ""))
+	if not ws.rooms.has(rid):
+		return false
+	var res := ws.knowledge.record_visual_inspection(KnowledgeStore.ROLE_ENG, rid, ws)
+	ws.causal_log.emit_event(
+		ws.clock.sim_elapsed_seconds,
+		ws.clock.format_label(),
+		"eng_walkthrough",
+		"info",
+		rid,
+		"",
+		"CREW WALKTHROUGH: %s" % str(ws.rooms[rid]["name"]),
+		"Engineering visually verified bay (%d faulted machines%s)." % [
+			(res.get("faulted_eq_ids", []) as Array).size(),
+			"; IT DISCREPANCY EXPOSED!" if bool(res.get("discrepancy_detected", false)) else "",
+		]
+	)
+	return true
+
+
+static func handle_request_eng_power(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var rid := str(p.get("room_id", ""))
+	ws.shadow_ops.push_alert(
+		ws.clock.format_label(),
+		"info",
+		"POWER REQUEST SENT TO ENGINEERING",
+		"IT requested breaker restoration for %s." % (rid if not rid.is_empty() else "Sub-Sector Trunk"),
+		rid
+	)
+	return true
+
+
+static func track_causal_events(ws: WorldState) -> void:
+	if ws == null or not ws.blueprint_mode:
+		return
+	var sim_t := ws.clock.sim_elapsed_seconds
+	var clbl := ws.clock.format_label()
+
+	# 1. Component failures
+	for iid in ws.equipment.order:
+		var inst: Dictionary = ws.equipment.instances[iid]
+		var comps: Dictionary = inst["components"]
+		for cid in inst["component_order"]:
+			var c: Dictionary = comps[cid]
+			var dkey := "comp_failed:%s:%s" % [iid, str(cid)]
+			if str(c["fault_state"]) == EquipmentStore.COMP_FAILED:
+				ws.causal_log.emit_event(
+					sim_t, clbl, "comp_failed", "crit",
+					str(inst["room_id"]), iid,
+					"COMPONENT FAILED: %s" % str(c["name"]),
+					"%s in %s failed (%.0f%% health)." % [str(c["name"]), str(inst["name"]), float(c["health"])],
+					"", dkey
+				)
+			elif ws.causal_log.has_active_dedup(dkey):
+				ws.causal_log.resolve_dedup(dkey)
+
+	# 2. Data relay outages
+	for iid in ws.equipment.order:
+		var inst_d: Dictionary = ws.equipment.instances[iid]
+		if str(inst_d.get("data_role", "none")) == "bus":
+			var dk_data := "data_link_down:%s" % iid
+			if not ws.data_net.is_equipment_online(iid):
+				var parent_c := ""
+				for cid in inst_d["component_order"]:
+					var p_try := ws.causal_log.get_active_id("comp_failed:%s:%s" % [iid, str(cid)])
+					if not p_try.is_empty():
+						parent_c = p_try
+						break
+				ws.causal_log.emit_event(
+					sim_t, clbl, "data_link_down", "warn",
+					str(inst_d["room_id"]), iid,
+					"DATA TRUNK SEVERED: %s" % str(inst_d["name"]),
+					"Downstream telemetry & CCTV blind (%s)." % str(ws.data_net.eq_fail_reason.get(iid, "offline")),
+					parent_c, dk_data
+				)
+			elif ws.causal_log.has_active_dedup(dk_data):
+				ws.causal_log.resolve_dedup(dk_data)
+
+	# 3. Room air drops linked to active breaker trip or scrubber fault!
+	var parent_air := ""
+	for bid in ws.power_net.tripped_breakers:
+		var bt_id := ws.causal_log.get_active_id("breaker_tripped:%s" % bid)
+		if not bt_id.is_empty():
+			parent_air = bt_id
+			break
+	if parent_air.is_empty():
+		parent_air = ws.causal_log.get_active_id("comp_failed:eq_scrubber_01:impeller_seal")
+
+	for rid in ws.room_order:
+		var air := float(ws.atmosphere.room_air.get(rid, 100.0))
+		var dk_air := "room_air_drop:%s" % rid
+		if air < 84.0:
+			ws.causal_log.emit_event(
+				sim_t, clbl, "room_air_drop", "crit" if air < 65.0 else "warn",
+				rid, "",
+				"AIR QUALITY DROP: %s" % str(ws.rooms[rid]["name"]),
+				"Room air fell to %d%% — check life-support scrubber & breaker." % int(round(air)),
+				parent_air, dk_air
+			)
+		elif air >= 90.0 and ws.causal_log.has_active_dedup(dk_air):
+			ws.causal_log.resolve_dedup(dk_air)
+
+
+static func _trip_upstream_breaker(ws: WorldState, eq_id: String) -> String:
+	for edge in ws.power_net.edges:
+		if str(edge["to_eq"]) == eq_id:
+			var up_id := str(edge["from_eq"])
+			if ws.equipment.instances.has(up_id):
+				var up_inst: Dictionary = ws.equipment.instances[up_id]
+				if str(up_inst["power_role"]) == "breaker":
+					up_inst["breaker_tripped"] = true
+					up_inst["breaker_closed"] = false
+					return up_id
+	return ""

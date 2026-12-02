@@ -84,11 +84,17 @@ const CMD_SAVE_NAMED_SLOT := "save_named_slot"
 const CMD_LOAD_NAMED_SLOT := "load_named_slot"
 const CMD_SET_AUTOSAVE := "set_autosave"
 
-# V3-1: Systemic Equipment, Power Breaker & Dev Sim Lab Commands (ADR-032)
+# V3-1 & V3-2: Systemic Equipment, Power Breaker, Data Trunk, Knowledge & Role Authority Commands (ADR-032, ADR-034)
 const CMD_TOGGLE_EQUIP_BREAKER := "toggle_equip_breaker"
 const CMD_SET_EQUIP_ISOLATED := "set_equip_isolated"
 const CMD_REPAIR_EQUIP_COMPONENT := "repair_equip_component"
 const CMD_INJECT_COMP_WEAR := "inject_comp_wear"
+const CMD_SET_TACTICAL_SLOWMO := "set_tactical_slowmo"
+const CMD_REPAIR_DATA_RELAY := "repair_data_relay"
+const CMD_FILE_IT_DISCLOSURE := "file_it_disclosure"
+const CMD_QUERY_INFORMANT := "query_informant"
+const CMD_DISPATCH_ENG_INSPECT := "dispatch_eng_inspect"
+const CMD_REQUEST_ENG_POWER := "request_eng_power"
 
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
@@ -109,15 +115,25 @@ var dynasty: DynastyPolitics
 var telemetry: TelemetryMonitor
 var auto_pause: AutoPauseRules
 
-# V3-1 Systemic Blueprint & Network Stores (active when blueprint_mode == true)
+# V3-1 / V3-2 Systemic Blueprint, Network, Epistemic & Role Stores (active when blueprint_mode == true)
 var blueprint_mode: bool = false
 var dev_lab_enabled: bool = false
+var active_role_id: String = "it"
+var active_scenario_id: String = ""
 var active_blueprint: Dictionary = {}
 var catalog: EquipmentCatalog
 var resolver: BlueprintResolver
 var equipment: EquipmentStore
 var power_net: PowerNetworkSim
 var atmosphere: RoomAtmosphereSim
+var data_net: DataNetworkSim
+var causal_log: CausalEventLog
+var knowledge: KnowledgeStore
+var dept_ai: DeptAIController
+var systemic_inventory: Dictionary = {} # item_id -> int
+var last_repair_feedback: Dictionary = {}
+var last_signal_traces: Array[Dictionary] = []
+var eng_standing: float = 75.0
 
 var silo_name: String = "SILO-09"
 var scenario_seed: int = 1337
@@ -160,6 +176,10 @@ func _init(seed_value: int = 1337) -> void:
 	equipment = EquipmentStore.new()
 	power_net = PowerNetworkSim.new()
 	atmosphere = RoomAtmosphereSim.new()
+	data_net = DataNetworkSim.new()
+	causal_log = CausalEventLog.new()
+	knowledge = KnowledgeStore.new()
+	dept_ai = DeptAIController.new()
 	_alert_cb = Callable(self, "_push_sim_alert")
 	_register_default_handlers()
 
@@ -222,6 +242,30 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_SET_EQUIP_ISOLATED, _handle_set_equip_isolated)
 	command_bus.register_handler(CMD_REPAIR_EQUIP_COMPONENT, _handle_repair_equip_component)
 	command_bus.register_handler(CMD_INJECT_COMP_WEAR, _handle_inject_comp_wear)
+	command_bus.register_handler(CMD_SET_TACTICAL_SLOWMO, _handle_set_tactical_slowmo)
+	command_bus.register_handler(CMD_REPAIR_DATA_RELAY, _handle_repair_data_relay)
+	command_bus.register_handler(CMD_FILE_IT_DISCLOSURE, _handle_file_it_disclosure)
+	command_bus.register_handler(CMD_QUERY_INFORMANT, _handle_query_informant)
+	command_bus.register_handler(CMD_DISPATCH_ENG_INSPECT, _handle_dispatch_eng_inspect)
+	command_bus.register_handler(CMD_REQUEST_ENG_POWER, _handle_request_eng_power)
+
+	# V3-2 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
+	command_bus.register_permission(CMD_TOGGLE_EQUIP_BREAKER, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SET_EQUIP_ISOLATED, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_REPAIR_EQUIP_COMPONENT, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_DISPATCH_ENG_INSPECT, ["engineering", "dev_lab"])
+	command_bus.register_permission(CMD_REPAIR_DATA_RELAY, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_FILE_IT_DISCLOSURE, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_QUERY_INFORMANT, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_REQUEST_ENG_POWER, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_WIRETAP_ROOM, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_SPOOF_MASK_FAULT, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_SPOOF_FAKE_HAZARD, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_INJECT_COMP_WEAR, ["dev_lab", "scenario_init"])
+	command_bus.register_permission(CMD_SET_TACTICAL_SLOWMO, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_TOGGLE_PAUSE, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SET_CLOCK_SPEED, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_TOGGLE_DOOR_LOCK, ["it", "engineering", "architect", "dev_lab"])
 
 
 func load_configs(
@@ -242,6 +286,11 @@ func load_configs(
 	sim_accumulator = 0.0
 	blueprint_mode = false
 	dev_lab_enabled = false
+	active_role_id = KnowledgeStore.ROLE_IT
+	active_scenario_id = ""
+	command_bus.enforce_authority = false
+	command_bus.default_role_id = active_role_id
+	command_bus.default_authority = "role"
 	scenario_seed = rng.get_initial_seed()
 	difficulty_id = p_difficulty if p_difficulty in ["archivist", "director", "puppetmaster"] else "director"
 	population_target = p_population if p_population > 0 else int(balance_cfg.get("population", {}).get("default_count", 800))
@@ -322,14 +371,19 @@ func load_blueprint(
 	sim_cfg: Dictionary = {},
 	balance_cfg: Dictionary = {},
 	p_population: int = 48,
-	p_dev_lab: bool = false
+	p_dev_lab: bool = false,
+	p_role_id: String = "engineering"
 ) -> Dictionary:
 	## Loads a v1.0.0 systemic blueprint into authoritative EquipmentStore, PowerNetworkSim,
-	## RoomAtmosphereSim, and flat-array DwellerStore without hardcoded SILO-09 assumptions.
+	## RoomAtmosphereSim, DataNetworkSim, KnowledgeStore, CausalEventLog, and flat-array DwellerStore.
 	tick_count = 0
 	sim_accumulator = 0.0
 	blueprint_mode = true
 	dev_lab_enabled = p_dev_lab
+	active_role_id = p_role_id if not p_role_id.is_empty() else KnowledgeStore.ROLE_ENG
+	command_bus.enforce_authority = true
+	command_bus.default_role_id = active_role_id
+	command_bus.default_authority = "dev_lab" if dev_lab_enabled else "role"
 	scenario_seed = rng.get_initial_seed()
 	catalog = p_catalog if p_catalog != null else EquipmentCatalog.load_from_file()
 	active_blueprint = BlueprintSchema.normalize_blueprint(blueprint_raw)
@@ -366,6 +420,7 @@ func load_blueprint(
 			"wiretap_cycles": 0.0,
 			"crisis_state": VaultAndCrises.CRISIS_NONE,
 			"cctv_online": true,
+			"data_online": true,
 			"repair_hold_cycles": 0.0,
 		}
 		room_order.append(rid)
@@ -378,28 +433,121 @@ func load_blueprint(
 	live_sim_enabled = true
 	shadow_ops.configure(balance_cfg)
 	habitat.configure(balance_cfg, rooms)
+	habitat.it_compute = 36.0
+	habitat.it_suspicion = 18.0
+	eng_standing = 75.0
+	last_repair_feedback.clear()
+	last_signal_traces.clear()
+	systemic_inventory = SystemicOps.load_inventory_from_blueprint(active_blueprint)
 	equipment.configure(active_blueprint, catalog)
 	power_net.configure(active_blueprint)
 	atmosphere.configure(resolver, rooms)
+	data_net.configure(active_blueprint)
+	causal_log.reset()
+	knowledge.reset()
+	dept_ai.configure(active_role_id)
 	if population_target > 0:
 		dwellers.generate(rng, room_order, rooms, balance_cfg, population_target)
 	else:
 		dwellers.count = 0
 
-	# Initial authoritative network solve so frame 0 reflects exact wired topology!
+	# Initial authoritative network solves & knowledge projection so frame 0 is exact!
 	power_net.solve(0.0, equipment, rooms, room_order)
+	data_net.solve(equipment, rooms, room_order)
+	SystemicOps.track_causal_events(self)
+	knowledge.update_from_world(self, 0.0)
 	_sync_systemic_rollups()
 	return {
 		"ok": true,
 		"blueprint_id": str(active_blueprint.get("blueprint_id", "")),
+		"role_id": active_role_id,
 		"rooms": room_order.size(),
 		"equipment": equipment.order.size(),
 		"power_edges": power_net.edges.size(),
+		"data_edges": data_net.edges.size(),
 	}
 
 
-func enqueue_command(command_type: String, payload: Dictionary = {}) -> void:
-	command_bus.enqueue(command_type, payload)
+func load_scenario(
+	scenario_path: String,
+	role_override: String = "",
+	seed_override: int = -1,
+	sim_cfg: Dictionary = {},
+	balance_cfg: Dictionary = {}
+) -> Dictionary:
+	## Loads a systemic scenario JSON (e.g. slice_subsector_06_fault.json) with deterministic seed,
+	## chosen playable role ("it" or "engineering"), and scenario_init overrides.
+	if not FileAccess.file_exists(scenario_path):
+		return {"ok": false, "error": "scenario_not_found"}
+	var f := FileAccess.open(scenario_path, FileAccess.READ)
+	if f == null:
+		return {"ok": false, "error": "scenario_open_failed"}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return {"ok": false, "error": "scenario_parse_failed"}
+	var sc := parsed as Dictionary
+	var bp_path := str(sc.get("blueprint_path", ""))
+	if bp_path.is_empty() or not FileAccess.file_exists(bp_path):
+		return {"ok": false, "error": "blueprint_not_found"}
+	var bf := FileAccess.open(bp_path, FileAccess.READ)
+	if bf == null:
+		return {"ok": false, "error": "blueprint_open_failed"}
+	var bp_parsed: Variant = JSON.parse_string(bf.get_as_text())
+	bf.close()
+	if not (bp_parsed is Dictionary):
+		return {"ok": false, "error": "blueprint_parse_failed"}
+
+	var use_seed := seed_override if seed_override > 0 else int(sc.get("default_seed", 6001))
+	rng = SeededRandom.new(use_seed)
+	scenario_seed = use_seed
+	active_scenario_id = str(sc.get("scenario_id", ""))
+	var role := role_override if not role_override.is_empty() else str(sc.get("default_role", "engineering"))
+	var pop := int(sc.get("population", 48))
+
+	var res := load_blueprint(bp_parsed as Dictionary, null, sim_cfg, balance_cfg, pop, false, role)
+	if not bool(res.get("ok", false)):
+		return res
+
+	# Apply scenario_init overrides through CommandBus with explicit scenario_init authority!
+	for ov_raw in sc.get("initial_overrides", []):
+		if not (ov_raw is Dictionary):
+			continue
+		var ov := ov_raw as Dictionary
+		var cmd := str(ov.get("cmd", ""))
+		var auth := str(ov.get("authority", "scenario_init"))
+		var pl: Dictionary = (ov.get("payload", {}) as Dictionary).duplicate(true)
+		pl["authority"] = auth
+		if not cmd.is_empty():
+			command_bus.enqueue(cmd, pl, {"role_id": "dev_lab", "authority": auth})
+	command_bus.process_all()
+	power_net.solve(0.0, equipment, rooms, room_order)
+	data_net.solve(equipment, rooms, room_order)
+	causal_log.reset()
+	knowledge.reset()
+	SystemicOps.track_causal_events(self)
+	knowledge.update_from_world(self, 0.0)
+	_sync_systemic_rollups()
+	res["scenario_id"] = active_scenario_id
+	res["seed"] = use_seed
+	return res
+
+
+func get_role_view(role_id: String, entity_id: String) -> Dictionary:
+	## Epistemic RoleViewProjection boundary (ADR-034).
+	return knowledge.get_role_view(self, role_id, entity_id)
+
+
+func enqueue_command(command_type: String, payload: Dictionary = {}, meta: Dictionary = {}) -> void:
+	var use_meta := meta.duplicate(true)
+	if blueprint_mode:
+		if not use_meta.has("role_id"):
+			use_meta["role_id"] = active_role_id
+			if not use_meta.has("authority"):
+				use_meta["authority"] = "dev_lab" if dev_lab_enabled else "role"
+		elif not use_meta.has("authority"):
+			use_meta["authority"] = "role"
+	command_bus.enqueue(command_type, payload, use_meta)
 
 
 func step(real_delta_seconds: float) -> Dictionary:
@@ -417,13 +565,14 @@ func step(real_delta_seconds: float) -> Dictionary:
 
 func step_fixed(real_delta_seconds: float) -> Dictionary:
 	## Fixed-timestep simulation driver: executes exact FIXED_STEP_SECONDS simulated increments
-	## so identical seeds produce identical RNG & state across 30/60/120 FPS and 1x/2x/4x speeds.
+	## so identical seeds produce identical RNG & state across 30/60/120 FPS and 0.25x/1x/2x/4x speeds.
 	var cmd_results := _drain_commands()
 	var cycles_completed := 0
 	var steps_run := 0
+	var eff_speed := clock.get_effective_speed()
 
-	if not clock.paused and real_delta_seconds > 0.0 and clock.speed_multiplier > 0.0:
-		sim_accumulator += real_delta_seconds * clock.speed_multiplier
+	if not clock.paused and real_delta_seconds > 0.0 and eff_speed > 0.0:
+		sim_accumulator += real_delta_seconds * eff_speed
 		while not clock.paused and sim_accumulator >= FIXED_STEP_SECONDS - 0.000001 and steps_run < MAX_FIXED_STEPS_PER_CALL:
 			sim_accumulator = maxf(0.0, sim_accumulator - FIXED_STEP_SECONDS)
 			var prev_elapsed := clock.sim_elapsed_seconds
@@ -446,6 +595,9 @@ func _drain_commands() -> Array[Dictionary]:
 	if live_sim_enabled:
 		for res in cmd_results:
 			if not bool(res.get("ok", true)):
+				if str(res.get("error", "")) == "unauthorized_role":
+					# Strict ADR-034: unauthorized command produces ZERO state delta (do not even mutate shadow_ops alerts!)
+					continue
 				var ctype := str(res.get("type", "action")).to_upper()
 				shadow_ops.push_alert(
 					clock.format_label(),
@@ -462,14 +614,38 @@ func _advance_live_sim(sim_dt: float) -> void:
 		equipment.step(sim_dt, clock.seconds_per_cycle, 1.0)
 		power_net.solve(sim_dt, equipment, rooms, room_order)
 		for trip in power_net.last_trip_events:
+			var bid := str(trip.get("eq_id", ""))
+			var parent_fault := causal_log.get_active_id("comp_failed:eq_scrubber_01:impeller_seal")
+			causal_log.emit_event(
+				clock.sim_elapsed_seconds,
+				clock.format_label(),
+				"breaker_tripped",
+				"crit",
+				str(trip.get("room_id", "")),
+				bid,
+				"BREAKER TRIPPED: %s" % bid.to_upper(),
+				"Overload %.1f / %.1f MW shed downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
+				parent_fault,
+				"breaker_tripped:%s" % bid
+			)
 			shadow_ops.push_alert(
 				clock.format_label(),
 				"crit",
-				"BREAKER TRIPPED: %s" % str(trip.get("eq_id", "")).to_upper(),
+				"BREAKER TRIPPED: %s" % bid.to_upper(),
 				"Overload %.1f / %.1f MW tripped downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
 				str(trip.get("room_id", ""))
 			)
 		atmosphere.step(sim_dt, equipment, rooms, room_order, dwellers)
+		data_net.solve(equipment, rooms, room_order)
+		# Gentle IT Compute regen while any IT root mainframe is powered & online
+		var any_root_online := false
+		for root_id in data_net.root_ids:
+			if data_net.is_equipment_online(root_id):
+				any_root_online = true
+				break
+		if any_root_online:
+			habitat.it_compute = minf(50.0, habitat.it_compute + sim_dt * 0.35)
+		SystemicOps.track_causal_events(self)
 		if dwellers.count > 0:
 			var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
 			_fill_room_buffers()
@@ -488,6 +664,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 				habitat.it_suspicion,
 				0
 			)
+		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
+		dept_ai.step(self, sim_dt)
 		_sync_systemic_rollups()
 		tick_count += 1
 		return
@@ -623,12 +801,17 @@ func compute_state_signature() -> String:
 		telemetry.event_log.size(),
 	]
 	if blueprint_mode:
-		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d" % [
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d" % [
 			power_net.total_supply_mw,
 			power_net.total_demand_mw,
 			power_net.total_allocated_mw,
 			atmosphere.avg_air_quality_pct,
 			power_net.tripped_breakers.size(),
+			data_net.get_online_edge_count(),
+			causal_log.events.size(),
+			knowledge.signed_reports.size(),
+			knowledge.discrepancies_detected,
+			int(systemic_inventory.get("part_seal", 0)),
 		]
 	return acc
 
@@ -925,9 +1108,14 @@ func _handle_set_autosave(p: Dictionary) -> bool:
 func _handle_toggle_equip_breaker(p: Dictionary) -> bool:
 	if not blueprint_mode:
 		return false
-	var ok := equipment.toggle_breaker(str(p.get("eq_id", "")))
+	var eq_id := str(p.get("eq_id", ""))
+	var ok := equipment.toggle_breaker(eq_id)
 	if ok:
+		if not bool(equipment.instances[eq_id]["breaker_tripped"]):
+			causal_log.resolve_dedup("breaker_tripped:%s" % eq_id)
 		power_net.solve(0.0, equipment, rooms, room_order)
+		data_net.solve(equipment, rooms, room_order)
+		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
 	return ok
 
@@ -938,18 +1126,14 @@ func _handle_set_equip_isolated(p: Dictionary) -> bool:
 	var ok := equipment.set_isolated(str(p.get("eq_id", "")), bool(p.get("isolated", false)))
 	if ok:
 		power_net.solve(0.0, equipment, rooms, room_order)
+		data_net.solve(equipment, rooms, room_order)
+		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
 	return ok
 
 
 func _handle_repair_equip_component(p: Dictionary) -> bool:
-	if not blueprint_mode:
-		return false
-	var ok := equipment.repair_component(str(p.get("eq_id", "")), str(p.get("comp_id", "")))
-	if ok:
-		power_net.solve(0.0, equipment, rooms, room_order)
-		_sync_systemic_rollups()
-	return ok
+	return SystemicOps.handle_repair_component(self, p)
 
 
 func _handle_inject_comp_wear(p: Dictionary) -> bool:
@@ -960,8 +1144,35 @@ func _handle_inject_comp_wear(p: Dictionary) -> bool:
 	var ok := equipment.inject_component_health(str(p.get("eq_id", "")), str(p.get("comp_id", "")), float(p.get("health", 0.0)))
 	if ok:
 		power_net.solve(0.0, equipment, rooms, room_order)
+		data_net.solve(equipment, rooms, room_order)
+		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
 	return ok
+
+
+func _handle_set_tactical_slowmo(p: Dictionary) -> bool:
+	clock.set_tactical_slowmo(bool(p.get("enabled", false)))
+	return true
+
+
+func _handle_repair_data_relay(p: Dictionary) -> bool:
+	return SystemicOps.handle_repair_data_relay(self, p)
+
+
+func _handle_file_it_disclosure(p: Dictionary) -> bool:
+	return SystemicOps.handle_file_it_disclosure(self, p)
+
+
+func _handle_query_informant(p: Dictionary) -> bool:
+	return SystemicOps.handle_query_informant(self, p)
+
+
+func _handle_dispatch_eng_inspect(p: Dictionary) -> bool:
+	return SystemicOps.handle_dispatch_eng_inspect(self, p)
+
+
+func _handle_request_eng_power(p: Dictionary) -> bool:
+	return SystemicOps.handle_request_eng_power(self, p)
 
 
 func dispose() -> void:

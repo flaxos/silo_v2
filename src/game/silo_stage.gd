@@ -292,6 +292,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F9:
 				open_silo_workbench()
 				get_viewport().set_input_as_handled()
+			KEY_F10:
+				open_vertical_slice()
+				get_viewport().set_input_as_handled()
 			KEY_SPACE:
 				world_state.enqueue_command(WorldState.CMD_TOGGLE_PAUSE)
 				get_viewport().set_input_as_handled()
@@ -618,6 +621,11 @@ func _fly_to_level(level_num: int) -> void:
 func open_silo_workbench() -> void:
 	if ResourceLoader.exists("res://src/tools_runtime/silo_workbench.tscn") and get_tree() != null:
 		get_tree().change_scene_to_file("res://src/tools_runtime/silo_workbench.tscn")
+
+
+func open_vertical_slice() -> void:
+	if ResourceLoader.exists("res://src/game/vertical_slice_stage.tscn") and get_tree() != null:
+		get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
 
 
 func _arr_to_color(arr: Array) -> Color:

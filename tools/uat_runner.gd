@@ -65,6 +65,8 @@ func _run_uat() -> void:
 
 	# V3-1 UAT suite mounts live runtime SiloWorkbench on Sub-Sector 06, exercises visual authoring, TEST RUN fault cascade & recovery!
 	await _run_uat_v3_1()
+	# V3-2 UAT suite boots vertical_slice_stage.tscn on Seed 6001 as BOTH Chief Engineer and Head of IT (Human Fun Gate #1 automation)!
+	await _run_uat_v3_2()
 	_finish(report_path)
 
 
@@ -1269,6 +1271,122 @@ func _run_uat_v3_1() -> void:
 
 	root.remove_child(wb)
 	wb.free()
+
+
+func _run_uat_v3_2() -> void:
+	_log("\n--- UAT SUITE V3-2: ASYMMETRIC TWO-ROLE VERTICAL SLICE (SEED 6001 · FUN GATE #1) ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	_check(packed != null, "V3-2-SceneLoad", "vertical_slice_stage.tscn loads cleanly")
+	if packed == null:
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Boot Chief Engineer on Seed 6001 (7 rooms, 10 equipment, 48 dwellers)
+	var ws := sl.world_state
+	_check(
+		ws != null and ws.blueprint_mode and ws.active_role_id == KnowledgeStore.ROLE_ENG and ws.room_order.size() == 7 and ws.equipment.order.size() == 10 and ws.dwellers.count == 48,
+		"V3-2-SliceBoot",
+		"Sub-Sector 06 boots Seed #6001 as Chief Engineer (7 rooms, 10 equipment, 48 dwellers)"
+	)
+
+	# 2. Chief Engineer Equipment Cutaway Workbench opens cleanly & engages 0.25x Tactical Slow-Mo
+	for _t in range(22): # 4.4 sim-s -> eq_breaker_life trips
+		sl._process(0.20)
+	var tripped_eng := "eq_breaker_life" in ws.power_net.tripped_breakers
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var wb_open := sl._workbench_modal.visible and ws.clock.tactical_slowmo and absf(ws.clock.get_effective_speed() - 0.25) < 0.01
+	var has_clues := _has_ui_text(sl._workbench_modal, "SEVERE") and _has_ui_text(sl._workbench_modal, "SAFE LOCKOUT")
+	_check(
+		tripped_eng and wb_open and has_clues,
+		"V3-2-EngWorkbench",
+		"Equipment Cutaway Workbench engages 0.25x slow-mo & renders physical vibration/overload symptoms"
+	)
+
+	# 3. Chief Engineer Safe Lockout -> Swap impeller_seal -> Reset Breaker -> Full Recovery
+	var air_low := ws.atmosphere.get_room_air("r_hab_deck")
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": true})
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_scrubber_01", "comp_id": "impeller_seal", "mode": "lockout"})
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": false})
+	sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	sl.close_equipment_workbench()
+	await process_frame
+	var slowmo_cleared := not ws.clock.tactical_slowmo
+	for _r in range(55): # 11.0 sim-s recovery
+		sl._process(0.20)
+	var air_rec := ws.atmosphere.get_room_air("r_hab_deck")
+	_check(
+		slowmo_cleared and ws.power_net.tripped_breakers.is_empty() and air_rec > air_low + 1.0,
+		"V3-2-EngRecovery",
+		"Safe Lockout seal swap + breaker reset clears slow-mo & recovers Hab air (%.1f%% -> %.1f%%)" % [air_low, air_rec]
+	)
+
+	# 4. Same-Seed Role Fork -> Head of IT (Blind Spot + Unauthorized Rejection + Sparking Signal Trace)
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	ws = sl.world_state
+	var blind_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_scrubber_01").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	var sig_it := ws.compute_state_signature()
+	ws.enqueue_command(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	var reject_res := ws.step_fixed(0.0)
+	var rejected := not bool((reject_res["commands"] as Array)[0]["ok"]) and ws.compute_state_signature() == sig_it
+	var tr := sl.trace_signal_to("eq_scrubber_01")
+	_check(
+		ws.active_role_id == KnowledgeStore.ROLE_IT and blind_ok and rejected and str(tr.get("failed_at_eq_id", "")) == "eq_relay_l03" and sl._signal_overlay.active_pulse_count() >= 1,
+		"V3-2-ITBlindSpotTrace",
+		"Head of IT on Seed 6001 enforces [NO SIGNAL] blind spot, rejects breaker cmd & sparks signal at eq_relay_l03"
+	)
+
+	# 5. Head of IT Restores Relay -> Disclosure Card Surfaces -> Verified Report Drives AI Engineering Repair
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+	await process_frame
+	var saw_disclosure := _has_ui_text(sl._role_panel, "TRANSMIT VERIFIED FAULT")
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_VERIFIED})
+	for _v in range(90):
+		sl._process(0.20)
+	_check(
+		saw_disclosure and "eq_scrubber_01" in ws.dept_ai.repairs_completed and ws.knowledge.discrepancies_detected == 0,
+		"V3-2-ITVerifiedFlow",
+		"Restoring Relay L03 unlocks Disclosure Card & VERIFIED report directs AI Engineering to repair Scrubber 01"
+	)
+
+	# 6. Head of IT Altered Report Counterfactual -> Diverts AI Engineering & Triggers Discrepancy Audit
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	ws = sl.world_state
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": "eq_gen_01"})
+	for _a in range(190): # 38.0 sim-s -> inspect r_gen_deck then walkthrough r_scrubber_bay
+		sl._process(0.20)
+	_check(
+		"r_gen_deck" in ws.dept_ai.inspections_completed and ws.knowledge.discrepancies_detected >= 1 and ws.habitat.it_suspicion >= 40.0,
+		"V3-2-ITAlterAudit",
+		"ALTERED report diverts AI Engineering to r_gen_deck & subsequent walkthrough triggers DISCREPANCY AUDIT (Susp %.0f%%)" % ws.habitat.it_suspicion
+	)
+
+	# 7. Typography (>= 12px) & Touch Target (>= 48px) Audit across Role Console + Equipment Workbench
+	var prev_touch := SiloUITheme.touch_mode
+	SiloUITheme.touch_mode = true
+	var touch_modal := EquipmentWorkbenchModal.new()
+	touch_modal.setup()
+	var touch_btn_ok := touch_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	touch_modal.free()
+	SiloUITheme.touch_mode = prev_touch
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._ui_layer, fstats)
+	_check(
+		touch_btn_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-2-TouchAndFonts",
+		"V3-2 Role Console & Cutaway Workbench enforce >=48px Touch buttons & min_font=%dpx (>=12px)" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

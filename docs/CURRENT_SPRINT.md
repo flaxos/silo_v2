@@ -1,21 +1,46 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (LOCKED — USER UAT APPROVED)
-NEXT SPRINT:   V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1)
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693)
+ACTIVE SPRINT: V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1 PASSED — LOCKED)
+NEXT SPRINT:   V3-3 (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693, V3-1 at 81e1db6 / PR #14)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-1 spent 1 / 1 generation (3x2 props_pivot_equipment_sheet -> 6 interactive Style-A equipment sprites; 61/61 --validate PASS)
-TESTS:         520 passed, 0 failed across 16 suites (470 legacy Sprint 0-9 + 50 V3-1 blueprint/power/air tests; 0 script errors)
-AUTO UAT:      96 passed, 0 failed across S0-S9 + V3-1 live-scene UAT suites (`builds/uat_report_v0.10.0-v3-1.txt`, `builds/uat_report_latest.txt`)
-ANDROID APK:   builds/silo_v2_v0.10.0-v3-1.apk (76M, com.flaxos.silov2, versionCode=12, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.625-1.773 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.74 ms (93.1 FPS) | Android Touch 1.4x: 10.06 ms (99.4 FPS)
-SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live-scene UAT & Human Desktop/Android playtest PASSED
+ART QUOTA:     V3-2 spent 0 / 0 generations (reuses Style-A props_pivot_equipment_sheet, props_machines_sheet & icons; 61/61 --validate PASS)
+TESTS:         594 passed, 0 failed across 17 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 authority/epistemic/counterfactual tests; 0 script errors)
+AUTO UAT:      104 passed, 0 failed across S0-S9 + V3-1 + V3-2 live-scene UAT suites (`builds/uat_report_v0.11.0-v3-2.txt`, `builds/uat_report_latest.txt`)
+ANDROID APK:   builds/silo_v2_v0.11.0-v3-2.apk (76M, com.flaxos.silov2, versionCode=13, arm64-v8a/armeabi-v7a, signed & verified)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.548 ms (test runner) / 1.762 ms (live Vulkan) (< 2.000 ms) | Live Vulkan Desktop 1600x900: 11.33 ms (88.3 FPS) | Android Touch 1.4x: 11.09 ms (90.2 FPS)
+SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live Vulkan visual QA, live-scene UAT & Human Fun Gate #1 playtest PASSED
 ```
 
 ---
 
-## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, APK `v0.10.0-v3-1` PUBLISHED)*
+## Completed Sprint: `V3-2` (Phase P2) — Asymmetric Two-Role Vertical Slice -> HUMAN FUN GATE #1 *(LOCKED — OWNER APPROVED, APK `v0.11.0-v3-2` PUBLISHED)*
+
+### Completed Deliverables
+- [x] **Authority-Checked `CommandBus` & Dual-Horizon `0.25×` `SimClock` (`src/sim/core/command_bus.gd`, `src/sim/core/sim_clock.gd`, `src/sim/core/world_state.gd`, `src/sim/core/systemic_ops.gd`):**
+  - Enforced strict per-command role/authority permissions in systemic `blueprint_mode` (`"it"` rejected on breakers/lockout/repairs; `"engineering"` rejected on data relays/disclosures/informants/wiretaps; both rejected on `CMD_INJECT_COMP_WEAR` outside `dev_lab`/`scenario_init`) returning `error == "unauthorized_role"` with **zero state signature delta**, while keeping legacy `SILO-09` mode (`470/470` tests) 100% untouched.
+  - Added `SimClock.set_tactical_slowmo(enabled)` (`0.25×` Tactical Focus speed over exact `0.20 s` fixed steps with bit-exact replay parity against `1.0×`).
+- [x] **Directed `DataNetworkSim`, `CausalEventLog` & Epistemic `KnowledgeStore` (`src/sim/world/data_network_sim.gd`, `src/sim/ops/causal_event_log.gd`, `src/sim/ops/knowledge_store.gd`, `src/sim/people/dept_ai_controller.gd`):**
+  - Built two-pass `O(V+E)` `DataNetworkSim` tracing live shortest paths from `eq_it_mainframe` through powered relays (`eq_relay_l03`) and pinpointing the exact broken upstream hop (`repeater_failed` / `unpowered`) when offline.
+  - Built bounded `CausalEventLog` (`EVT-0001..`, `parent_id` chains, `dedup_key` zero-duplicate enforcement) and `KnowledgeStore` (`WorldState.get_role_view(role_id, entity_id)`) enforcing zero ground-truth leakage across offline data trunks, supporting Informant human-eyes intel (`-6 CMP`), IT `ReportRecord` filings (`verified` / `alter` / `suppress`), and automatic `DISCREPANCY_DETECTED` (`+22%` IT Suspicion) on physical Engineering walkthroughs.
+  - Built baseline belief-driven `DeptAIController` for the non-player counterpart on *Sub-Sector 06* (AI Chief Engineer genuinely repairs `eq_scrubber_01` on `verified` reports, diverts to inspect `r_gen_deck` on `alter` reports, and exposes lies during follow-up walkthroughs; AI Head of IT repairs offline data relays and transmits telemetry advisories).
+- [x] **Tactile Chief Engineer Equipment Cutaway Workbench & Head of IT World-Surface (`src/sim/world/equipment_store.gd`, `src/ui/equipment_workbench_modal.gd`, `src/ui/role_slice_panel.gd`, `src/game/signal_pulse_overlay.gd`, `src/game/network_graph_overlay.gd`, `src/game/equipment_node_view.gd`, `src/game/vertical_slice_stage.tscn`, `src/game/vertical_slice_stage.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Built symptom-driven **Equipment Cutaway Workbench** (`0.25×` Tactical Slow-Mo auto-focus, live overload/airflow/vibration gauges without spoiling the answer, wrong-component spare-part consumption, **Safe Lockout (`0%` arc)** vs. **Risky Hot-Swap (`25%` arc tripping upstream breaker)**, and `>= 48px` Touch controls).
+  - Upgraded `SignalPulseOverlay.emit_traced_pulse()`, `NetworkGraphOverlay`, and `EquipmentNodeView.update_from_role_view()` so **Head of IT** sees crimson `[NO SIGNAL · BLIND SPOT]` overlays and `LINK DOWN` trunks sparking crimson at `eq_relay_l03`, unlocks the 3-choice **Contextual Disclosure Card** upon relay restoration or Informant query, and never sees hidden faults leaked in either cutaway overlays or the Causal Incident Chain.
+  - Wired dedicated `vertical_slice_stage.tscn` on `slice_subsector_06_fault.json` (**Seed `6001`**) with 1-tap same-seed Role Fork switching (`CHIEF ENGINEER (SEED 6001)` vs. `HEAD OF IT (SEED 6001)`), Strategic Lens Bar (`F1`/`F2`/`F3`/`F5`), and 1-tap launch inside `MODE [M]` + `F10`.
+- [x] **Regression Tests, Live-Scene UAT, Live Vulkan Visual QA & Local Preview APK (`tests/simulation/test_v3_2_two_role_epistemic.gd`, `tools/uat_runner.gd`):**
+  - Added `74` `V3-2` authority, epistemic no-leak, data-trace, slow-mo parity, workbench, and counterfactual AI tests (`594/594` across `17` suites, `0` failed, `0` script errors) + `8` live-scene `V3-2` UAT scenarios (`104/104` UAT PASS).
+  - Visually inspected live Vulkan `1600×900` captures of Chief Engineer Workbench, Head of IT Blind Spot, and Head of IT Disclosure states; verified `builds/silo_v2_v0.11.0-v3-2.apk` (`76M`, `versionCode=13`, signed & verified; NOT published pending Human Fun Gate #1).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`594/594` headless tests across `17` suites, `104/104` live-scene UAT across `S0–S9 + V3-1 + V3-2`, `tools/blueprint_cli.gd` valid=`0`, `profile_1200_dwellers.gd` `1.762 ms` sim / `88.3 FPS` Desktop / `90.2 FPS` Touch, `61/61` art `--validate-only` PASS, `0` global `rand*`, `0` audio references, `0 / 0` art quota).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.11.0-v3-2.apk` (`76M`, `versionCode=13`, signed & verified via `apksigner`/`aapt2`).
+- **Human Fun Gate #1 Sign-Off (Desktop + Android):** **PASSED** — Owner approved Human Fun Gate #1 (noting UAT instructions should use plain everyday English with zero internal IDs); publishing `v0.11.0-v3-2` and advancing to **`V3-3` (Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2)**.
+
+---
+
+## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, commit `81e1db6`, PR `#14`, APK `v0.10.0-v3-1` PUBLISHED)*
 
 ### Completed Deliverables
 - [x] **Style-A Interactive Equipment Sheet & Art Pipeline Validation (`1 / 1` Quota Used, `art/manifest.json` v0.3.0, `tools/art_pipeline/compile_assets.py`):**
