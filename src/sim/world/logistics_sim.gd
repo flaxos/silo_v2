@@ -1,0 +1,675 @@
+class_name LogisticsSim
+extends RefCounted
+## Authoritative V3-3 physical inventory containers, Spine cargo hauls & WorkJobQueue (ADR-032).
+## Enforces strict item conservation: source_container -> worker_carry -> target_room -> repair_consumed.
+## Zero SceneTree dependencies; safe recovery on badge revocation, locked doors, or cancellation.
+
+const JOB_HAUL_PART := "haul_part"
+const JOB_REPAIR_COMPONENT := "repair_component"
+const JOB_INSPECT_ROOM := "inspect_room"
+
+const ST_PENDING := "pending"
+const ST_FETCHING_PART := "fetching_part"
+const ST_HAULING := "hauling"
+const ST_WORKING := "working"
+const ST_COMPLETED := "completed"
+const ST_CANCELLED := "cancelled"
+
+const MAX_JOB_HISTORY := 48
+const DOOR_BLOCK_TIMEOUT_S := 12.0
+const REPAIR_WORK_DURATION_S := 2.0
+
+var containers: Dictionary = {} # room_id -> {max_slots: int, items: Dictionary, reserved: Dictionary}
+var room_order: Array[String] = []
+var initial_totals: Dictionary = {} # item_id -> int
+var consumed_in_repairs: Dictionary = {} # item_id -> int
+var jobs: Array[Dictionary] = []
+var next_job_id: int = 1
+var completed_hauls: int = 0
+var completed_repairs: int = 0
+var completed_inspections: int = 0
+var interrupted_hauls: int = 0
+var last_completed_inspections: Array[Dictionary] = []
+
+
+func configure(blueprint: Dictionary, p_room_order: Array[String]) -> void:
+	containers.clear()
+	room_order = p_room_order.duplicate()
+	initial_totals.clear()
+	consumed_in_repairs.clear()
+	jobs.clear()
+	next_job_id = 1
+	completed_hauls = 0
+	completed_repairs = 0
+	completed_inspections = 0
+	interrupted_hauls = 0
+	last_completed_inspections.clear()
+
+	for rid in room_order:
+		containers[rid] = {
+			"max_slots": 12,
+			"items": {},
+			"reserved": {},
+		}
+
+	var inv_raw: Variant = blueprint.get("initial_inventories", {})
+	if inv_raw is Dictionary:
+		for rid in (inv_raw as Dictionary).keys():
+			var rec: Variant = (inv_raw as Dictionary)[rid]
+			if not (rec is Dictionary):
+				continue
+			var rd := rec as Dictionary
+			if not containers.has(rid):
+				containers[rid] = {"max_slots": 24, "items": {}, "reserved": {}}
+			containers[rid]["max_slots"] = maxi(int(rd.get("max_slots", 24)), 4)
+			var items: Variant = rd.get("items", {})
+			if items is Dictionary:
+				for item_id in (items as Dictionary).keys():
+					var iid := str(item_id)
+					var qty := maxi(int((items as Dictionary)[item_id]), 0)
+					if qty > 0:
+						containers[rid]["items"][iid] = int(containers[rid]["items"].get(iid, 0)) + qty
+						initial_totals[iid] = int(initial_totals.get(iid, 0)) + qty
+
+
+func get_room_item_count(room_id: String, item_id: String) -> int:
+	if not containers.has(room_id):
+		return 0
+	return int((containers[room_id]["items"] as Dictionary).get(item_id, 0))
+
+
+func get_room_reserved_count(room_id: String, item_id: String) -> int:
+	if not containers.has(room_id):
+		return 0
+	return int((containers[room_id]["reserved"] as Dictionary).get(item_id, 0))
+
+
+func get_room_available(room_id: String, item_id: String) -> int:
+	return maxi(0, get_room_item_count(room_id, item_id) - get_room_reserved_count(room_id, item_id))
+
+
+func get_silo_available(item_id: String) -> int:
+	var tot := 0
+	for rid in room_order:
+		tot += get_room_available(rid, item_id)
+	return tot
+
+
+func get_silo_stored(item_id: String) -> int:
+	var tot := 0
+	for rid in room_order:
+		tot += get_room_item_count(rid, item_id)
+	return tot
+
+
+func get_carried_count(item_id: String, dwellers: DwellerStore) -> int:
+	if dwellers == null or dwellers.count <= 0:
+		return 0
+	var code := DwellerStore.item_id_to_code(item_id)
+	if code <= 0:
+		return 0
+	var tot := 0
+	for i in range(dwellers.count):
+		if dwellers.carrying_item_code[i] == code:
+			tot += int(dwellers.carrying_qty[i])
+	return tot
+
+
+func get_total_item_count(item_id: String, dwellers: DwellerStore) -> int:
+	return get_silo_stored(item_id) + get_carried_count(item_id, dwellers)
+
+
+func verify_conservation(dwellers: DwellerStore) -> Dictionary:
+	## Verifies total_current + consumed_in_repairs == initial_totals for every tracked item!
+	var mismatches: Array[String] = []
+	for item_id in initial_totals.keys():
+		var init_q := int(initial_totals[item_id])
+		var live_q := get_total_item_count(str(item_id), dwellers)
+		var used_q := int(consumed_in_repairs.get(item_id, 0))
+		if live_q + used_q != init_q:
+			mismatches.append("%s: live(%d)+used(%d)!=init(%d)" % [str(item_id), live_q, used_q, init_q])
+	return {"ok": mismatches.is_empty(), "mismatches": mismatches}
+
+
+func get_inventory_summary() -> Dictionary:
+	var pool: Dictionary = {}
+	for item_id in DwellerStore.ITEM_CODE_TO_ID:
+		if item_id.is_empty():
+			continue
+		pool[item_id] = get_silo_stored(item_id)
+	return pool
+
+
+func find_source_room(item_id: String, exclude_room: String = "") -> String:
+	for rid in room_order:
+		if rid == exclude_room:
+			continue
+		if get_room_available(rid, item_id) >= 1:
+			return rid
+	return ""
+
+
+func consume_item_for_repair(room_id: String, item_id: String, require_local: bool = false) -> bool:
+	## Strictly consumes 1x item_id from room_id (or nearest available container if !require_local)
+	## and records it in consumed_in_repairs for 100% discrete conservation!
+	var src := ""
+	if get_room_available(room_id, item_id) >= 1:
+		src = room_id
+	elif not require_local:
+		src = find_source_room(item_id)
+	if src.is_empty():
+		return false
+	var items: Dictionary = containers[src]["items"]
+	items[item_id] = maxi(0, int(items.get(item_id, 0)) - 1)
+	consumed_in_repairs[item_id] = int(consumed_in_repairs.get(item_id, 0)) + 1
+	return true
+
+
+func enqueue_haul_job(
+	item_id: String,
+	dst_room_id: String,
+	src_room_id: String = "",
+	dedup_key: String = ""
+) -> Dictionary:
+	if item_id.is_empty() or not containers.has(dst_room_id):
+		return {"ok": false, "error": "invalid_haul_target"}
+	var dkey := dedup_key if not dedup_key.is_empty() else "haul:%s:%s" % [item_id, dst_room_id]
+	var existing := _find_active_by_dedup(dkey)
+	if not existing.is_empty():
+		return {"ok": true, "dedup": true, "job_id": int(existing["id"])}
+
+	var src := src_room_id if (not src_room_id.is_empty() and get_room_available(src_room_id, item_id) >= 1) else find_source_room(item_id, dst_room_id)
+	if src.is_empty():
+		return {"ok": false, "error": "no_available_stock"}
+
+	var jid := next_job_id
+	next_job_id += 1
+	var job := {
+		"id": jid,
+		"kind": JOB_HAUL_PART,
+		"state": ST_PENDING,
+		"dedup_key": dkey,
+		"item_id": item_id,
+		"src_room_id": src,
+		"dst_room_id": dst_room_id,
+		"eq_id": "",
+		"comp_id": "",
+		"mode": "lockout",
+		"worker_id": -1,
+		"reserved_in_src": false,
+		"work_elapsed_s": 0.0,
+		"work_duration_s": 0.0,
+		"blocked_s": 0.0,
+		"retry_cooldown_s": 0.0,
+		"blocked_reason": "",
+	}
+	jobs.append(job)
+	_trim_history()
+	return {"ok": true, "dedup": false, "job_id": jid}
+
+
+func enqueue_repair_job(
+	ws: WorldState,
+	eq_id: String,
+	comp_id: String,
+	mode: String = "lockout"
+) -> Dictionary:
+	if ws == null or not ws.equipment.instances.has(eq_id):
+		return {"ok": false, "error": "invalid_equipment"}
+	var inst: Dictionary = ws.equipment.instances[eq_id]
+	var comps: Dictionary = inst["components"]
+	if not comps.has(comp_id):
+		return {"ok": false, "error": "invalid_component"}
+	var rid := str(inst["room_id"])
+	var part_id := str(comps[comp_id].get("repair_item", "part_relay"))
+	var dkey := "repair:%s:%s" % [eq_id, comp_id]
+	var existing := _find_active_by_dedup(dkey)
+	if not existing.is_empty():
+		return {"ok": true, "dedup": true, "job_id": int(existing["id"])}
+
+	# If part is not physically on site yet, queue a linked Porter Spine haul first!
+	if get_room_available(rid, part_id) < 1:
+		var haul_res := enqueue_haul_job(part_id, rid, "", "haul:%s:%s" % [part_id, rid])
+		if not bool(haul_res.get("ok", false)):
+			return {"ok": false, "error": "no_part_in_silo"}
+
+	var jid := next_job_id
+	next_job_id += 1
+	var job := {
+		"id": jid,
+		"kind": JOB_REPAIR_COMPONENT,
+		"state": ST_PENDING,
+		"dedup_key": dkey,
+		"item_id": part_id,
+		"src_room_id": "",
+		"dst_room_id": rid,
+		"eq_id": eq_id,
+		"comp_id": comp_id,
+		"mode": mode,
+		"worker_id": -1,
+		"reserved_in_src": false,
+		"work_elapsed_s": 0.0,
+		"work_duration_s": REPAIR_WORK_DURATION_S,
+		"blocked_s": 0.0,
+		"retry_cooldown_s": 0.0,
+		"blocked_reason": "",
+	}
+	jobs.append(job)
+	_trim_history()
+	return {"ok": true, "dedup": false, "job_id": jid}
+
+
+func enqueue_inspect_job(room_id: String, dedup_key: String = "") -> Dictionary:
+	if not containers.has(room_id):
+		return {"ok": false, "error": "invalid_room"}
+	var dkey := dedup_key if not dedup_key.is_empty() else "inspect:%s" % room_id
+	var existing := _find_active_by_dedup(dkey)
+	if not existing.is_empty():
+		return {"ok": true, "dedup": true, "job_id": int(existing["id"])}
+
+	var jid := next_job_id
+	next_job_id += 1
+	var job := {
+		"id": jid,
+		"kind": JOB_INSPECT_ROOM,
+		"state": ST_PENDING,
+		"dedup_key": dkey,
+		"item_id": "",
+		"src_room_id": "",
+		"dst_room_id": room_id,
+		"eq_id": "",
+		"comp_id": "",
+		"mode": "",
+		"worker_id": -1,
+		"reserved_in_src": false,
+		"work_elapsed_s": 0.0,
+		"work_duration_s": 1.2,
+		"blocked_s": 0.0,
+		"retry_cooldown_s": 0.0,
+		"blocked_reason": "",
+	}
+	jobs.append(job)
+	_trim_history()
+	return {"ok": true, "dedup": false, "job_id": jid}
+
+
+func cancel_job(job_id: int, dwellers: DwellerStore, reason: String = "cancelled") -> bool:
+	for job in jobs:
+		if int(job["id"]) == job_id and str(job["state"]) not in [ST_COMPLETED, ST_CANCELLED]:
+			_release_worker_and_cargo(job, dwellers, true)
+			job["state"] = ST_CANCELLED
+			job["blocked_reason"] = reason
+			return true
+	return false
+
+
+func get_active_jobs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for job in jobs:
+		if str(job["state"]) not in [ST_COMPLETED, ST_CANCELLED]:
+			out.append(job)
+	return out
+
+
+func get_job_by_id(job_id: int) -> Dictionary:
+	for job in jobs:
+		if int(job["id"]) == job_id:
+			return job
+	return {}
+
+
+func step(ws: WorldState, sim_dt: float) -> void:
+	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0:
+		return
+	var d := ws.dwellers
+	if d.count <= 0:
+		return
+
+	for job in jobs:
+		var st := str(job["state"])
+		if st == ST_COMPLETED or st == ST_CANCELLED:
+			continue
+		if float(job["retry_cooldown_s"]) > 0.0:
+			job["retry_cooldown_s"] = maxf(0.0, float(job["retry_cooldown_s"]) - sim_dt)
+			continue
+
+		var kind := str(job["kind"])
+		if kind == JOB_HAUL_PART:
+			_step_haul_job(ws, job, sim_dt)
+		elif kind == JOB_REPAIR_COMPONENT:
+			_step_repair_job(ws, job, sim_dt)
+		elif kind == JOB_INSPECT_ROOM:
+			_step_inspect_job(ws, job, sim_dt)
+
+
+func _step_haul_job(ws: WorldState, job: Dictionary, sim_dt: float) -> void:
+	var d := ws.dwellers
+	var item_id := str(job["item_id"])
+	var src_rid := str(job["src_room_id"])
+	var dst_rid := str(job["dst_room_id"])
+	var st := str(job["state"])
+
+	if st == ST_PENDING:
+		# Re-check available source room (in case an interrupted haul dropped cargo closer!)
+		if src_rid.is_empty() or get_room_available(src_rid, item_id) < 1:
+			src_rid = find_source_room(item_id, dst_rid)
+			job["src_room_id"] = src_rid
+		if src_rid.is_empty():
+			job["blocked_reason"] = "no_stock"
+			return
+		var wid := _pick_idle_worker(d, true, false, src_rid)
+		if wid < 0:
+			job["blocked_reason"] = "no_porter"
+			return
+		_reserve_in_room(src_rid, item_id, 1)
+		job["reserved_in_src"] = true
+		job["worker_id"] = wid
+		job["state"] = ST_FETCHING_PART
+		job["blocked_s"] = 0.0
+		job["blocked_reason"] = ""
+		d.active_job_id[wid] = int(job["id"])
+		d.set_worker_destination(wid, src_rid)
+		return
+
+	var wid := int(job["worker_id"])
+	if _check_worker_interrupted(ws, job, wid, sim_dt):
+		return
+
+	if st == ST_FETCHING_PART:
+		d.set_worker_destination(wid, src_rid)
+		if d.get_worker_room_id(wid) == src_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:
+			# Physical pickup: decrement room container + reservation, load onto Porter's backpack!
+			var items: Dictionary = containers[src_rid]["items"]
+			if int(items.get(item_id, 0)) < 1:
+				_release_worker_and_cargo(job, d, false)
+				job["state"] = ST_PENDING
+				return
+			items[item_id] = int(items[item_id]) - 1
+			if bool(job["reserved_in_src"]):
+				_reserve_in_room(src_rid, item_id, -1)
+				job["reserved_in_src"] = false
+			d.carrying_item_code[wid] = DwellerStore.item_id_to_code(item_id)
+			d.carrying_qty[wid] = 1
+			job["state"] = ST_HAULING
+			job["blocked_s"] = 0.0
+			d.set_worker_destination(wid, dst_rid)
+			ws.causal_log.emit_event(
+				ws.clock.sim_elapsed_seconds, ws.clock.format_label(),
+				"cargo_pickup", "info", src_rid, "",
+				"PORTER HAULING %s" % DwellerStore.item_display_name(item_id).to_upper(),
+				"%s picked up %s from %s -> climbing Spine to %s." % [
+					d.names[wid], DwellerStore.item_display_name(item_id),
+					str(ws.rooms[src_rid]["name"]), str(ws.rooms[dst_rid]["name"]),
+				]
+			)
+	elif st == ST_HAULING:
+		d.set_worker_destination(wid, dst_rid)
+		if d.get_worker_room_id(wid) == dst_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:
+			# Physical dropoff into destination room container!
+			var qty := int(d.carrying_qty[wid])
+			var code := int(d.carrying_item_code[wid])
+			var drop_item := DwellerStore.item_code_to_id(code)
+			if qty > 0 and not drop_item.is_empty():
+				var dst_items: Dictionary = containers[dst_rid]["items"]
+				dst_items[drop_item] = int(dst_items.get(drop_item, 0)) + qty
+			d.carrying_item_code[wid] = 0
+			d.carrying_qty[wid] = 0
+			d.active_job_id[wid] = -1
+			job["worker_id"] = -1
+			job["state"] = ST_COMPLETED
+			completed_hauls += 1
+			ws.causal_log.emit_event(
+				ws.clock.sim_elapsed_seconds, ws.clock.format_label(),
+				"cargo_delivered", "info", dst_rid, "",
+				"DELIVERED: %s" % DwellerStore.item_display_name(item_id).to_upper(),
+				"%s delivered %s to %s." % [
+					d.names[wid], DwellerStore.item_display_name(item_id),
+					str(ws.rooms[dst_rid]["name"]),
+				]
+			)
+
+
+func _step_repair_job(ws: WorldState, job: Dictionary, sim_dt: float) -> void:
+	var d := ws.dwellers
+	var item_id := str(job["item_id"])
+	var dst_rid := str(job["dst_room_id"])
+	var eq_id := str(job["eq_id"])
+	var comp_id := str(job["comp_id"])
+	var st := str(job["state"])
+
+	if st == ST_PENDING:
+		# Strictly wait until the required spare part is physically delivered to dst_rid!
+		if get_room_available(dst_rid, item_id) < 1:
+			enqueue_haul_job(item_id, dst_rid, "", "haul:%s:%s" % [item_id, dst_rid])
+			job["blocked_reason"] = "awaiting_part_delivery"
+			return
+		var wid := _pick_idle_worker(d, false, true, dst_rid)
+		if wid < 0:
+			job["blocked_reason"] = "no_technician"
+			return
+		_reserve_in_room(dst_rid, item_id, 1)
+		job["reserved_in_src"] = true
+		job["worker_id"] = wid
+		job["state"] = ST_WORKING
+		job["work_elapsed_s"] = 0.0
+		job["blocked_s"] = 0.0
+		job["blocked_reason"] = ""
+		d.active_job_id[wid] = int(job["id"])
+		d.set_worker_destination(wid, dst_rid)
+		return
+
+	var wid := int(job["worker_id"])
+	if _check_worker_interrupted(ws, job, wid, sim_dt):
+		return
+
+	d.set_worker_destination(wid, dst_rid)
+	if d.get_worker_room_id(wid) == dst_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:
+		job["work_elapsed_s"] = float(job["work_elapsed_s"]) + sim_dt
+		if float(job["work_elapsed_s"]) >= float(job["work_duration_s"]):
+			if bool(job["reserved_in_src"]):
+				_reserve_in_room(dst_rid, item_id, -1)
+				job["reserved_in_src"] = false
+			d.active_job_id[wid] = -1
+			job["worker_id"] = -1
+			job["state"] = ST_COMPLETED
+			completed_repairs += 1
+			var meta := {"role_id": KnowledgeStore.ROLE_ENG, "authority": "ai_dept"}
+			ws.command_bus.enqueue(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": eq_id, "isolated": true}, meta)
+			ws.command_bus.enqueue(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+				"eq_id": eq_id,
+				"comp_id": comp_id,
+				"mode": str(job.get("mode", "lockout")),
+				"require_local_part": true,
+			}, meta)
+			ws.command_bus.enqueue(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": eq_id, "isolated": false}, meta)
+			for bid in ws.power_net.tripped_breakers:
+				ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
+
+
+func _step_inspect_job(ws: WorldState, job: Dictionary, sim_dt: float) -> void:
+	var d := ws.dwellers
+	var dst_rid := str(job["dst_room_id"])
+	var st := str(job["state"])
+
+	if st == ST_PENDING:
+		var wid := _pick_idle_worker(d, false, true, dst_rid)
+		if wid < 0:
+			job["blocked_reason"] = "no_technician"
+			return
+		job["worker_id"] = wid
+		job["state"] = ST_WORKING
+		job["work_elapsed_s"] = 0.0
+		job["blocked_s"] = 0.0
+		job["blocked_reason"] = ""
+		d.active_job_id[wid] = int(job["id"])
+		d.set_worker_destination(wid, dst_rid)
+		return
+
+	var wid := int(job["worker_id"])
+	if _check_worker_interrupted(ws, job, wid, sim_dt):
+		return
+
+	d.set_worker_destination(wid, dst_rid)
+	if d.get_worker_room_id(wid) == dst_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:
+		job["work_elapsed_s"] = float(job["work_elapsed_s"]) + sim_dt
+		if float(job["work_elapsed_s"]) >= float(job["work_duration_s"]):
+			d.active_job_id[wid] = -1
+			job["worker_id"] = -1
+			job["state"] = ST_COMPLETED
+			completed_inspections += 1
+			var res := ws.knowledge.record_visual_inspection(KnowledgeStore.ROLE_ENG, dst_rid, ws)
+			last_completed_inspections.append(res)
+
+
+func _check_worker_interrupted(ws: WorldState, job: Dictionary, wid: int, sim_dt: float) -> bool:
+	var d := ws.dwellers
+	if wid < 0 or wid >= d.count:
+		_release_worker_and_cargo(job, d, false)
+		job["state"] = ST_PENDING
+		return true
+
+	# 1. Badge revoked / worker arrested mid-haul!
+	if (d.badge_flags[wid] & DwellerStore.BADGE_REVOKED) != 0:
+		var drop_rid := d.get_worker_room_id(wid)
+		_release_worker_and_cargo(job, d, true)
+		if str(job["kind"]) == JOB_HAUL_PART and not drop_rid.is_empty():
+			job["src_room_id"] = drop_rid
+		job["state"] = ST_PENDING
+		job["retry_cooldown_s"] = 2.0
+		job["blocked_reason"] = "worker_revoked"
+		interrupted_hauls += 1
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds, ws.clock.format_label(),
+			"haul_interrupted", "warn", drop_rid, "",
+			"HAUL INTERRUPTED: BADGE REVOKED",
+			"%s halted mid-task in %s; cargo safely dropped on site." % [d.names[wid], str(ws.rooms.get(drop_rid, {}).get("name", drop_rid))]
+		)
+		return true
+
+	# 2. Locked blast door blocking entry/exit beyond timeout!
+	var cur_rid := d.get_worker_room_id(wid)
+	var tgt_idx := d.target_room_idx[wid]
+	var tgt_rid := d.room_ids[tgt_idx] if tgt_idx >= 0 and tgt_idx < d.room_ids.size() else ""
+	var is_blocked := (d.current_room_idx[wid] != tgt_idx) and (ws.is_room_door_locked(cur_rid) or ws.is_room_door_locked(tgt_rid))
+	if is_blocked:
+		job["blocked_s"] = float(job["blocked_s"]) + sim_dt
+		job["blocked_reason"] = "door_locked"
+		if float(job["blocked_s"]) >= DOOR_BLOCK_TIMEOUT_S:
+			_release_worker_and_cargo(job, d, true)
+			if str(job["kind"]) == JOB_HAUL_PART and not cur_rid.is_empty():
+				job["src_room_id"] = cur_rid
+			job["state"] = ST_PENDING
+			job["retry_cooldown_s"] = 3.0
+			interrupted_hauls += 1
+			ws.causal_log.emit_event(
+				ws.clock.sim_elapsed_seconds, ws.clock.format_label(),
+				"haul_interrupted", "warn", cur_rid, "",
+				"HAUL BLOCKED BY LOCKED DOOR",
+				"%s blocked >12s at sealed door; cargo safely dropped in %s." % [d.names[wid], str(ws.rooms.get(cur_rid, {}).get("name", cur_rid))]
+			)
+			return true
+	else:
+		job["blocked_s"] = 0.0
+	return false
+
+
+func _release_worker_and_cargo(job: Dictionary, d: DwellerStore, drop_carried: bool) -> void:
+	var item_id := str(job.get("item_id", ""))
+	if bool(job.get("reserved_in_src", false)) and not item_id.is_empty():
+		var res_rid := str(job["src_room_id"]) if str(job["kind"]) == JOB_HAUL_PART else str(job["dst_room_id"])
+		_reserve_in_room(res_rid, item_id, -1)
+		job["reserved_in_src"] = false
+
+	var wid := int(job.get("worker_id", -1))
+	if wid >= 0 and wid < d.count:
+		if drop_carried and d.carrying_qty[wid] > 0:
+			var drop_rid := d.get_worker_room_id(wid)
+			var carry_item := DwellerStore.item_code_to_id(int(d.carrying_item_code[wid]))
+			if not carry_item.is_empty() and containers.has(drop_rid):
+				var dit: Dictionary = containers[drop_rid]["items"]
+				dit[carry_item] = int(dit.get(carry_item, 0)) + int(d.carrying_qty[wid])
+			d.carrying_item_code[wid] = 0
+			d.carrying_qty[wid] = 0
+		if d.active_job_id[wid] == int(job["id"]):
+			d.active_job_id[wid] = -1
+	job["worker_id"] = -1
+
+
+func _pick_idle_worker(d: DwellerStore, prefer_porter: bool, prefer_eng: bool, target_room_id: String) -> int:
+	var tgt_idx := int(d.room_id_to_idx.get(target_room_id, 0))
+	var best := -1
+	var best_score := -9999
+	for i in range(d.count):
+		if d.active_job_id[i] >= 0 or (d.badge_flags[i] & DwellerStore.BADGE_REVOKED) != 0:
+			continue
+		var score := 0
+		if prefer_porter and d.is_porter[i] == 1:
+			score += 100
+		if prefer_eng and d.department[i] == DwellerStore.DEPT_ENGINEERING:
+			score += 100
+		if d.current_room_idx[i] == tgt_idx:
+			score += 20
+		if score > best_score:
+			best_score = score
+			best = i
+	return best
+
+
+func _reserve_in_room(room_id: String, item_id: String, delta: int) -> void:
+	if not containers.has(room_id):
+		return
+	var rmap: Dictionary = containers[room_id]["reserved"]
+	rmap[item_id] = maxi(0, int(rmap.get(item_id, 0)) + delta)
+
+
+func _find_active_by_dedup(dkey: String) -> Dictionary:
+	for job in jobs:
+		if str(job.get("dedup_key", "")) == dkey and str(job["state"]) not in [ST_COMPLETED, ST_CANCELLED]:
+			return job
+	return {}
+
+
+func _trim_history() -> void:
+	while jobs.size() > MAX_JOB_HISTORY:
+		var removed := false
+		for i in range(jobs.size()):
+			if str(jobs[i]["state"]) in [ST_COMPLETED, ST_CANCELLED]:
+				jobs.remove_at(i)
+				removed = true
+				break
+		if not removed:
+			break
+
+
+func to_dict() -> Dictionary:
+	return {
+		"room_order": room_order.duplicate(),
+		"containers": containers.duplicate(true),
+		"initial_totals": initial_totals.duplicate(true),
+		"consumed_in_repairs": consumed_in_repairs.duplicate(true),
+		"jobs": jobs.duplicate(true),
+		"next_job_id": next_job_id,
+		"completed_hauls": completed_hauls,
+		"completed_repairs": completed_repairs,
+		"completed_inspections": completed_inspections,
+		"interrupted_hauls": interrupted_hauls,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	room_order.clear()
+	for r in data.get("room_order", []):
+		room_order.append(str(r))
+	containers = (data.get("containers", {}) as Dictionary).duplicate(true)
+	initial_totals = (data.get("initial_totals", {}) as Dictionary).duplicate(true)
+	consumed_in_repairs = (data.get("consumed_in_repairs", {}) as Dictionary).duplicate(true)
+	jobs.clear()
+	for j in data.get("jobs", []):
+		if j is Dictionary:
+			jobs.append((j as Dictionary).duplicate(true))
+	next_job_id = int(data.get("next_job_id", 1))
+	completed_hauls = int(data.get("completed_hauls", 0))
+	completed_repairs = int(data.get("completed_repairs", 0))
+	completed_inspections = int(data.get("completed_inspections", 0))
+	interrupted_hauls = int(data.get("interrupted_hauls", 0))
+	last_completed_inspections.clear()

@@ -36,20 +36,23 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 
 	var comp: Dictionary = comps[comp_id]
 	var part_id := str(comp.get("repair_item", "part_relay"))
+	var room_id := str(inst["room_id"])
 	var consume_part := bool(p.get("consume_part", not ws.dev_lab_enabled))
+	var require_local := bool(p.get("require_local_part", false))
 	if consume_part:
-		var have := int(ws.systemic_inventory.get(part_id, 0))
-		if have <= 0:
+		if not ws.logistics.consume_item_for_repair(room_id, part_id, require_local):
+			var p_name := DwellerStore.item_display_name(part_id)
+			var r_name := str(ws.rooms.get(room_id, {}).get("name", room_id))
 			ws.last_repair_feedback = {
 				"ok": false,
 				"eq_id": eq_id,
 				"comp_id": comp_id,
-				"reason": "missing_part",
+				"reason": "part_not_in_room" if require_local else "missing_part",
 				"part_id": part_id,
-				"message": "No %s left in Supply Bay stock!" % part_id,
+				"message": "No %s on site in %s — dispatch a Porter to haul one from Supply Bay first!" % [p_name, r_name] if require_local else "No %s left in Silo stock!" % p_name,
 			}
 			return false
-		ws.systemic_inventory[part_id] = have - 1
+		ws.systemic_inventory = ws.logistics.get_inventory_summary()
 
 	var was_healthy := str(comp["fault_state"]) == EquipmentStore.COMP_NOMINAL and float(comp["health"]) >= 80.0
 	var is_live_energized := (not bool(inst["isolated"])) and (
@@ -289,6 +292,39 @@ static func handle_request_eng_power(ws: WorldState, p: Dictionary) -> bool:
 		rid
 	)
 	return true
+
+
+static func handle_dispatch_haul_part(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var item_id := str(p.get("item_id", "part_seal"))
+	var dst_rid := str(p.get("to_room_id", ""))
+	var src_rid := str(p.get("from_room_id", ""))
+	var res := ws.logistics.enqueue_haul_job(item_id, dst_rid, src_rid)
+	if bool(res.get("ok", false)):
+		ws.systemic_inventory = ws.logistics.get_inventory_summary()
+		return true
+	return false
+
+
+static func handle_dispatch_repair_job(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var eq_id := str(p.get("eq_id", ""))
+	var comp_id := str(p.get("comp_id", ""))
+	var mode := str(p.get("mode", "lockout"))
+	var res := ws.logistics.enqueue_repair_job(ws, eq_id, comp_id, mode)
+	return bool(res.get("ok", false))
+
+
+static func handle_cancel_work_job(ws: WorldState, p: Dictionary) -> bool:
+	if not ws.blueprint_mode:
+		return false
+	var jid := int(p.get("job_id", -1))
+	var ok := ws.logistics.cancel_job(jid, ws.dwellers, str(p.get("reason", "cancelled")))
+	if ok:
+		ws.systemic_inventory = ws.logistics.get_inventory_summary()
+	return ok
 
 
 static func track_causal_events(ws: WorldState) -> void:

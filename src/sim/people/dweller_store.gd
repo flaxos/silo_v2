@@ -78,6 +78,30 @@ var discretion: PackedByteArray = PackedByteArray()
 var ambition: PackedByteArray = PackedByteArray()
 var role_flags: PackedByteArray = PackedByteArray()
 
+# V3-3 compact physical logistics columns (ADR-032: 1 int + 2 bytes per dweller, zero extra SceneTree nodes!)
+const ITEM_CODE_TO_ID: Array[String] = [
+	"",
+	"part_seal",
+	"part_relay",
+	"part_coil",
+	"crate_rations",
+	"kit_medical",
+	"scrap_stock",
+]
+const ITEM_SHORT_TAGS: Array[String] = ["", "SEAL", "RELAY", "COIL", "RAT", "MED", "SCRAP"]
+const ITEM_DISPLAY_NAMES: Dictionary = {
+	"part_seal": "Impeller Seal",
+	"part_relay": "Spare Relay",
+	"part_coil": "Motor Coil",
+	"crate_rations": "Ration Crate",
+	"kit_medical": "Medical Kit",
+	"scrap_stock": "Scrap Stock",
+}
+
+var active_job_id: PackedInt32Array = PackedInt32Array() # -1 = no logistics job
+var carrying_item_code: PackedByteArray = PackedByteArray() # 0 = empty, 1..6 = ITEM_CODE_TO_ID index
+var carrying_qty: PackedByteArray = PackedByteArray() # 0 = empty, >0 = discrete carried count
+
 # Per-room aggregated counts updated each tick (no per-frame dictionary churn)
 var room_occupant_counts: PackedInt32Array = PackedInt32Array()
 var room_staff_counts: PackedInt32Array = PackedInt32Array()
@@ -431,6 +455,8 @@ func step_simulation(
 	var arr_rumor := rumor_id
 	var arr_b_room := last_badge_room_idx
 	var arr_b_cyc := last_badge_cycle
+	var arr_job := active_job_id
+	var has_jobs := arr_job.size() == count
 	var arr_occ := room_occupant_counts
 	var arr_staff := room_staff_counts
 	var arr_gsum := room_grievance_sum
@@ -468,7 +494,11 @@ func step_simulation(
 				var locked_g := arr_griev[i] + cycle_dt * 18.0
 				arr_griev[i] = 100.0 if locked_g > 100.0 else locked_g
 			else:
-				prog += (porter_step if porter else base_step)
+				var move_step := (porter_step if porter else base_step)
+				if has_jobs and arr_job[i] >= 0:
+					# Dispatched logistics hauls & tech dispatches move briskly along the Spine (~4.0s/trip)
+					move_step = maxf(move_step, cycle_dt * 30.0)
+				prog += move_step
 				if prog >= 1.0:
 					cur = tgt
 					arr_cur[i] = cur
@@ -488,27 +518,31 @@ func step_simulation(
 								_porter_deliveries_rations += 1
 				arr_prog[i] = prog
 		else:
-			var desired := cur
-			if room_hazard[cur] == 1 and room_locked[cur] == 0:
-				desired = arr_home[i] if cur != arr_home[i] else arr_cant[i]
-			elif porter and porter_bias == 3:
-				desired = arr_home[i]
-			elif porter and not revoked:
-				if porter_can_roam:
-					var pick := porter_pool[raw_rng.randi_range(0, porter_pool_len - 1)]
-					if pick == cur:
-						pick = porter_pool[(raw_rng.randi_range(1, porter_pool_len - 1)) % porter_pool_len]
-					desired = pick
+			if has_jobs and arr_job[i] >= 0:
+				# Assigned logistics worker awaits next waypoint or work completion from LogisticsSim
+				pass
 			else:
-				var sg := arr_shift[i]
-				var stg := s0_stage if sg == 0 else (s1_stage if sg == 1 else s2_stage)
-				desired = arr_work[i] if stg == 0 else (arr_cant[i] if stg == 1 else arr_home[i])
-				if revoked and desired == arr_work[i]:
+				var desired := cur
+				if room_hazard[cur] == 1 and room_locked[cur] == 0:
+					desired = arr_home[i] if cur != arr_home[i] else arr_cant[i]
+				elif porter and porter_bias == 3:
 					desired = arr_home[i]
+				elif porter and not revoked:
+					if porter_can_roam:
+						var pick := porter_pool[raw_rng.randi_range(0, porter_pool_len - 1)]
+						if pick == cur:
+							pick = porter_pool[(raw_rng.randi_range(1, porter_pool_len - 1)) % porter_pool_len]
+						desired = pick
+				else:
+					var sg := arr_shift[i]
+					var stg := s0_stage if sg == 0 else (s1_stage if sg == 1 else s2_stage)
+					desired = arr_work[i] if stg == 0 else (arr_cant[i] if stg == 1 else arr_home[i])
+					if revoked and desired == arr_work[i]:
+						desired = arr_home[i]
 
-			if desired != cur and room_locked[cur] == 0 and room_locked[desired] == 0:
-				arr_tgt[i] = desired
-				arr_prog[i] = 0.0
+				if desired != cur and room_locked[cur] == 0 and room_locked[desired] == 0:
+					arr_tgt[i] = desired
+					arr_prog[i] = 0.0
 
 		var g_val := arr_griev[i]
 
@@ -881,6 +915,83 @@ func _allocate_arrays(n: int) -> void:
 	discretion.resize(n)
 	ambition.resize(n)
 	role_flags.resize(n)
+	active_job_id.resize(n)
+	carrying_item_code.resize(n)
+	carrying_qty.resize(n)
+	active_job_id.fill(-1)
+	carrying_item_code.fill(0)
+	carrying_qty.fill(0)
+
+
+static func item_id_to_code(item_id: String) -> int:
+	var idx := ITEM_CODE_TO_ID.find(item_id)
+	return idx if idx > 0 else 0
+
+
+static func item_code_to_id(code: int) -> String:
+	if code > 0 and code < ITEM_CODE_TO_ID.size():
+		return ITEM_CODE_TO_ID[code]
+	return ""
+
+
+static func item_display_name(item_id: String) -> String:
+	return str(ITEM_DISPLAY_NAMES.get(item_id, item_id))
+
+
+func set_worker_destination(dweller_id: int, room_id: String) -> bool:
+	if dweller_id < 0 or dweller_id >= count or not room_id_to_idx.has(room_id):
+		return false
+	var ridx := int(room_id_to_idx[room_id])
+	if current_room_idx[dweller_id] == ridx:
+		target_room_idx[dweller_id] = ridx
+		travel_progress[dweller_id] = 1.0
+		return true
+	if target_room_idx[dweller_id] != ridx:
+		target_room_idx[dweller_id] = ridx
+		travel_progress[dweller_id] = 0.0
+	return true
+
+
+func get_worker_room_id(dweller_id: int) -> String:
+	if dweller_id < 0 or dweller_id >= count:
+		return ""
+	var ridx := current_room_idx[dweller_id]
+	return room_ids[ridx] if ridx >= 0 and ridx < room_ids.size() else ""
+
+
+func rebuild_systemic_porter_pools(rooms_dict: Dictionary) -> void:
+	## Deterministic semantic porter-pool rebuild for SaveManager v2 blueprint restoration.
+	var num_rooms := room_ids.size()
+	if num_rooms <= 0 or room_id_to_idx.has("l03_it_core"):
+		return
+	var sem_homes: Array[int] = []
+	var sem_works: Array[int] = []
+	var sem_supply: Array[int] = []
+	for r_i in range(num_rooms):
+		var rd: Dictionary = rooms_dict.get(room_ids[r_i], {})
+		var rtags: Array = rd.get("tags", [])
+		if "housing" in rtags or "hab_mid" in rtags:
+			sem_homes.append(r_i)
+		if "supply_warehouse" in rtags or "porter_hub" in rtags:
+			sem_supply.append(r_i)
+			sem_works.append(r_i)
+		elif not ("housing" in rtags):
+			sem_works.append(r_i)
+	if sem_homes.is_empty():
+		sem_homes.append(0)
+	if sem_works.is_empty():
+		for r_i in range(num_rooms):
+			sem_works.append(r_i)
+	_porter_stops_all.clear()
+	for r_i in range(num_rooms):
+		_porter_stops_all.append(r_i)
+	_porter_stops_parts = PackedInt32Array(sem_works)
+	_porter_stops_rations = PackedInt32Array(sem_homes + sem_supply)
+	_room_is_parts_stop.resize(num_rooms)
+	_room_is_ration_stop.resize(num_rooms)
+	_room_is_parts_stop.fill(0)
+	_room_is_ration_stop.fill(0)
+	_room_stress_buf.resize(num_rooms)
 
 
 func _build_porter_pools() -> void:

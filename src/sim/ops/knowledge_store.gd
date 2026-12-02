@@ -573,3 +573,38 @@ static func _det_jitter(key: String, bucket: int, amp: float) -> float:
 	var h := absi((key + ":" + str(bucket)).hash()) % 1000
 	var norm := (float(h) / 500.0) - 1.0
 	return norm * amp
+
+
+func to_dict() -> Dictionary:
+	return {
+		"beliefs": beliefs.duplicate(true),
+		"signed_reports": signed_reports.duplicate(true),
+		"informant_intel": informant_intel.duplicate(true),
+		"eng_inspected_rooms": eng_inspected_rooms.duplicate(true),
+		"next_report_seq": next_report_seq,
+		"discrepancies_detected": discrepancies_detected,
+		"eng_trust_in_it": eng_trust_in_it,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	reset()
+	var b: Variant = data.get("beliefs", {})
+	if b is Dictionary:
+		beliefs = (b as Dictionary).duplicate(true)
+		if not beliefs.has(ROLE_IT):
+			beliefs[ROLE_IT] = {}
+		if not beliefs.has(ROLE_ENG):
+			beliefs[ROLE_ENG] = {}
+	for rep in data.get("signed_reports", []):
+		if rep is Dictionary:
+			signed_reports.append((rep as Dictionary).duplicate(true))
+	var ii: Variant = data.get("informant_intel", {})
+	if ii is Dictionary:
+		informant_intel = (ii as Dictionary).duplicate(true)
+	var eir: Variant = data.get("eng_inspected_rooms", {})
+	if eir is Dictionary:
+		eng_inspected_rooms = (eir as Dictionary).duplicate(true)
+	next_report_seq = maxi(1, int(data.get("next_report_seq", 1)))
+	discrepancies_detected = int(data.get("discrepancies_detected", 0))
+	eng_trust_in_it = float(data.get("eng_trust_in_it", 72.0))

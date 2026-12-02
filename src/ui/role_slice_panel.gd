@@ -15,6 +15,7 @@ var _role_banner: Label
 var _metrics_rt: RichTextLabel
 var _selection_box: VBoxContainer
 var _disclosure_box: VBoxContainer
+var _logistics_rt: RichTextLabel
 var _partner_rt: RichTextLabel
 var _causal_rt: RichTextLabel
 var _close_btn: Button
@@ -82,6 +83,15 @@ func setup() -> void:
 	_selection_box.add_theme_constant_override("separation", 6)
 	body.add_child(_selection_box)
 
+	var l_card := SiloUITheme.make_card(SiloUITheme.COL_OK)
+	body.add_child(l_card)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	l_card.add_child(lv)
+	lv.add_child(SiloUITheme.make_section_header("▣", "SPINE LOGISTICS & WAREHOUSE", SiloUITheme.COL_OK, "item_part_seal"))
+	_logistics_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	lv.add_child(_logistics_rt)
+
 	var p_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
 	body.add_child(p_card)
 	var pv := VBoxContainer.new()
@@ -105,7 +115,24 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 	if not _built or ws == null or not ws.blueprint_mode:
 		return
 	var is_it := ws.active_role_id == KnowledgeStore.ROLE_IT
-	if is_it:
+	var is_obs := ws.active_role_id == KnowledgeStore.ROLE_OBSERVER
+	if is_obs:
+		_hdr_lbl.text = "OBSERVER AI // AUTONOMOUS BASELINE"
+		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_OK)
+		_role_banner.text = "Zero-player autonomous simulation: watch Head of IT AI and Chief Engineer AI trace links, haul spare parts down the Spine, and stabilize Sub-Sector 06."
+		var online_e := ws.data_net.get_online_edge_count()
+		var total_e := ws.data_net.edges.size()
+		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s" % [
+			SiloUITheme.bb_icon("power", 15, SiloUITheme.HEX_AMBER_HDR),
+			SiloUITheme.bb_kv("Power", "%.0f/%.0f MW" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw], SiloUITheme.HEX_OK if ws.power_net.tripped_breakers.is_empty() else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_icon("habitat", 15, SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
+			SiloUITheme.bb_kv("Avg Air", "%d%%" % int(round(ws.atmosphere.avg_air_quality_pct)), SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
+			SiloUITheme.bb_icon("monitor", 15, SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_kv("Data Links", "%d/%d" % [online_e, total_e], SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_icon("item_part_seal", 15, SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_kv("Spine Hauls", "%d done" % ws.logistics.completed_hauls, SiloUITheme.HEX_OK),
+		]
+	elif is_it:
 		_hdr_lbl.text = "HEAD OF IT // TELEMETRY & DISCLOSURE"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
 		_role_banner.text = "Authority: Data Trunks, CCTV, Informants & Reports. You cannot flip breakers or swap hardware — steer Engineering through what they believe."
@@ -124,20 +151,59 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 	else:
 		_hdr_lbl.text = "CHIEF ENGINEER // GRID & MACHINERY"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
-		_role_banner.text = "Authority: Breakers, Safe Lockout, Equipment Workbench & Crew Walkthroughs. Diagnose physical symptoms — IT controls data trunks."
-		var seals := int(ws.systemic_inventory.get("part_seal", 0))
-		var relays := int(ws.systemic_inventory.get("part_relay", 0))
-		var coils := int(ws.systemic_inventory.get("part_coil", 0))
+		_role_banner.text = "Authority: Breakers, Safe Lockout, Porter Hauls & Equipment Workbench. Diagnose physical symptoms — IT controls data trunks."
+		var seals := ws.logistics.get_silo_stored("part_seal")
+		var relays := ws.logistics.get_silo_stored("part_relay")
+		var coils := ws.logistics.get_silo_stored("part_coil")
 		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s" % [
 			SiloUITheme.bb_icon("power", 15, SiloUITheme.HEX_AMBER_HDR),
 			SiloUITheme.bb_kv("Power", "%.0f/%.0f MW" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw], SiloUITheme.HEX_OK if ws.power_net.tripped_breakers.is_empty() else SiloUITheme.HEX_CRIT),
 			SiloUITheme.bb_icon("habitat", 15, SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
 			SiloUITheme.bb_kv("Avg Air", "%d%%" % int(round(ws.atmosphere.avg_air_quality_pct)), SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
-			SiloUITheme.bb_icon("parts", 15, SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_icon("item_part_seal", 15, SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_kv("Spares", "%d Seal · %d Relay · %d Coil" % [seals, relays, coils], SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_icon("population", 15, SiloUITheme.metric_hex(ws.eng_standing, true)),
 			SiloUITheme.bb_kv("Standing", "%d%%" % int(round(ws.eng_standing)), SiloUITheme.metric_hex(ws.eng_standing, true)),
 		]
+
+	# Live Spine Logistics & Warehouse readout (plain English!)
+	var sup_seals := ws.logistics.get_room_item_count("r_supply_bay", "part_seal")
+	var sup_relays := ws.logistics.get_room_item_count("r_supply_bay", "part_relay")
+	var sup_coils := ws.logistics.get_room_item_count("r_supply_bay", "part_coil")
+	var sc_seals := ws.logistics.get_room_item_count("r_scrubber_bay", "part_seal")
+	var log_lines: Array[String] = [
+		"%s Supply Bay: [b]%d[/b] Seals · %s [b]%d[/b] Relays · %s [b]%d[/b] Coils" % [
+			SiloUITheme.bb_icon("item_part_seal", 14, SiloUITheme.HEX_AMBER_HDR), sup_seals,
+			SiloUITheme.bb_icon("item_part_relay", 14, SiloUITheme.HEX_INTEL), sup_relays,
+			SiloUITheme.bb_icon("item_part_coil", 14, SiloUITheme.HEX_PROSE), sup_coils,
+		],
+		"Air Scrubber Bay On-Site: [b][color=%s]%d Impeller Seal(s)[/color][/b]  ·  Completed Hauls: [b]%d[/b]" % [
+			SiloUITheme.HEX_OK if sc_seals > 0 else SiloUITheme.HEX_MUTED, sc_seals, ws.logistics.completed_hauls,
+		],
+	]
+	var act_jobs := ws.logistics.get_active_jobs()
+	if act_jobs.is_empty():
+		log_lines.append("[color=%s]No active Porter Spine hauls or repair dispatches.[/color]" % SiloUITheme.HEX_MUTED)
+	else:
+		for aj in act_jobs:
+			var wid := int(aj.get("worker_id", -1))
+			var wn := ws.dwellers.names[wid] if wid >= 0 and wid < ws.dwellers.count else "Unassigned"
+			var dst_n := str(ws.rooms.get(str(aj["dst_room_id"]), {}).get("name", "Bay"))
+			var prog_pct := int(round(ws.dwellers.travel_progress[wid] * 100.0)) if wid >= 0 and wid < ws.dwellers.count else 0
+			if str(aj["kind"]) == LogisticsSim.JOB_HAUL_PART:
+				var iname := DwellerStore.item_display_name(str(aj["item_id"]))
+				log_lines.append("[color=%s][b]HAUL:[/b] %s carrying %s -> %s (%s %d%%)[/color]" % [
+					SiloUITheme.HEX_AMBER_HDR, wn, iname, dst_n, str(aj["state"]).replace("_", " "), prog_pct,
+				])
+			elif str(aj["kind"]) == LogisticsSim.JOB_REPAIR_COMPONENT:
+				log_lines.append("[color=%s][b]REPAIR:[/b] %s @ %s (%s)[/color]" % [
+					SiloUITheme.HEX_OK, wn, dst_n, str(aj["state"]).replace("_", " "),
+				])
+			else:
+				log_lines.append("[color=%s][b]WALKTHROUGH:[/b] %s -> %s (%d%%)[/color]" % [
+					SiloUITheme.HEX_INTEL, wn, dst_n, prog_pct,
+				])
+	_logistics_rt.text = "\n".join(log_lines)
 
 	# Counterpart AI department status
 	var rep := ws.knowledge.get_latest_report_for(KnowledgeStore.ROLE_ENG)
@@ -148,11 +214,18 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			str(rep["choice"]).to_upper(),
 			" (AUDIT DISCREPANCY!)" if bool(rep.get("discrepancy_found", false)) else "",
 		]
-	_partner_rt.text = "[b]%s AI:[/b] %s%s" % [
-		"Chief Engineer" if is_it else "Head of IT",
-		ws.dept_ai.status_text,
-		rep_line,
-	]
+	if is_obs:
+		_partner_rt.text = "[b]Head of IT AI:[/b] %s\n[b]Chief Engineer AI:[/b] %s%s" % [
+			ws.dept_ai.it_status_text,
+			ws.dept_ai.eng_status_text,
+			rep_line,
+		]
+	else:
+		_partner_rt.text = "[b]%s AI:[/b] %s%s" % [
+			"Chief Engineer" if is_it else "Head of IT",
+			ws.dept_ai.status_text,
+			rep_line,
+		]
 
 	# Linked Causal Event Chain (epistemically filtered so Head of IT never sees hidden faults behind dead links!)
 	var recent := ws.causal_log.get_recent(8)
@@ -178,7 +251,7 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		_causal_rt.text = "\n".join(lines)
 
 	# Only rebuild interactive button cards when state signature / selection meaningfully changed
-	var rkey := "%s|%s|%s|%d|%d|%d|%d|%d" % [
+	var rkey := "%s|%s|%s|%d|%d|%d|%d|%d|%d" % [
 		ws.active_role_id,
 		selected_eq_id,
 		selected_room_id,
@@ -186,6 +259,7 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		ws.power_net.tripped_breakers.size(),
 		ws.knowledge.signed_reports.size(),
 		ws.knowledge.informant_intel.size(),
+		ws.logistics.get_room_available("r_scrubber_bay", "part_seal") + ws.logistics.get_active_jobs().size() * 10,
 		int(ws.habitat.it_compute >= 6.0) * 2 + int(ws.habitat.it_compute >= 8.0),
 	]
 	if force_rebuild or rkey != _last_refresh_key:
@@ -201,6 +275,8 @@ func _rebuild_role_actions(ws: WorldState, selected_eq_id: String, selected_room
 		_selection_box.remove_child(c)
 		c.queue_free()
 
+	if ws.active_role_id == KnowledgeStore.ROLE_OBSERVER:
+		return
 	if ws.active_role_id == KnowledgeStore.ROLE_IT:
 		_build_it_cards(ws, selected_eq_id, selected_room_id)
 	else:
@@ -263,14 +339,14 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 		b_tr.pressed.connect(func() -> void: trace_signal_requested.emit("eq_scrubber_01"))
 		bv.add_child(b_tr)
 
-		var b_rel := SiloUITheme.make_btn("REMOTE RELAY RESET: EQ_RELAY_L03 (8 CMP)", SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META, "Spend 8 IT Compute to re-sync Spine Data Trunk Relay L03 and lift the blind spot.")
+		var b_rel := SiloUITheme.make_btn("RESTORE SPINE DATA RELAY (8 COMPUTE)", SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META, "Spend 8 IT Compute to re-sync the broken Spine Data Relay and lift the blind spot.")
 		b_rel.disabled = ws.habitat.it_compute < SystemicOps.RELAY_REPAIR_COMPUTE_COST
 		b_rel.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
 		)
 		bv.add_child(b_rel)
 
-		var b_inf := SiloUITheme.make_btn("QUERY INFORMANT IN SCRUBBER BAY (6 CMP)", SiloUITheme.COL_AMBER_HDR, 40.0, SiloUITheme.FS_META, "Bypass the dead data trunk by paying an informant for human-eyes status in Scrubber Bay.")
+		var b_inf := SiloUITheme.make_btn("ASK INFORMANT IN AIR SCRUBBER BAY (6 COMPUTE)", SiloUITheme.COL_AMBER_HDR, 40.0, SiloUITheme.FS_META, "Bypass the dead data trunk by paying an informant for human-eyes status in Air Scrubber Bay.")
 		b_inf.disabled = ws.habitat.it_compute < SystemicOps.INFORMANT_QUERY_COMPUTE_COST
 		b_inf.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_QUERY_INFORMANT, {"room_id": "r_scrubber_bay"})
@@ -325,7 +401,8 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 	if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
 		var drole := str(ws.equipment.instances[selected_eq_id].get("data_role", "none"))
 		if drole in ["bus", "leaf"] and not ws.data_net.is_equipment_online(selected_eq_id):
-			var b_fix := SiloUITheme.make_btn("REMOTE RESET %s (8 CMP)" % selected_eq_id.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META)
+			var eq_plain := str(ws.equipment.instances[selected_eq_id].get("name", "Data Relay"))
+			var b_fix := SiloUITheme.make_btn("RESTORE %s (8 COMPUTE)" % eq_plain.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META)
 			b_fix.disabled = ws.habitat.it_compute < SystemicOps.RELAY_REPAIR_COMPUTE_COST
 			var cap_eq := selected_eq_id
 			b_fix.pressed.connect(func() -> void:
@@ -335,14 +412,19 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 
 
 func _build_engineer_cards(ws: WorldState, selected_eq_id: String, selected_room_id: String) -> void:
-	# 1. Quick Switchboard & Life-Support Deck (1-tap access on Desktop & Android!)
+	# 1. Quick Switchboard, Porter Haul & Life-Support Deck (1-tap access on Desktop & Android!)
 	var qcard := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
 	_disclosure_box.add_child(qcard)
 	var qv := VBoxContainer.new()
 	qv.add_theme_constant_override("separation", 6)
 	qcard.add_child(qv)
-	qv.add_child(SiloUITheme.make_section_header("⚡", "QUICK SWITCHBOARD & WORKBENCH", SiloUITheme.COL_AMBER_HDR, "power"))
+	qv.add_child(SiloUITheme.make_section_header("⚡", "QUICK SWITCHBOARD & SPINE HAUL", SiloUITheme.COL_AMBER_HDR, "power"))
 
+	var breaker_labels := {
+		"eq_breaker_main": "Main Power Breaker",
+		"eq_breaker_life": "Life-Support Breaker",
+		"eq_breaker_ops": "Operations Breaker",
+	}
 	for bid: String in ["eq_breaker_main", "eq_breaker_life", "eq_breaker_ops"]:
 		if not ws.equipment.instances.has(bid):
 			continue
@@ -350,9 +432,9 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, selected_room
 		var tripped := bool(bv.get("breaker_tripped", false))
 		var closed := bool(bv.get("breaker_closed", true))
 		var load_mw := float(bv.get("load_mw", 0.0))
-		var tag := "TRIPPED! TAP TO RESET" if tripped else ("OPEN — TAP TO CLOSE" if not closed else "CLOSED (%.1f MW) — OPEN" % load_mw)
+		var tag := "TRIPPED! TAP TO RESET" if tripped else ("OPEN — TAP TO CLOSE" if not closed else "CLOSED (%.1f MW)" % load_mw)
 		var col := SiloUITheme.COL_CRIT_BORDER if tripped else (SiloUITheme.COL_WARN if not closed else SiloUITheme.COL_OK)
-		var b_br := SiloUITheme.make_btn("%s: %s" % [bid.replace("eq_breaker_", "").to_upper(), tag], col, 40.0, SiloUITheme.FS_META, "Flip or reset this physical switchboard breaker.", "power")
+		var b_br := SiloUITheme.make_btn("%s: %s" % [str(breaker_labels.get(bid, "Breaker")).to_upper(), tag], col, 40.0, SiloUITheme.FS_META, "Flip or reset this physical switchboard breaker.", "power")
 		var cap_b := bid
 		b_br.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": cap_b})
@@ -360,7 +442,21 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, selected_room
 		qv.add_child(b_br)
 
 	if ws.equipment.instances.has("eq_scrubber_01"):
-		var b_sc := SiloUITheme.make_btn("OPEN SCRUBBER WORKBENCH (DIAGNOSE · 0.25x)", SiloUITheme.COL_AMBER_HDR, 44.0, SiloUITheme.FS_BODY, "Inspect Sector 6 Air Scrubber symptoms, engage Safe Lockout, and swap failing parts.", "parts")
+		var has_local_seal := ws.logistics.get_room_available("r_scrubber_bay", "part_seal") > 0
+		var b_haul := SiloUITheme.make_btn(
+			"IMPELLER SEAL ON SITE — READY TO SWAP" if has_local_seal else "SEND PORTER: HAUL IMPELLER SEAL TO SCRUBBER BAY",
+			SiloUITheme.COL_OK if has_local_seal else SiloUITheme.COL_INTEL,
+			40.0, SiloUITheme.FS_META,
+			"Dispatch a Porter to grab an Impeller Seal from Supply Bay and carry it down the Spine stairs to Air Scrubber Bay.",
+			"item_part_seal"
+		)
+		b_haul.disabled = has_local_seal or ws.logistics.get_silo_available("part_seal") <= 0
+		b_haul.pressed.connect(func() -> void:
+			command_requested.emit(WorldState.CMD_DISPATCH_HAUL_PART, {"item_id": "part_seal", "to_room_id": "r_scrubber_bay"})
+		)
+		qv.add_child(b_haul)
+
+		var b_sc := SiloUITheme.make_btn("OPEN AIR SCRUBBER WORKBENCH (0.25x FOCUS)", SiloUITheme.COL_AMBER_HDR, 44.0, SiloUITheme.FS_BODY, "Inspect Air Scrubber symptoms, engage Safe Lockout, and swap failing parts.", "parts")
 		b_sc.pressed.connect(func() -> void: open_workbench_requested.emit("eq_scrubber_01"))
 		qv.add_child(b_sc)
 
@@ -375,21 +471,20 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, selected_room
 	if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
 		var ev := ws.get_role_view(KnowledgeStore.ROLE_ENG, selected_eq_id)
 		var ert := SiloUITheme.make_rich(SiloUITheme.FS_META)
-		ert.text = "[b]%s[/b] (%s)\n%s\n%s" % [
+		ert.text = "[b]%s[/b]\n%s\n%s" % [
 			str(ev.get("name", selected_eq_id)),
-			selected_eq_id,
 			SiloUITheme.bb_kv("State", str(ev.get("operational_state", "")).to_upper(), SiloUITheme.HEX_AMBER_HDR),
 			SiloUITheme.bb_kv("Power Ratio", "%d%%" % int(round(float(ev.get("powered_ratio", 0.0)) * 100.0)), SiloUITheme.HEX_OK if float(ev.get("powered_ratio", 0.0)) >= 0.9 else SiloUITheme.HEX_CRIT),
 		]
 		sv.add_child(ert)
 
-		var b_wb := SiloUITheme.make_btn("OPEN EQUIPMENT CUTAWAY WORKBENCH (0.25x)", SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_META, "Open tactile cutaway diagnostics for %s." % selected_eq_id, "parts")
+		var b_wb := SiloUITheme.make_btn("OPEN EQUIPMENT WORKBENCH (0.25x FOCUS)", SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_META, "Open tactile cutaway diagnostics for this machine.", "parts")
 		var cap_e := selected_eq_id
 		b_wb.pressed.connect(func() -> void: open_workbench_requested.emit(cap_e))
 		sv.add_child(b_wb)
 
 		var is_iso := bool(ev.get("isolated", false))
-		var b_iso := SiloUITheme.make_btn("RELEASE LOCKOUT" if is_iso else "ENGAGE LOCKOUT (ISOLATE)", SiloUITheme.COL_WARN, 38.0, SiloUITheme.FS_META)
+		var b_iso := SiloUITheme.make_btn("RELEASE SAFETY LOCKOUT" if is_iso else "ENGAGE SAFETY LOCKOUT", SiloUITheme.COL_WARN, 38.0, SiloUITheme.FS_META)
 		b_iso.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": cap_e, "isolated": not is_iso})
 		)
@@ -399,7 +494,8 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, selected_room
 	if rid.is_empty() and not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
 		rid = str(ws.equipment.instances[selected_eq_id]["room_id"])
 	if not rid.is_empty() and ws.rooms.has(rid):
-		var b_insp := SiloUITheme.make_btn("CREW WALKTHROUGH: %s (AUDIT)" % rid.to_upper(), SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META, "Physically inspect bay to verify equipment & expose any false IT report.")
+		var r_plain := str(ws.rooms[rid].get("name", rid))
+		var b_insp := SiloUITheme.make_btn("CREW WALKTHROUGH: %s" % r_plain.to_upper(), SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META, "Physically inspect this bay to verify equipment and expose any false IT report.")
 		var cap_r := rid
 		b_insp.pressed.connect(func() -> void:
 			command_requested.emit(WorldState.CMD_DISPATCH_ENG_INSPECT, {"room_id": cap_r})

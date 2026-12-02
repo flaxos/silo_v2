@@ -416,3 +416,39 @@ static func _classify_comp_health(h: float) -> String:
 	if h < DEGRADED_HEALTH_THRESHOLD:
 		return COMP_DEGRADED
 	return COMP_NOMINAL
+
+
+func to_dict() -> Dictionary:
+	var inst_ser: Dictionary = {}
+	for iid in order:
+		var cp: Dictionary = (instances[iid] as Dictionary).duplicate(true)
+		var lp: Vector2 = cp.get("local_pos", Vector2.ZERO)
+		cp["local_pos"] = [lp.x, lp.y]
+		inst_ser[iid] = cp
+	return {
+		"order": order.duplicate(),
+		"instances": inst_ser,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	order.clear()
+	instances.clear()
+	var raw_insts: Dictionary = data.get("instances", {})
+	for iid_raw in data.get("order", []):
+		var iid := str(iid_raw)
+		if not raw_insts.has(iid):
+			continue
+		var cp: Dictionary = (raw_insts[iid] as Dictionary).duplicate(true)
+		var lp_raw: Variant = cp.get("local_pos", [0.0, 0.24])
+		if lp_raw is Array and (lp_raw as Array).size() >= 2:
+			cp["local_pos"] = Vector2(float((lp_raw as Array)[0]), float((lp_raw as Array)[1]))
+		else:
+			cp["local_pos"] = Vector2(0.0, 0.24)
+		var co: Array[String] = []
+		for cid in cp.get("component_order", []):
+			co.append(str(cid))
+		cp["component_order"] = co
+		instances[iid] = cp
+		order.append(iid)
+	refresh_all_states()

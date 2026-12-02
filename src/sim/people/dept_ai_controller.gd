@@ -1,34 +1,38 @@
 class_name DeptAIController
 extends RefCounted
-## Baseline belief-driven autonomous controller for the non-player Department on Sub-Sector 06 (ADR-034).
-## Strictly reads ONLY its own role's KnowledgeStore view and dispatches authority-checked CommandBus actions.
+## Belief-driven autonomous Department AI controller (V3-3 upgrade: ADR-032, ADR-034).
+## Strictly reads ONLY its own role's KnowledgeStore view and dispatches REAL physical
+## LogisticsSim Spine cargo hauls, technician repairs, and room walkthrough inspections!
+## Supports single-counterpart mode (player is IT or Engineering) AND dual-AI Observer mode!
 
 const CADENCE_S := 1.0
 
 var ai_role_id: String = "engineering"
+var dual_observer_mode: bool = false
 var status_text: String = "Standing by"
-var current_task: String = "idle" # "idle" | "inspect_room" | "repair_eq" | "repair_relay"
-var target_room_id: String = ""
-var target_eq_id: String = ""
-var task_timer_s: float = 0.0
+var eng_status_text: String = "Monitoring switchboard & life support"
+var it_status_text: String = "Monitoring IT data trunks"
 var _accum_s: float = 0.0
 var _blind_wait_s: float = 0.0
+var _it_relay_delay_s: float = 0.0
 var _acted_report_ids: Dictionary = {}
+var _queued_divert_inspections: Dictionary = {} # report_id -> room_id
 var inspections_completed: Array[String] = []
 var repairs_completed: Array[String] = []
 var it_advisory_sent: bool = false
 
 
 func configure(player_role_id: String) -> void:
-	ai_role_id = "engineering" if player_role_id == KnowledgeStore.ROLE_IT else "it"
-	status_text = "Monitoring switchboard & life support" if ai_role_id == "engineering" else "Monitoring IT data trunks"
-	current_task = "idle"
-	target_room_id = ""
-	target_eq_id = ""
-	task_timer_s = 0.0
+	dual_observer_mode = (player_role_id == KnowledgeStore.ROLE_OBSERVER)
+	ai_role_id = "observer_dual" if dual_observer_mode else ("engineering" if player_role_id == KnowledgeStore.ROLE_IT else "it")
+	eng_status_text = "Monitoring switchboard & life support"
+	it_status_text = "Monitoring IT data trunks"
+	status_text = eng_status_text if ai_role_id == KnowledgeStore.ROLE_ENG else (it_status_text if ai_role_id == KnowledgeStore.ROLE_IT else "Autonomous IT & Engineering AI running")
 	_accum_s = 0.0
 	_blind_wait_s = 0.0
+	_it_relay_delay_s = 0.0
 	_acted_report_ids.clear()
+	_queued_divert_inspections.clear()
 	inspections_completed.clear()
 	repairs_completed.clear()
 	it_advisory_sent = false
@@ -37,29 +41,76 @@ func configure(player_role_id: String) -> void:
 func step(ws: WorldState, sim_dt: float) -> void:
 	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0:
 		return
-	if ws.active_role_id in [KnowledgeStore.ROLE_OBSERVER, KnowledgeStore.ROLE_DEV_LAB, KnowledgeStore.ROLE_ARCHITECT]:
+	if ws.active_role_id in [KnowledgeStore.ROLE_DEV_LAB, KnowledgeStore.ROLE_ARCHITECT]:
 		return
 
-	if task_timer_s > 0.0:
-		task_timer_s = maxf(0.0, task_timer_s - sim_dt)
-		if task_timer_s <= 0.001:
-			_complete_current_task(ws)
+	# Sync physical LogisticsSim inspection & repair completions into AI memory!
+	_sync_logistics_completions(ws)
 
 	_accum_s += sim_dt
 	if _accum_s < CADENCE_S:
 		return
 	_accum_s -= CADENCE_S
 
-	if current_task != "idle":
-		return
-	if ai_role_id == KnowledgeStore.ROLE_ENG:
+	if dual_observer_mode:
+		_decide_it(ws)
 		_decide_engineering(ws)
+		status_text = "IT: %s | Eng: %s" % [it_status_text, eng_status_text]
+	elif ai_role_id == KnowledgeStore.ROLE_ENG:
+		_decide_engineering(ws)
+		status_text = eng_status_text
 	else:
 		_decide_it(ws)
+		status_text = it_status_text
+
+
+func _sync_logistics_completions(ws: WorldState) -> void:
+	if ws.logistics == null:
+		return
+	# Record newly completed physical walkthroughs
+	while not ws.logistics.last_completed_inspections.is_empty():
+		var res: Dictionary = ws.logistics.last_completed_inspections.pop_front()
+		var rid := str(res.get("room_id", ""))
+		if not rid.is_empty() and rid not in inspections_completed:
+			inspections_completed.append(rid)
+		var faulted: Array = res.get("faulted_eq_ids", [])
+		if not faulted.is_empty():
+			var feq := str(faulted[0])
+			var comp := _find_bad_component(ws, feq)
+			if not comp.is_empty():
+				ws.logistics.enqueue_repair_job(ws, feq, comp, "lockout")
+				eng_status_text = "Walkthrough confirmed fault on %s -> Porter hauling spare part" % str(ws.equipment.instances[feq]["name"])
+		else:
+			eng_status_text = "Walkthrough of %s found equipment nominal" % str(ws.rooms.get(rid, {}).get("name", rid))
+			# If a breaker is STILL tripped after inspecting diverted room, escalate quickly to real life-support check!
+			if not ws.power_net.tripped_breakers.is_empty():
+				_blind_wait_s = maxf(_blind_wait_s, 11.0)
+
+	# Record newly completed physical repairs
+	for job in ws.logistics.jobs:
+		if str(job["kind"]) == LogisticsSim.JOB_REPAIR_COMPONENT and str(job["state"]) == LogisticsSim.ST_COMPLETED:
+			var teq := str(job.get("eq_id", ""))
+			if not teq.is_empty() and teq not in repairs_completed:
+				repairs_completed.append(teq)
 
 
 func _decide_engineering(ws: WorldState) -> void:
 	var meta := {"role_id": KnowledgeStore.ROLE_ENG, "authority": "ai_dept"}
+
+	# 0. Report live active physical haul/repair/inspection job cleanly in status text
+	for job in ws.logistics.get_active_jobs():
+		var kind := str(job["kind"])
+		var wid := int(job.get("worker_id", -1))
+		var wname := ws.dwellers.names[wid] if wid >= 0 and wid < ws.dwellers.count else "Crew"
+		if kind == LogisticsSim.JOB_HAUL_PART:
+			var iname := DwellerStore.item_display_name(str(job["item_id"]))
+			eng_status_text = "Porter %s hauling %s down Spine -> %s" % [wname, iname, str(ws.rooms.get(str(job["dst_room_id"]), {}).get("name", ""))]
+		elif kind == LogisticsSim.JOB_REPAIR_COMPONENT:
+			var eq_n := str(ws.equipment.get_instance(str(job["eq_id"])).get("name", "Equipment"))
+			eng_status_text = "%s servicing %s (%s)" % [wname, eq_n, str(job["state"]).replace("_", " ")]
+		elif kind == LogisticsSim.JOB_INSPECT_ROOM:
+			var r_n := str(ws.rooms.get(str(job["dst_room_id"]), {}).get("name", "Bay"))
+			eng_status_text = "Technician %s walking to inspect %s" % [wname, r_n]
 
 	# 1. React immediately to any new IT ReportRecord in Engineering's KnowledgeStore!
 	var rep := ws.knowledge.get_latest_report_for(KnowledgeStore.ROLE_ENG)
@@ -70,30 +121,29 @@ func _decide_engineering(ws: WorldState) -> void:
 			var choice := str(rep.get("choice", ""))
 			var teq := str(rep.get("target_eq_id", ""))
 			if choice == KnowledgeStore.CHOICE_VERIFIED and ws.equipment.instances.has(teq):
-				var trid := str(ws.equipment.instances[teq]["room_id"])
-				current_task = "repair_eq"
-				target_eq_id = teq
-				target_room_id = trid
-				task_timer_s = 5.0
-				status_text = "Acting on IT Verified Report %s -> repairing %s" % [rep_id, teq]
+				var comp := _find_bad_component(ws, teq)
+				if not comp.is_empty():
+					ws.logistics.enqueue_repair_job(ws, teq, comp, "lockout")
+					eng_status_text = "Acting on IT Verified Report %s -> dispatching Porter & Tech to %s" % [rep_id, str(ws.equipment.instances[teq]["name"])]
 				return
 			elif choice == KnowledgeStore.CHOICE_ALTER:
 				var div_eq := str(rep.get("divert_eq_id", "eq_gen_01"))
 				if ws.equipment.instances.has(div_eq):
 					var drid := str(ws.equipment.instances[div_eq]["room_id"])
-					current_task = "inspect_room"
-					target_eq_id = div_eq
-					target_room_id = drid
-					task_timer_s = 6.0
-					status_text = "Acting on IT Report %s -> inspecting %s in %s" % [rep_id, div_eq, drid]
+					_queued_divert_inspections[rep_id] = drid
+					ws.logistics.enqueue_inspect_job(drid, "inspect:divert:%s" % rep_id)
+					eng_status_text = "Acting on IT Report %s -> dispatching crew to inspect %s" % [rep_id, str(ws.rooms[drid]["name"])]
 					return
 			elif choice == KnowledgeStore.CHOICE_SUPPRESS:
-				status_text = "Holding repair per IT advisory (%s) — monitoring air drop" % rep_id
+				eng_status_text = "Holding repair per IT advisory (%s) — monitoring air drop" % rep_id
 				_blind_wait_s = maxf(_blind_wait_s, 4.0)
 				return
 
+	# Wait if Engineering already has an active physical job underway!
+	if not ws.logistics.get_active_jobs().is_empty():
+		return
+
 	# 2. Check Engineering's own beliefs for any ALREADY visually confirmed faulted Engineering machine!
-	# (Never steal IT-owned data relays like eq_relay_l03!)
 	for iid in ws.equipment.order:
 		if str(ws.equipment.instances[iid].get("owner_dept", "engineering")) != "engineering":
 			continue
@@ -101,60 +151,58 @@ func _decide_engineering(ws: WorldState) -> void:
 		if str(view.get("channel", "")) == KnowledgeStore.CH_VISUAL:
 			var h := float(view.get("worst_health_est", 100.0))
 			if h >= 0.0 and h < 25.0:
-				current_task = "repair_eq"
-				target_eq_id = iid
-				target_room_id = str(view.get("room_id", ""))
-				task_timer_s = 5.0
-				status_text = "Confirmed local fault on %s -> executing lockout repair" % iid
-				return
+				var bad_c := _find_bad_component(ws, iid)
+				if not bad_c.is_empty():
+					ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
+					eng_status_text = "Confirmed local fault on %s -> dispatching Spine haul & repair" % str(ws.equipment.instances[iid]["name"])
+					return
 
-	# 3. Check if a breaker is tripped or Hab air is dropping without an active IT Verified guide
+	# 3. Check if a breaker is tripped or air is dropping without an active verified guide
 	var has_tripped := not ws.power_net.tripped_breakers.is_empty()
 	var low_air := ws.atmosphere.avg_air_quality_pct < 86.0
 	if has_tripped or low_air:
 		_blind_wait_s += CADENCE_S
-		if _blind_wait_s >= 14.0:
-			# Manual crew walkthrough down to life-support scrubber bay!
+		if _blind_wait_s >= 13.0:
 			var check_rid := ws.resolver.get_first_room_with_tag("air_scrubber")
 			if not check_rid.is_empty():
 				_blind_wait_s = 0.0
-				current_task = "inspect_room"
-				target_room_id = check_rid
-				target_eq_id = ""
-				task_timer_s = 5.0
-				status_text = "Dispatching manual crew walkthrough to %s (no verified IT fault)" % check_rid
+				ws.logistics.enqueue_inspect_job(check_rid, "inspect:walkthrough:%s" % check_rid)
+				eng_status_text = "Dispatching physical crew walkthrough to %s" % str(ws.rooms[check_rid]["name"])
 				return
 		else:
-			status_text = "Breaker/air alert active — awaiting IT telemetry verification (%.0fs)" % maxf(0.0, 14.0 - _blind_wait_s)
+			eng_status_text = "Breaker/air alert active — awaiting IT telemetry verification (%.0fs)" % maxf(0.0, 13.0 - _blind_wait_s)
 			return
 
 	# 4. If all known faults repaired and a breaker is still tripped, reset it!
 	for bid in ws.power_net.tripped_breakers:
 		ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
-		status_text = "Resetting cleared breaker %s" % bid
+		eng_status_text = "Resetting cleared %s" % str(ws.equipment.instances[bid]["name"])
 		return
 
-	status_text = "Switchboard & life support nominal"
+	eng_status_text = "Switchboard & life support nominal"
 
 
 func _decide_it(ws: WorldState) -> void:
 	var meta := {"role_id": KnowledgeStore.ROLE_IT, "authority": "ai_dept"}
 
-	# 1. If a powered Data Relay is offline, AI Head of IT repairs it after a short diagnostic beat
+	# 1. If a powered Data Relay is offline, AI Head of IT repairs it after a brief diagnostic beat
 	var off_relays := ws.data_net.get_offline_relays(ws.equipment)
 	if not off_relays.is_empty():
 		var rid_eq := off_relays[0]
 		var inst: Dictionary = ws.equipment.instances[rid_eq]
-		if float(inst.get("powered_ratio", 0.0)) >= 0.45 and ws.habitat.it_compute >= 8.0:
-			current_task = "repair_relay"
-			target_eq_id = rid_eq
-			target_room_id = str(inst["room_id"])
-			task_timer_s = 4.0
-			status_text = "IT Core tracing dead link at %s -> dispatching remote reset" % rid_eq
+		if float(inst.get("powered_ratio", 0.0)) >= 0.45 and ws.habitat.it_compute >= SystemicOps.RELAY_REPAIR_COMPUTE_COST:
+			_it_relay_delay_s += CADENCE_S
+			if _it_relay_delay_s >= 3.0:
+				_it_relay_delay_s = 0.0
+				ws.command_bus.enqueue(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": rid_eq}, meta)
+				if rid_eq not in repairs_completed:
+					repairs_completed.append(rid_eq)
+				it_status_text = "Restored %s link" % str(inst["name"])
+				return
+			it_status_text = "Tracing dead data link at %s -> preparing remote reset" % str(inst["name"])
 			return
-		else:
-			status_text = "IT Relay %s unpowered — requesting Engineering breaker power" % rid_eq
-			return
+		it_status_text = "%s unpowered — requesting Engineering breaker power" % str(inst["name"])
+		return
 
 	# 2. Once telemetry is live, if IT sees a faulted machine and hasn't sent an advisory yet, send one!
 	if not it_advisory_sent:
@@ -168,58 +216,56 @@ func _decide_it(ws: WorldState) -> void:
 						"eq_id": iid,
 						"choice": KnowledgeStore.CHOICE_VERIFIED,
 					}, meta)
-					status_text = "IT Core transmitted telemetry advisory on %s" % iid
+					it_status_text = "Transmitted verified fault advisory on %s" % str(ws.equipment.instances[iid]["name"])
 					return
 
-	status_text = "IT Core trunks online (%d/%d links)" % [ws.data_net.get_online_edge_count(), ws.data_net.edges.size()]
+	it_status_text = "Data trunks online (%d/%d links)" % [ws.data_net.get_online_edge_count(), ws.data_net.edges.size()]
 
 
-func _complete_current_task(ws: WorldState) -> void:
-	var task := current_task
-	var teq := target_eq_id
-	var trid := target_room_id
-	current_task = "idle"
-	target_eq_id = ""
-	target_room_id = ""
+static func _find_bad_component(ws: WorldState, eq_id: String) -> String:
+	var inst := ws.equipment.get_instance(eq_id)
+	if inst.is_empty():
+		return ""
+	var comps: Dictionary = inst["components"]
+	for cid in inst["component_order"]:
+		if str(comps[cid]["fault_state"]) != EquipmentStore.COMP_NOMINAL:
+			return str(cid)
+	return ""
 
-	if task == "inspect_room" and not trid.is_empty():
-		var res := ws.knowledge.record_visual_inspection(ai_role_id, trid, ws)
-		inspections_completed.append(trid)
-		var faulted: Array = res.get("faulted_eq_ids", [])
-		if not faulted.is_empty():
-			var feq := str(faulted[0])
-			current_task = "repair_eq"
-			target_eq_id = feq
-			target_room_id = trid
-			task_timer_s = 5.0
-			status_text = "Walkthrough found %s faulted! Starting repair" % feq
-		else:
-			status_text = "Walkthrough of %s found equipment nominal" % trid
-			# If breaker is STILL tripped after checking diverted room, escalate quickly!
-			if not ws.power_net.tripped_breakers.is_empty():
-				_blind_wait_s = 11.0
 
-	elif task == "repair_eq" and not teq.is_empty():
-		var meta := {"role_id": KnowledgeStore.ROLE_ENG, "authority": "ai_dept"}
-		var inst := ws.equipment.get_instance(teq)
-		var bad_comp := ""
-		if not inst.is_empty():
-			var comps: Dictionary = inst["components"]
-			for cid in inst["component_order"]:
-				if str(comps[cid]["fault_state"]) != EquipmentStore.COMP_NOMINAL:
-					bad_comp = str(cid)
-					break
-		if not bad_comp.is_empty():
-			ws.command_bus.enqueue(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": teq, "isolated": true}, meta)
-			ws.command_bus.enqueue(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": teq, "comp_id": bad_comp, "mode": "lockout"}, meta)
-			ws.command_bus.enqueue(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": teq, "isolated": false}, meta)
-			repairs_completed.append(teq)
-			status_text = "Repaired %s (%s); clearing tripped breakers" % [teq, bad_comp]
-		for bid in ws.power_net.tripped_breakers:
-			ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
+func to_dict() -> Dictionary:
+	return {
+		"ai_role_id": ai_role_id,
+		"dual_observer_mode": dual_observer_mode,
+		"status_text": status_text,
+		"eng_status_text": eng_status_text,
+		"it_status_text": it_status_text,
+		"accum_s": _accum_s,
+		"blind_wait_s": _blind_wait_s,
+		"it_relay_delay_s": _it_relay_delay_s,
+		"acted_report_ids": _acted_report_ids.duplicate(true),
+		"queued_divert_inspections": _queued_divert_inspections.duplicate(true),
+		"inspections_completed": inspections_completed.duplicate(),
+		"repairs_completed": repairs_completed.duplicate(),
+		"it_advisory_sent": it_advisory_sent,
+	}
 
-	elif task == "repair_relay" and not teq.is_empty():
-		var it_meta := {"role_id": KnowledgeStore.ROLE_IT, "authority": "ai_dept"}
-		ws.command_bus.enqueue(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": teq}, it_meta)
-		repairs_completed.append(teq)
-		status_text = "Restored data trunk relay %s" % teq
+
+func from_dict(data: Dictionary) -> void:
+	ai_role_id = str(data.get("ai_role_id", "engineering"))
+	dual_observer_mode = bool(data.get("dual_observer_mode", false))
+	status_text = str(data.get("status_text", "Standing by"))
+	eng_status_text = str(data.get("eng_status_text", "Monitoring switchboard & life support"))
+	it_status_text = str(data.get("it_status_text", "Monitoring IT data trunks"))
+	_accum_s = float(data.get("accum_s", 0.0))
+	_blind_wait_s = float(data.get("blind_wait_s", 0.0))
+	_it_relay_delay_s = float(data.get("it_relay_delay_s", 0.0))
+	_acted_report_ids = (data.get("acted_report_ids", {}) as Dictionary).duplicate(true)
+	_queued_divert_inspections = (data.get("queued_divert_inspections", {}) as Dictionary).duplicate(true)
+	inspections_completed.clear()
+	for r in data.get("inspections_completed", []):
+		inspections_completed.append(str(r))
+	repairs_completed.clear()
+	for e in data.get("repairs_completed", []):
+		repairs_completed.append(str(e))
+	it_advisory_sent = bool(data.get("it_advisory_sent", false))

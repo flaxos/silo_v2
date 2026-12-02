@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless -s tools/blueprint_cli.gd -- validate --blueprint data/blueprints/testbed_subsector_06.json [--json]
 ##   godot --headless -s tools/blueprint_cli.gd -- mutate --blueprint <in> --ops-file <ops.json> --out <out> [--json]
 ##   godot --headless -s tools/blueprint_cli.gd -- simulate --blueprint <bp> [--scenario <sc>] [--seed 6001] [--ticks 100] [--cycles 0] [--json] [--summary-out <path>]
+##   godot --headless -s tools/blueprint_cli.gd -- compare --scenario <sc> [--seed 6001] [--ticks 200] [--json] [--summary-out <path>]
 ##
 ## Exit codes: 0 = success, 2 = validation/mutation error, 1 = IO/usage error.
 
@@ -17,7 +18,7 @@ func _init() -> void:
 func _run() -> void:
 	var raw_args := OS.get_cmdline_user_args()
 	if raw_args.is_empty():
-		_fail_usage("Missing subcommand (expected: validate | mutate | simulate).", false)
+		_fail_usage("Missing subcommand (expected: validate | mutate | simulate | compare).", false)
 		return
 
 	var subcmd := raw_args[0].to_lower()
@@ -31,8 +32,10 @@ func _run() -> void:
 			_cmd_mutate(flags, as_json)
 		"simulate":
 			_cmd_simulate(flags, as_json)
+		"compare":
+			_cmd_compare(flags, as_json)
 		_:
-			_fail_usage("Unknown subcommand '%s' (expected: validate | mutate | simulate)." % subcmd, as_json)
+			_fail_usage("Unknown subcommand '%s' (expected: validate | mutate | simulate | compare)." % subcmd, as_json)
 
 
 func _cmd_validate(flags: Dictionary, as_json: bool) -> void:
@@ -186,6 +189,72 @@ func _cmd_simulate(flags: Dictionary, as_json: bool) -> void:
 			wf.store_string(JSON.stringify(out, "  ", true, false) + "\n")
 			wf.close()
 
+	_emit_output(out, as_json)
+	quit(0)
+
+
+func _cmd_compare(flags: Dictionary, as_json: bool) -> void:
+	## Runs 3 deterministic counterfactual trajectories on the same seed:
+	## (1) observer_baseline (no player — autonomous IT + Engineering AI),
+	## (2) it_verified (IT repairs relay & transmits verified fault),
+	## (3) it_altered (IT repairs relay & diverts Engineering to generator -> Discrepancy Audit).
+	var scenario_path := _resolve_path(str(flags.get("scenario", "data/scenarios/slice_subsector_06_fault.json")))
+	var seed_val := int(flags.get("seed", 6001))
+	var ticks := maxi(40, int(flags.get("ticks", 200)))
+	var sim_cfg := _load_json("res://data/sim_config.json")
+	var bal_cfg := _load_json("res://data/balance_config.json")
+
+	var runs: Dictionary = {}
+	for run_key: String in ["observer_baseline", "it_verified", "it_altered"]:
+		var role := KnowledgeStore.ROLE_OBSERVER if run_key == "observer_baseline" else KnowledgeStore.ROLE_IT
+		var ws := WorldState.new(seed_val)
+		var lres := ws.load_scenario(scenario_path, role, seed_val, sim_cfg, bal_cfg)
+		if not bool(lres.get("ok", false)):
+			ws.dispose()
+			_emit_output({"ok": false, "error": str(lres.get("error", "load_failed"))}, as_json)
+			quit(1)
+			return
+		if run_key == "it_verified":
+			ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+			ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_VERIFIED})
+		elif run_key == "it_altered":
+			ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+			ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": "eq_gen_01"})
+		for _t in range(ticks):
+			ws.step_fixed(WorldState.FIXED_STEP_SECONDS)
+		var cons := ws.logistics.verify_conservation(ws.dwellers)
+		runs[run_key] = {
+			"role": role,
+			"sim_elapsed_s": snappedf(ws.clock.sim_elapsed_seconds, 0.1),
+			"avg_air_quality_pct": snappedf(ws.atmosphere.avg_air_quality_pct, 0.1),
+			"hab_air_pct": snappedf(ws.atmosphere.get_room_air("r_hab_deck"), 0.1),
+			"tripped_breakers": ws.power_net.tripped_breakers.duplicate(),
+			"completed_hauls": ws.logistics.completed_hauls,
+			"completed_repairs": ws.logistics.completed_repairs,
+			"completed_inspections": ws.logistics.completed_inspections,
+			"discrepancies_detected": ws.knowledge.discrepancies_detected,
+			"it_suspicion": snappedf(ws.habitat.it_suspicion, 0.1),
+			"item_conservation_ok": bool(cons["ok"]),
+			"state_signature": ws.compute_state_signature(),
+		}
+		ws.dispose()
+
+	var sig_ver := str((runs["it_verified"] as Dictionary)["state_signature"])
+	var sig_alt := str((runs["it_altered"] as Dictionary)["state_signature"])
+	var out := {
+		"ok": true,
+		"scenario": scenario_path,
+		"seed": seed_val,
+		"ticks": ticks,
+		"counterfactual_diverged": sig_ver != sig_alt,
+		"runs": runs,
+	}
+	var sum_out := str(flags.get("summary-out", ""))
+	if not sum_out.is_empty():
+		var wf := FileAccess.open(_resolve_path(sum_out), FileAccess.WRITE)
+		if wf != null:
+			wf.store_string(JSON.stringify(out, "  ", true, false) + "\n")
+			wf.close()
 	_emit_output(out, as_json)
 	quit(0)
 

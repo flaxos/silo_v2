@@ -266,7 +266,7 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_end)
 
-	var b_slice := SiloUITheme.make_btn("PLAY V3-2 TWO-ROLE SLICE · SUB-SECTOR 06 (SEED 6001)", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_BODY, "Launch Human Fun Gate #1: play Sub-Sector 06 Seed 6001 as Chief Engineer (Equipment Workbench) AND Head of IT (Blind Spots & Disclosure)!")
+	var b_slice := SiloUITheme.make_btn("PLAY TWO-ROLE VERTICAL SLICE · SUB-SECTOR 06 (SEED 6001)", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_BODY, "Play Sub-Sector 06 Seed 6001 as Chief Engineer (Spine Hauls & Workbench), Head of IT (Blind Spots & Disclosure), or Autonomous Observer AI!")
 	b_slice.pressed.connect(func() -> void:
 		mode_overlay.visible = false
 		if get_tree() != null:

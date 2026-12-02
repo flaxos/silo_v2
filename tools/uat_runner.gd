@@ -67,6 +67,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_1()
 	# V3-2 UAT suite boots vertical_slice_stage.tscn on Seed 6001 as BOTH Chief Engineer and Head of IT (Human Fun Gate #1 automation)!
 	await _run_uat_v3_2()
+	# V3-3 UAT suite tests physical Porter Spine cargo hauls, CrowdRenderer cargo badges, Save v2 mid-haul reload, Observer AI & plain-English UI!
+	await _run_uat_v3_3()
 	_finish(report_path)
 
 
@@ -1383,6 +1385,92 @@ func _run_uat_v3_2() -> void:
 		touch_btn_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
 		"V3-2-TouchAndFonts",
 		"V3-2 Role Console & Cutaway Workbench enforce >=48px Touch buttons & min_font=%dpx (>=12px)" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_3() -> void:
+	_log("\n--- UAT SUITE V3-3: PHYSICAL PARTS LOGISTICS, SPINE HAULS, SAVE V2 & OBSERVER AI ---")
+	# 1. All 6 procedural item pictograms load cleanly via SiloUITheme.icon()
+	var item_icons_ok := true
+	for ik: String in ["item_part_seal", "item_part_relay", "item_part_coil", "item_crate_rations", "item_kit_medical", "item_scrap_stock"]:
+		if SiloUITheme.icon(ik) == null:
+			item_icons_ok = false
+	_check(item_icons_ok, "V3-3-ItemIcons", "All 6 procedural discrete item pictograms load cleanly via SiloUITheme.icon()")
+
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-3-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 2. Visible Porter Spine Haul + CrowdRenderer Cargo Badge + Mid-Haul Save v2 / Reload Parity
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	await process_frame
+	var ws := sl.world_state
+	sl._dispatch_cmd(WorldState.CMD_DISPATCH_HAUL_PART, {"item_id": "part_seal", "to_room_id": "r_scrubber_bay"})
+	var saw_cargo_badge := false
+	var saved_mid := false
+	var uat_save_path := "user://saves/uat_v3_3_mid_haul.json"
+	for _i in range(60):
+		sl._process(0.20)
+		if sl._crowd_renderer.last_cargo_count >= 1:
+			saw_cargo_badge = true
+			if not saved_mid:
+				saved_mid = sl.save_slice_snapshot(uat_save_path)
+			break
+	var sig_mid := ws.compute_state_signature()
+	for _j in range(60):
+		sl._process(0.20)
+		if ws.logistics.completed_hauls >= 1:
+			break
+	var delivered_ok := ws.logistics.completed_hauls == 1 and ws.logistics.get_room_available("r_scrubber_bay", "part_seal") == 1 and bool(ws.logistics.verify_conservation(ws.dwellers)["ok"])
+	_check(
+		saw_cargo_badge and delivered_ok,
+		"V3-3-SpineHaulVisual",
+		"Porter visibly carries SEAL cargo badge down Double-Helix Spine & delivers Impeller Seal to Air Scrubber Bay (conserved)"
+	)
+
+	# 3. Reload mid-haul Save v2 snapshot & verify exact mid-haul restoration!
+	var loaded_ok := sl.load_slice_snapshot(uat_save_path)
+	var restored_mid := loaded_ok and ws.compute_state_signature() == sig_mid and ws.logistics.get_carried_count("part_seal", ws.dwellers) == 1
+	SaveManager.delete_slot(uat_save_path)
+	_check(
+		restored_mid,
+		"V3-3-MidHaulSaveV2",
+		"SaveManager v2 saves & reloads mid-haul Porter Spine state with bit-exact signature parity"
+	)
+
+	# 4. Zero-Player Autonomous Observer AI Mode on Seed 6001
+	sl.start_role_scenario(KnowledgeStore.ROLE_OBSERVER, 6001)
+	await process_frame
+	ws = sl.world_state
+	for _ob in range(200):
+		sl._process(0.20)
+	_check(
+		ws.active_role_id == KnowledgeStore.ROLE_OBSERVER and ws.logistics.completed_hauls >= 1 and ws.logistics.completed_repairs >= 1 and ws.atmosphere.get_room_air("r_hab_deck") >= 94.0,
+		"V3-3-ObserverAI",
+		"Zero-player Observer AI autonomously restores relay, hauls seal down Spine, repairs scrubber & stabilizes air (%.1f%%)" % ws.atmosphere.get_room_air("r_hab_deck")
+	)
+
+	# 5. Plain-English UI Labels (Zero Cryptic Internal IDs on Action Buttons) + Typography Audit (>= 12px)
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var plain_eng := _has_ui_text(sl._role_panel, "LIFE-SUPPORT BREAKER") and _has_ui_text(sl._role_panel, "SPINE LOGISTICS") and _has_ui_text(sl._workbench_modal, "DISPATCH PORTER") and not _has_ui_text(sl._role_panel, "eq_breaker_life")
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._ui_layer, fstats)
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	var plain_it := _has_ui_text(sl._role_panel, "RESTORE SPINE DATA RELAY") and not _has_ui_text(sl._role_panel, "EQ_RELAY_L03")
+	_check(
+		plain_eng and plain_it and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-3-PlainEnglishFonts",
+		"V3-3 UI uses plain everyday English (zero raw internal IDs on buttons) & holds min_font=%dpx" % int(fstats["min_font"])
 	)
 
 	root.remove_child(sl)

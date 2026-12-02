@@ -1,21 +1,47 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1 PASSED — LOCKED)
-NEXT SPRINT:   V3-3 (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693, V3-1 at 81e1db6 / PR #14)
+ACTIVE SPRINT: V3-3 (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 (LOCKED — OWNER PLAYTEST PASSED)
+NEXT SPRINT:   V3-4 (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-1 at 81e1db6 / PR #14, V3-2 at 9204de3 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-2 spent 0 / 0 generations (reuses Style-A props_pivot_equipment_sheet, props_machines_sheet & icons; 61/61 --validate PASS)
-TESTS:         594 passed, 0 failed across 17 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 authority/epistemic/counterfactual tests; 0 script errors)
-AUTO UAT:      104 passed, 0 failed across S0-S9 + V3-1 + V3-2 live-scene UAT suites (`builds/uat_report_v0.11.0-v3-2.txt`, `builds/uat_report_latest.txt`)
-ANDROID APK:   builds/silo_v2_v0.11.0-v3-2.apk (76M, com.flaxos.silov2, versionCode=13, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.548 ms (test runner) / 1.762 ms (live Vulkan) (< 2.000 ms) | Live Vulkan Desktop 1600x900: 11.33 ms (88.3 FPS) | Android Touch 1.4x: 11.09 ms (90.2 FPS)
-SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live Vulkan visual QA, live-scene UAT & Human Fun Gate #1 playtest PASSED
+ART QUOTA:     V3-3 spent 0 / 0 AI generations (+6 procedural 48x48 item pictograms via generate_icons.py; 61/61 --validate PASS)
+TESTS:         654 passed, 0 failed across 18 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 logistics/save-v2/observer tests; 0 script errors)
+AUTO UAT:      109 passed, 0 failed across S0-S9 + V3-1 + V3-2 + V3-3 live-scene UAT suites (`builds/uat_report_v0.12.0-v3-3.txt`, `builds/uat_report_latest.txt`)
+ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.677 ms (live Vulkan) / 1.784 ms (test runner) (< 2.000 ms) | Live Vulkan Desktop 1600x900: 12.07 ms (82.8 FPS) | Android Touch 1.4x: 10.96 ms (91.2 FPS)
+SIGN-OFF:      Automated tests, CLI compare, Vulkan profiling, live Vulkan Spine-haul visual QA, live-scene UAT & Human playtest PASSED
 ```
 
 ---
 
-## Completed Sprint: `V3-2` (Phase P2) — Asymmetric Two-Role Vertical Slice -> HUMAN FUN GATE #1 *(LOCKED — OWNER APPROVED, APK `v0.11.0-v3-2` PUBLISHED)*
+## Completed Sprint: `V3-3` (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 *(LOCKED — OWNER PLAYTEST PASSED)*
+
+### Completed Deliverables
+- [x] **Discrete Room Logistics, `WorkJobQueue` & Conservation (`src/sim/world/logistics_sim.gd`, `src/sim/core/systemic_ops.gd`, `src/sim/core/world_state.gd`):**
+  - Replaced abstract part totals with discrete per-room inventory containers (`max_slots`, `items`, `reserved`), deduplicated `WorkJobQueue` (`haul_part`, `repair_component`, `inspect_room`), strict `require_local_part` repair verification, and continuous conservation (`stored + carried + consumed_in_repairs == initial_totals`).
+  - Added safe recovery on mid-haul badge revocation, locked blast-door timeouts (`> 12s`), and explicit job cancellation — dropping carried cargo into the worker's current room with zero lost parts or orphaned reservations.
+- [x] **Visible Zero-Node Spine Cargo Hauls & Procedural Item Icons (`src/sim/people/dweller_store.gd`, `src/game/crowd_renderer.gd`, `tools/art_pipeline/generate_icons.py`):**
+  - Added 3 packed SoA columns (`active_job_id`, `carrying_item_code`, `carrying_qty`) to `DwellerStore` (zero legacy RNG impact, `< 1.8 ms` at `1,200` dwellers) and batched floating cargo badges (`SEAL`, `RELAY`, `COIL`, `RAT`, `MED`, `SCRAP`) in `CrowdRenderer` (`0` extra scene nodes).
+  - Generated 6 procedural 4x-supersampled `48×48` discrete item pictograms (`assets/icons/icon_item_*.png`, `0 / 0` AI quota).
+- [x] **Physical Belief-Driven `DeptAIController`, Dual-AI Observer & CLI Compare (`src/sim/people/dept_ai_controller.gd`, `tools/blueprint_cli.gd`):**
+  - Upgraded AI Engineering to dispatch physical Porter Spine hauls, Technician repairs, and physical walkthrough inspections triggering organic `DISCREPANCY_DETECTED` audits upon arrival.
+  - Added zero-player autonomous **Observer AI** mode running both IT AI and Engineering AI together, plus `tools/blueprint_cli.gd -- compare` comparing `observer_baseline`, `it_verified`, and `it_altered` trajectories on the same seed.
+- [x] **`SaveManager` v2 + `v1 -> v2` Auto-Migration (`src/sim/core/save_manager.gd`, `src/sim/core/save_manager_v2.gd`, `src/sim/world/equipment_store.gd`, `room_atmosphere_sim.gd`, `src/sim/ops/causal_event_log.gd`, `knowledge_store.gd`):**
+  - Upgraded `SAVE_VERSION = 2` with `blueprint_id`, `blueprint_hash` tamper checks, `active_role_id`, dweller cargo columns, full systemic subsystem serialization, mid-haul bit-exact `100`-tick replay parity, and automatic `migrate_v1_to_v2()` backward compatibility.
+- [x] **Plain-English Slice UI, Live Logistics Card & `SAVE`/`LOAD`/`OBSERVER AI` Controls (`src/ui/equipment_workbench_modal.gd`, `src/ui/role_slice_panel.gd`, `src/game/vertical_slice_stage.gd`, `src/ui/hud_overlays.gd`):**
+  - Replaced raw internal IDs on player-facing controls with plain English (`Life-Support Breaker`, `Spine Data Relay`, `Impeller Seal`, `Supply Bay`, `Air Scrubber Bay`), added live **Spine Logistics & Warehouse** status with item pictograms, 1-tap Porter haul / Crew Repair buttons inside the Workbench, and top-bar `OBSERVER AI`, `SAVE`, and `LOAD` controls.
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan Visual QA (`tests/simulation/test_v3_3_logistics_ai_save_v2.gd`, `tools/uat_runner.gd`):**
+  - Added `60` `V3-3` tests (`654/654` across `18` suites, `0` failed, `0` script errors) + `5` live-scene `V3-3` UAT checks (`109/109` PASS); visually inspected live Vulkan `1600×900` Porter mid-Spine `SEAL` haul & Plain-English Workbench captures.
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI Compare, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`654/654` tests, `109/109` UAT, `blueprint_cli.gd -- compare` `counterfactual_diverged: true` & `item_conservation_ok: true`, `profile_1200_dwellers.gd` `1.677 ms` sim / `82.8 FPS` Desktop / `91.2 FPS` Touch, `61/61` art `--validate-only`, `0` audio references, `0 / 0` AI quota).
+- **Android APK:** Skipped per owner instruction until explicitly requested.
+- **Human Playtest Sign-Off:** **PASSED** — Owner approved `V3-3` playtest (noting overall game clarity should be improved with UX polish); locking `V3-3` and advancing to **`V3-4` (Full Canonical SILO-09 Systemic Migration & Engine Convergence)**.
+
+---
+
+## Completed Sprint: `V3-2` (Phase P2) — Asymmetric Two-Role Vertical Slice -> HUMAN FUN GATE #1 *(LOCKED — OWNER APPROVED, commit `9204de3`, PR `#15`, APK `v0.11.0-v3-2` PUBLISHED)*
 
 ### Completed Deliverables
 - [x] **Authority-Checked `CommandBus` & Dual-Horizon `0.25×` `SimClock` (`src/sim/core/command_bus.gd`, `src/sim/core/sim_clock.gd`, `src/sim/core/world_state.gd`, `src/sim/core/systemic_ops.gd`):**

@@ -116,3 +116,24 @@ func count_type(event_type: String) -> int:
 		if str(e.get("type", "")) == event_type:
 			c += 1
 	return c
+
+
+func to_dict() -> Dictionary:
+	return {
+		"next_seq": next_seq,
+		"events": events.duplicate(true),
+		"active_dedup": _active_dedup.duplicate(true),
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	reset()
+	next_seq = maxi(1, int(data.get("next_seq", 1)))
+	for ev in data.get("events", []):
+		if ev is Dictionary:
+			var cp := (ev as Dictionary).duplicate(true)
+			events.append(cp)
+			_by_id[str(cp.get("id", ""))] = cp
+	var ad: Variant = data.get("active_dedup", {})
+	if ad is Dictionary:
+		_active_dedup = (ad as Dictionary).duplicate(true)

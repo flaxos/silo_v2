@@ -131,3 +131,19 @@ func step(
 
 func get_room_air(room_id: String) -> float:
 	return float(room_air.get(room_id, INITIAL_AIR_PCT))
+
+
+func to_dict() -> Dictionary:
+	return {
+		"room_air": room_air.duplicate(true),
+		"spine_air_pct": spine_air_pct,
+		"avg_air_quality_pct": avg_air_quality_pct,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	var ra: Variant = data.get("room_air", {})
+	if ra is Dictionary:
+		room_air = (ra as Dictionary).duplicate(true)
+	spine_air_pct = float(data.get("spine_air_pct", INITIAL_AIR_PCT))
+	avg_air_quality_pct = float(data.get("avg_air_quality_pct", INITIAL_AIR_PCT))

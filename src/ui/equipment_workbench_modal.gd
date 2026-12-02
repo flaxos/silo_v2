@@ -208,7 +208,7 @@ func refresh(ws: WorldState) -> void:
 	var inst: Dictionary = ws.equipment.instances[active_eq_id]
 	var gauges := ws.equipment.get_diagnostic_gauges(active_eq_id)
 
-	_title_lbl.text = "WORKBENCH // %s (%s)" % [str(inst["name"]).to_upper(), active_eq_id]
+	_title_lbl.text = "WORKBENCH // %s" % str(inst["name"]).to_upper()
 	_slowmo_pill.text = "PAUSED" if ws.clock.paused else ("TACTICAL FOCUS: 0.25x" if ws.clock.tactical_slowmo else "SPEED: %.1fx" % ws.clock.speed_multiplier)
 	_pause_btn.text = "RESUME" if ws.clock.paused else "PAUSE"
 
@@ -264,13 +264,13 @@ func refresh(ws: WorldState) -> void:
 		_lockout_btn.text = "LIVE ENERGIZED (25% HOT-SWAP ARC RISK) — ENGAGE LOCKOUT"
 		_lockout_btn.modulate = SiloUITheme.COL_WARN.lightened(0.12)
 	else:
-		_lockout_btn.text = "LINE DEAD (BREAKER OPEN/TRIPPED) — ENGAGE SAFETY LOCKOUT"
+		_lockout_btn.text = "LINE DEAD (BREAKER OPEN/TRIPPED) — ENGAGE SAFE LOCKOUT"
 		_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.12)
 
 	var up_trip := _find_tripped_upstream_breaker(ws, active_eq_id)
 	_breaker_btn.visible = not up_trip.is_empty()
 	if not up_trip.is_empty():
-		_breaker_btn.text = "RESET UPSTREAM BREAKER (%s)" % up_trip.to_upper()
+		_breaker_btn.text = "RESET TRIPPED %s" % _plain_breaker_name(up_trip).to_upper()
 
 	# Feedback Banner
 	var fb := ws.last_repair_feedback
@@ -296,22 +296,38 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 		c.queue_free()
 
 	var comps: Dictionary = inst["components"]
+	var eq_room_id := str(inst["room_id"])
 	for cid_raw in inst["component_order"]:
 		var cid := str(cid_raw)
 		var comp: Dictionary = comps[cid]
 		var part_id := str(comp.get("repair_item", "part_relay"))
-		var stock := int(ws.systemic_inventory.get(part_id, 0))
+		var part_name := DwellerStore.item_display_name(part_id)
+		var local_stock := ws.logistics.get_room_available(eq_room_id, part_id)
+		var silo_stock := ws.logistics.get_silo_available(part_id)
+		var haul_in_flight := _has_active_haul_for(ws, part_id, eq_room_id)
 		var sym: Dictionary = comp.get("symptom", {})
 		var sym_lbl := str(sym.get("label", "Internal assembly"))
 
-		var card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_CARD)
+		var card := SiloUITheme.make_card(SiloUITheme.COL_OK if local_stock > 0 else SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_CARD)
 		_comp_box.add_child(card)
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 
 		var top_r := HBoxContainer.new()
+		top_r.add_theme_constant_override("separation", 6)
 		cv.add_child(top_r)
+
+		var p_icon := SiloUITheme.icon("item_" + part_id)
+		if p_icon != null:
+			var tr_p := TextureRect.new()
+			tr_p.texture = p_icon
+			tr_p.custom_minimum_size = Vector2(18.0, 18.0)
+			tr_p.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr_p.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr_p.modulate = SiloUITheme.COL_OK if local_stock > 0 else SiloUITheme.COL_AMBER_HDR
+			top_r.add_child(tr_p)
+
 		var nl := Label.new()
 		nl.text = str(comp["name"]).to_upper()
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -321,10 +337,17 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 		top_r.add_child(nl)
 
 		var pl := Label.new()
-		pl.text = "%s (%d in stock)" % [part_id, stock]
+		if local_stock > 0:
+			pl.text = "%s: %d ON SITE" % [part_name, local_stock]
+			pl.add_theme_color_override("font_color", SiloUITheme.COL_OK)
+		elif haul_in_flight:
+			pl.text = "%s: PORTER EN ROUTE" % part_name
+			pl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
+		else:
+			pl.text = "%s: 0 on site (%d in Supply Bay)" % [part_name, silo_stock]
+			pl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR if silo_stock > 0 else SiloUITheme.COL_CRIT)
 		pl.add_theme_font_override("font", SiloUITheme.mono_bold())
 		pl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
-		pl.add_theme_color_override("font_color", SiloUITheme.COL_OK if stock > 0 else SiloUITheme.COL_CRIT)
 		top_r.add_child(pl)
 
 		var sl := Label.new()
@@ -334,20 +357,65 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 		sl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
 		cv.add_child(sl)
 
-		var mode_tag := "HOT-SWAP (25% ARC RISK)" if live_hot else "SAFE LOCKOUT SWAP"
-		var accent := SiloUITheme.COL_WARN if live_hot else SiloUITheme.COL_OK
-		var btn := SiloUITheme.make_btn("%s — %s" % [mode_tag, str(comp["name"]).to_upper()], accent, 42.0, SiloUITheme.FS_META, "Swap this internal component using 1x %s from Supply Bay." % part_id, "parts")
-		btn.disabled = stock <= 0
 		var cap_cid := cid
+		var cap_part := part_id
 		var cap_mode := "hot_swap" if live_hot else "lockout"
-		btn.pressed.connect(func() -> void:
-			command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
-				"eq_id": active_eq_id,
-				"comp_id": cap_cid,
-				"mode": cap_mode,
-			})
-		)
-		cv.add_child(btn)
+		if local_stock > 0:
+			var mode_tag := "HOT-SWAP (25% ARC RISK)" if live_hot else "SAFE LOCKOUT SWAP"
+			var accent := SiloUITheme.COL_WARN if live_hot else SiloUITheme.COL_OK
+			var btn := SiloUITheme.make_btn("%s — %s (USE ON-SITE PART)" % [mode_tag, str(comp["name"]).to_upper()], accent, 42.0, SiloUITheme.FS_META, "Swap this component using the %s delivered to this bay." % part_name, "item_" + part_id)
+			btn.pressed.connect(func() -> void:
+				command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+					"eq_id": active_eq_id,
+					"comp_id": cap_cid,
+					"mode": cap_mode,
+					"require_local_part": true,
+				})
+			)
+			cv.add_child(btn)
+		else:
+			var btn_row := HBoxContainer.new()
+			btn_row.add_theme_constant_override("separation", 6)
+			cv.add_child(btn_row)
+			var haul_lbl := "PORTER HAULING %s..." % part_name.to_upper() if haul_in_flight else "DISPATCH PORTER: HAUL %s" % part_name.to_upper()
+			var b_haul := SiloUITheme.make_btn(haul_lbl, SiloUITheme.COL_INTEL if haul_in_flight else SiloUITheme.COL_AMBER_HDR, 42.0, SiloUITheme.FS_META, "Send a Porter to carry 1x %s from Supply Bay down the Spine to this bay." % part_name, "item_" + part_id)
+			b_haul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_haul.disabled = haul_in_flight or silo_stock <= 0
+			b_haul.pressed.connect(func() -> void:
+				command_requested.emit(WorldState.CMD_DISPATCH_HAUL_PART, {
+					"item_id": cap_part,
+					"to_room_id": eq_room_id,
+				})
+			)
+			btn_row.add_child(b_haul)
+
+			var b_auto := SiloUITheme.make_btn("CREW REPAIR", SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_META, "Queue Porter haul + Engineering Technician repair automatically.")
+			b_auto.disabled = silo_stock <= 0
+			b_auto.pressed.connect(func() -> void:
+				command_requested.emit(WorldState.CMD_DISPATCH_REPAIR_JOB, {
+					"eq_id": active_eq_id,
+					"comp_id": cap_cid,
+					"mode": cap_mode,
+				})
+			)
+			btn_row.add_child(b_auto)
+
+
+static func _has_active_haul_for(ws: WorldState, item_id: String, dst_rid: String) -> bool:
+	for job in ws.logistics.get_active_jobs():
+		if str(job["kind"]) == LogisticsSim.JOB_HAUL_PART and str(job["item_id"]) == item_id and str(job["dst_room_id"]) == dst_rid:
+			return true
+	return false
+
+
+static func _plain_breaker_name(eq_id: String) -> String:
+	if eq_id == "eq_breaker_life":
+		return "Life-Support Breaker"
+	if eq_id == "eq_breaker_main":
+		return "Main Power Breaker"
+	if eq_id == "eq_breaker_ops":
+		return "Operations Breaker"
+	return "Upstream Breaker"
 
 
 func _on_toggle_lockout() -> void:

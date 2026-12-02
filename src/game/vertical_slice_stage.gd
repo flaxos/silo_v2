@@ -8,6 +8,7 @@ extends Node2D
 const SCENARIO_PATH := "res://data/scenarios/slice_subsector_06_fault.json"
 const SIM_CONFIG_PATH := "res://data/sim_config.json"
 const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
+const SLICE_SAVE_PATH := "user://saves/v3_slice_slot.json"
 
 var world_state: WorldState
 var catalog: EquipmentCatalog
@@ -40,7 +41,9 @@ var _ui_layer: CanvasLayer
 var _top_bar: PanelContainer
 var _eng_role_btn: Button
 var _it_role_btn: Button
+var _obs_role_btn: Button
 var _clock_lbl: Label
+var _save_status_lbl: Label
 var _speed_btns: Dictionary = {}
 var _lens_btns: Dictionary = {}
 var _drawer_toggle_btn: Button
@@ -102,19 +105,48 @@ func start_role_scenario(role_id: String, seed_val: int = 6001) -> Dictionary:
 	_net_overlay.view_role_id = role_id
 	_apply_lens("role_default")
 
-	if role_id == KnowledgeStore.ROLE_ENG:
+	if role_id == KnowledgeStore.ROLE_ENG or role_id == KnowledgeStore.ROLE_OBSERVER:
 		selected_eq_id = "eq_scrubber_01"
 		selected_room_id = "r_scrubber_bay"
 	else:
 		selected_eq_id = "eq_relay_l03"
 		selected_room_id = "r_breaker_room"
-		# Immediately fire a live diagnostic trace showing the crimson broken hop at eq_relay_l03!
+		# Immediately fire a live diagnostic trace showing the crimson broken hop at Spine Data Relay!
 		call_deferred("trace_signal_to", "eq_scrubber_01")
 
+	if _save_status_lbl != null:
+		_save_status_lbl.text = ""
 	_sync_role_buttons()
 	_refresh_visuals(0.0)
 	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	return res
+
+
+func save_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
+	if world_state == null:
+		return false
+	var ok := SaveManager.save_to_file(world_state, path)
+	if _save_status_lbl != null:
+		_save_status_lbl.text = "SAVED v2" if ok else "SAVE ERR"
+		_save_status_lbl.add_theme_color_override("font_color", SiloUITheme.COL_OK if ok else SiloUITheme.COL_CRIT)
+	return ok
+
+
+func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
+	if world_state == null:
+		return false
+	var ok := SaveManager.load_from_file(world_state, path)
+	if ok:
+		_net_overlay.view_role_id = world_state.active_role_id
+		_sync_role_buttons()
+		_refresh_visuals(0.0)
+		_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
+		if _workbench_modal.visible:
+			_workbench_modal.refresh(world_state)
+	if _save_status_lbl != null:
+		_save_status_lbl.text = "LOADED v2" if ok else "NO SAVE"
+		_save_status_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL if ok else SiloUITheme.COL_WARN)
+	return ok
 
 
 func open_equipment_workbench(eq_id: String) -> void:
@@ -181,17 +213,35 @@ func _build_ui() -> void:
 	)
 	tb.add_child(b_back)
 
-	_eng_role_btn = SiloUITheme.make_btn("CHIEF ENGINEER (SEED 6001)", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play Sub-Sector 06 Seed 6001 as Chief Engineer (Breakers & Equipment Workbench).", "parts")
+	_eng_role_btn = SiloUITheme.make_btn("CHIEF ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play Sub-Sector 06 Seed 6001 as Chief Engineer (Breakers, Porter Hauls & Workbench).", "parts")
 	_eng_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_ENG, 6001))
 	tb.add_child(_eng_role_btn)
 
-	_it_role_btn = SiloUITheme.make_btn("HEAD OF IT (SEED 6001)", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Replay exact same Seed 6001 as Head of IT (Blind Spots, Data Relays & Disclosure).", "monitor")
+	_it_role_btn = SiloUITheme.make_btn("HEAD OF IT", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Replay exact same Seed 6001 as Head of IT (Blind Spots, Data Relays & Disclosure).", "monitor")
 	_it_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_IT, 6001))
 	tb.add_child(_it_role_btn)
+
+	_obs_role_btn = SiloUITheme.make_btn("OBSERVER AI", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering AI solve Seed 6001 with live Spine hauls.", "population")
+	_obs_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_OBSERVER, 6001))
+	tb.add_child(_obs_role_btn)
 
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tb.add_child(sp)
+
+	_save_status_lbl = Label.new()
+	_save_status_lbl.text = ""
+	_save_status_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
+	_save_status_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	tb.add_child(_save_status_lbl)
+
+	var b_save := SiloUITheme.make_btn("SAVE", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_META, "Save full v2 snapshot (including mid-haul Porters, KnowledgeStore & CausalLog).")
+	b_save.pressed.connect(func() -> void: save_slice_snapshot())
+	tb.add_child(b_save)
+
+	var b_load := SiloUITheme.make_btn("LOAD", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_META, "Reload saved v2 snapshot bit-for-bit.")
+	b_load.pressed.connect(func() -> void: load_slice_snapshot())
+	tb.add_child(b_load)
 
 	_clock_lbl = Label.new()
 	_clock_lbl.text = "SEED #6001 · 1.0x"
@@ -350,9 +400,11 @@ func _apply_lens(lens_id: String) -> void:
 func _sync_role_buttons() -> void:
 	if world_state == null:
 		return
-	var is_eng := world_state.active_role_id == KnowledgeStore.ROLE_ENG
-	_eng_role_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.24) if is_eng else Color(0.68, 0.72, 0.76, 1.0)
-	_it_role_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.24) if not is_eng else Color(0.68, 0.72, 0.76, 1.0)
+	var r := world_state.active_role_id
+	_eng_role_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.24) if r == KnowledgeStore.ROLE_ENG else Color(0.68, 0.72, 0.76, 1.0)
+	_it_role_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.24) if r == KnowledgeStore.ROLE_IT else Color(0.68, 0.72, 0.76, 1.0)
+	if _obs_role_btn != null:
+		_obs_role_btn.modulate = SiloUITheme.COL_OK.lightened(0.24) if r == KnowledgeStore.ROLE_OBSERVER else Color(0.68, 0.72, 0.76, 1.0)
 
 
 func _dispatch_cmd(cmd_type: String, payload: Dictionary) -> void:

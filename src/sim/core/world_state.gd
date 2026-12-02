@@ -95,6 +95,9 @@ const CMD_FILE_IT_DISCLOSURE := "file_it_disclosure"
 const CMD_QUERY_INFORMANT := "query_informant"
 const CMD_DISPATCH_ENG_INSPECT := "dispatch_eng_inspect"
 const CMD_REQUEST_ENG_POWER := "request_eng_power"
+const CMD_DISPATCH_HAUL_PART := "dispatch_haul_part"
+const CMD_DISPATCH_REPAIR_JOB := "dispatch_repair_job"
+const CMD_CANCEL_WORK_JOB := "cancel_work_job"
 
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
@@ -127,6 +130,7 @@ var equipment: EquipmentStore
 var power_net: PowerNetworkSim
 var atmosphere: RoomAtmosphereSim
 var data_net: DataNetworkSim
+var logistics: LogisticsSim
 var causal_log: CausalEventLog
 var knowledge: KnowledgeStore
 var dept_ai: DeptAIController
@@ -177,6 +181,7 @@ func _init(seed_value: int = 1337) -> void:
 	power_net = PowerNetworkSim.new()
 	atmosphere = RoomAtmosphereSim.new()
 	data_net = DataNetworkSim.new()
+	logistics = LogisticsSim.new()
 	causal_log = CausalEventLog.new()
 	knowledge = KnowledgeStore.new()
 	dept_ai = DeptAIController.new()
@@ -248,16 +253,23 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_QUERY_INFORMANT, _handle_query_informant)
 	command_bus.register_handler(CMD_DISPATCH_ENG_INSPECT, _handle_dispatch_eng_inspect)
 	command_bus.register_handler(CMD_REQUEST_ENG_POWER, _handle_request_eng_power)
+	command_bus.register_handler(CMD_DISPATCH_HAUL_PART, _handle_dispatch_haul_part)
+	command_bus.register_handler(CMD_DISPATCH_REPAIR_JOB, _handle_dispatch_repair_job)
+	command_bus.register_handler(CMD_CANCEL_WORK_JOB, _handle_cancel_work_job)
 
-	# V3-2 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
+	# V3-2 & V3-3 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
 	command_bus.register_permission(CMD_TOGGLE_EQUIP_BREAKER, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_SET_EQUIP_ISOLATED, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_REPAIR_EQUIP_COMPONENT, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_DISPATCH_ENG_INSPECT, ["engineering", "dev_lab"])
+	command_bus.register_permission(CMD_DISPATCH_HAUL_PART, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_DISPATCH_REPAIR_JOB, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_CANCEL_WORK_JOB, ["engineering", "dev_lab"])
 	command_bus.register_permission(CMD_REPAIR_DATA_RELAY, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_FILE_IT_DISCLOSURE, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_QUERY_INFORMANT, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_REQUEST_ENG_POWER, ["it", "dev_lab"])
+	command_bus.register_permission(CMD_TOGGLE_BADGE, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_WIRETAP_ROOM, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_SPOOF_MASK_FAULT, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_SPOOF_FAKE_HAZARD, ["it", "dev_lab"])
@@ -266,6 +278,8 @@ func _register_default_handlers() -> void:
 	command_bus.register_permission(CMD_TOGGLE_PAUSE, ["it", "engineering", "observer", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_SET_CLOCK_SPEED, ["it", "engineering", "observer", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_TOGGLE_DOOR_LOCK, ["it", "engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SAVE_SNAPSHOT, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_LOAD_SNAPSHOT, ["it", "engineering", "observer", "architect", "dev_lab"])
 
 
 func load_configs(
@@ -438,11 +452,12 @@ func load_blueprint(
 	eng_standing = 75.0
 	last_repair_feedback.clear()
 	last_signal_traces.clear()
-	systemic_inventory = SystemicOps.load_inventory_from_blueprint(active_blueprint)
 	equipment.configure(active_blueprint, catalog)
 	power_net.configure(active_blueprint)
 	atmosphere.configure(resolver, rooms)
 	data_net.configure(active_blueprint)
+	logistics.configure(active_blueprint, room_order)
+	systemic_inventory = logistics.get_inventory_summary()
 	causal_log.reset()
 	knowledge.reset()
 	dept_ai.configure(active_role_id)
@@ -637,6 +652,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 			)
 		atmosphere.step(sim_dt, equipment, rooms, room_order, dwellers)
 		data_net.solve(equipment, rooms, room_order)
+		logistics.step(self, sim_dt)
+		systemic_inventory = logistics.get_inventory_summary()
 		# Gentle IT Compute regen while any IT root mainframe is powered & online
 		var any_root_online := false
 		for root_id in data_net.root_ids:
@@ -801,7 +818,7 @@ func compute_state_signature() -> String:
 		telemetry.event_log.size(),
 	]
 	if blueprint_mode:
-		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d" % [
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d" % [
 			power_net.total_supply_mw,
 			power_net.total_demand_mw,
 			power_net.total_allocated_mw,
@@ -811,7 +828,11 @@ func compute_state_signature() -> String:
 			causal_log.events.size(),
 			knowledge.signed_reports.size(),
 			knowledge.discrepancies_detected,
-			int(systemic_inventory.get("part_seal", 0)),
+			logistics.get_total_item_count("part_seal", dwellers),
+			logistics.completed_hauls,
+			logistics.completed_repairs,
+			logistics.completed_inspections,
+			logistics.get_active_jobs().size(),
 		]
 	return acc
 
@@ -1173,6 +1194,18 @@ func _handle_dispatch_eng_inspect(p: Dictionary) -> bool:
 
 func _handle_request_eng_power(p: Dictionary) -> bool:
 	return SystemicOps.handle_request_eng_power(self, p)
+
+
+func _handle_dispatch_haul_part(p: Dictionary) -> bool:
+	return SystemicOps.handle_dispatch_haul_part(self, p)
+
+
+func _handle_dispatch_repair_job(p: Dictionary) -> bool:
+	return SystemicOps.handle_dispatch_repair_job(self, p)
+
+
+func _handle_cancel_work_job(p: Dictionary) -> bool:
+	return SystemicOps.handle_cancel_work_job(self, p)
 
 
 func dispose() -> void:
