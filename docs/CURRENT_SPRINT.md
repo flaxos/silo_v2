@@ -1,22 +1,48 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-8 (Phase P6B) — Multi-Role 50-Year Hardening, Contextual Onboarding & v3.0 Release Readiness (AUTOMATED GATES PASSED — V3.0 ROADMAP COMPLETE, FINAL HUMAN PLAYTEST SIGN-OFF QUEUED)
-NEXT SPRINT:   Owner Review & Optional Signed Release Cuts (`./tools/release_sprint.sh v0.17.0-v3-8 --publish`)
-BRANCH:        feat/v3-8-multi-role-soak-onboarding-rc (stacked on feat/v3-7-fluid-thermal-quartermaster cc1bbd8 / PR #16 -> feat/pivot-v3-systemic-silo 2a42dc1 / PR #15)
+ACTIVE SPRINT: V3-9 — UX, Clarity & Game-Feel Polish Pass (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
+NEXT SPRINT:   Owner Playtest Review, PR Consolidation & Optional Signed Release Cuts (`./tools/release_sprint.sh v0.18.0-v3-9 --publish`)
+BRANCH:        feat/v3-9-ux-clarity-polish (stacked on feat/v3-8-multi-role-soak-onboarding-rc 339029e / PR #17 -> PR #16 -> PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-8 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         986 passed, 0 failed across 23 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 + 62 V3-7 + 48 V3-8 Soak/Onboarding/Release tests; 0 script errors)
-AUTO UAT:      134 passed, 0 failed across S0-S9 + V3-1..V3-8 live-scene UAT suites (`builds/uat_report_latest.txt`)
-50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED (10/10 Legacy IT + 10/10 Multi-Role Systemic across Engineer, IT, Quartermaster & Observer; `builds/soak_v3_8_report.txt`)
-ANDROID APK:   Skipped per owner preference until requested (`export_presets.cfg` verified for Android, Linux & Windows Desktop; `./tools/release_sprint.sh v0.17.0-v3-8 --verify-only` PASSED)
-PERF:          1,200-dweller step_fixed(0.20) = 1.091-1.190 ms (legacy) / 1.599-2.044 ms (31R systemic, < 2.500 ms); Live Vulkan: 92.8/99.2 FPS (legacy) & 96.8/95.2 FPS (31R systemic Desktop/Touch 1.4x)
-SIGN-OFF:      All Automated V3-0..V3-8 Gates PASSED — V3-7 (PR #16) & V3-8 PR Ready for Owner Morning Playtest & Final Release Sign-Off
+ART QUOTA:     V3-9 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,024 passed, 0 failed across 24 suites (+38 V3-9 UX polish, Start Screen, Pause Menu, DirectiveCard & Epistemic Pin tests; 0 script errors)
+AUTO UAT:      140 passed, 0 failed across S0-S9 + V3-1..V3-9 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
+50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED on V3-8 baseline (`builds/soak_v3_8_report.txt`; zero sim changes in V3-9)
+ANDROID APK:   Skipped per owner preference until requested (`export_presets.cfg` synced to `0.18.0-v3-9`, `version/code=19`)
+PERF:          1,200-dweller step_fixed(0.20) = 0.924 ms (legacy) / 1.391 ms (31R systemic, < 2.500 ms); Live Vulkan: 103.1/103.8 FPS (legacy) & 102.5/104.7 FPS (31R systemic Desktop/Touch 1.4x)
+SIGN-OFF:      All Automated V3-0..V3-9 Gates PASSED — Stacked PR Ready for Owner Playtest Sign-Off
 ```
 
 ---
 
-## Completed Sprint: `V3-8` (Phase P6B) — Multi-Role 50-Year Hardening, Contextual Onboarding & v3.0 Release Readiness *(AUTOMATED GATES PASSED — PR OPENED FOR OWNER REVIEW)*
+## Completed Sprint: `V3-9` — UX, Clarity & Game-Feel Polish Pass *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPENED FOR OWNER REVIEW)*
+
+### Completed Deliverables
+- [x] **Atmospheric Live-Cutaway Start Screen & Shared Scenario/Role Picker (`src/game/title_stage.{tscn,gd}`, `src/ui/scenario_role_picker.gd`, `project.godot`, `src/tools_runtime/silo_architect_stage.gd`, `silo_workbench.gd`, `src/ui/hud_overlays.gd`):**
+  - Updated `project.godot` (`0.18.0-v3-9`) to boot straight into `res://src/game/title_stage.tscn`, rendering the live animated 31-room `SILO-09` Double-Helix Spine cutaway & MultiMesh dwellers behind an atmospheric vignette scrim.
+  - Built clear Start Screen hierarchy: auto-detected **CONTINUE SAVED SILO** (peeking v2 snapshot silo/role/cycle), primary **PLAY SILO-09 CAMPAIGN**, **SCENARIOS & ROLES** modal (`Sub-Sector 06 · QUICK INTRO · 5 MIN`, `SILO-09 Campaign · FLAGSHIP · 30 CYCLES`, `Hydro-Thermal Depot 07 · WATER · HEAT · SUPPLY`, `Cold Reserve 09 · 10-CYCLE SURVIVAL` + clean role cards for Chief Engineer, Head of IT, Quartermaster & Observer AI), **SILO ARCHITECT**, and subtle **Classic IT Mode** + Quit.
+  - Wired clean `← TITLE` return links from Silo Architect, Dev Workbench, and Classic IT Mode, and relocated developer `DEV LAB` (`SiloWorkbench`) access cleanly into Architect Edit Mode & `Ctrl+Shift+E`.
+- [x] **Pure Diegetic Gameplay Top Bar & Pause Operations Menu (`src/ui/pause_menu_overlay.gd`, `src/game/vertical_slice_stage.gd`):**
+  - Stripped dev-harness & sandbox clutter (`EDITOR`, `ARCHITECT`, scenario dropdown, destructive mid-run role-reset buttons, `SAVE`/`LOAD`) from the gameplay Top Bar, leaving only `MENU [ESC]`, crisp Scenario & Role badge, compact live vitals strip, Clock + `||/1x/2x/4x`, and `CONSOLE` toggle.
+  - Added `PauseMenuOverlay` (`ESC`) auto-pausing cleanly on open, restoring prior pause state on Resume, and housing Save/Load v2 snapshots, Switch Scenario/Role (with reset notice), Contextual Tips toggle, Silo Architect, and Return to Title Screen.
+- [x] **Unified Top-Left `DirectiveCard` & Tabbed `OPS / SYSTEMS / LOG` Role Console (`src/ui/directive_card.gd`, `src/ui/role_slice_panel.gd`, `src/ui/quartermaster_panel_builder.gd`):**
+  - Eliminated the competing two-banner sandwich by consolidating the top-left Guided Objective Banner and bottom-left Contextual Hint Strip into ONE compact, collapsible top-left `DirectiveCard` (leaving the cutaway above the Bottom Lens Bar 100% unobstructed).
+  - Refactored `RoleSlicePanel` into 3 clean tabs (`OPS`, `SYSTEMS`, `LOG`) with live urgent action badge counts, keeping `OPS` laser-focused on active faults/disclosures/requisitions + Selected Bay Inspector while neatly organizing full switchboards, valves, Auto-Crew policies, Lathe crafting, Warehouse quotas, and expanded 12-entry Causal Chains under `SYSTEMS` & `LOG`, and eliminating all button text truncation.
+- [x] **Epistemic-Safe Screen-Space Cutaway Alert Pins, Hover Tooltips & Action Feedback (`src/ui/cutaway_hud_overlay.gd`, `src/game/vertical_slice_stage.gd`):**
+  - Built zero-allocation pooled `CutawayHudOverlay` projecting sharp, clickable `>= 12px` screen-space Alert Pins (`>= 48px` Touch) with leader lines, vertical de-overlapping, and `DirectiveCard` avoidance at every zoom level (`0.25×` overview through bay close-up).
+  - Strictly filtered pins & Hover Tooltips through `WorldState.get_role_view()` (zero ground-truth fault leaks across Head of IT blind spots), added rising tactile confirmation floaters on player commands, expanding target focus reticles, and clean Spine-route camera framing on Porter hauls.
+- [x] **Regression Suite, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_9_ux_polish.gd`, `tools/uat_runner.gd`, `export_presets.cfg`):**
+  - Added `38` `V3-9` headless tests (`1,024/1,024` across `24` suites, `0` failed, `0` script errors) + `6` live-scene `V3-9` UAT checks (`140/140` PASS, `0` script errors), synced `export_presets.cfg` to `0.18.0-v3-9`, verified live Vulkan `1,200`-dweller performance (`102.5 / 104.7 FPS` Desktop/Touch `1.4×`, `1.391 ms` systemic sim), and visually inspected 7 live Vulkan `1600×900` captures (`builds/qa_v3_9/01..07*.png`).
+
+### Verification Split & Known Issues
+- **Automated Regression, Live-Scene UAT, Vulkan `1,200`-Dweller Profiler, Visual QA & Guardrails:** **PASSED** (`1,024/1,024` tests across `24` suites, `140/140` UAT, `102.5/104.7 FPS` systemic `1,200` dwellers, `1.391 ms` sim step, `0` script errors, `0` audio refs `DEC-10`, `0` bare global `rand*` in `src/sim/`, `0 / 0` art quota).
+- **Android APK / Desktop Binaries:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop + Android Hardware):** **QUEUED FOR OWNER PLAYTEST**.
+
+---
+
+## Completed Sprint: `V3-8` (Phase P6B) — Multi-Role 50-Year Hardening, Contextual Onboarding & v3.0 Release Readiness *(AUTOMATED GATES PASSED — commit `339029e`, PR `#17`)*
 
 ### Completed Deliverables
 - [x] **Multi-Role 50-Year (600-Cycle) 20-Seed Soak & Multi-Decade Simulation Hardening (`tools/soak_50yr.gd`, `src/sim/ops/systemic_campaign.gd`, `standing_policies.gd`, `knowledge_store.gd`, `src/sim/people/dept_ai_controller.gd`, `src/sim/world/equipment_store.gd`, `logistics_sim.gd`, `room_atmosphere_sim.gd`, `src/sim/core/world_state.gd`, `systemic_ops.gd`):**

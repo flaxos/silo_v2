@@ -148,9 +148,14 @@ func run_tests(ctx: Variant) -> void:
 	# 4. Multi-Platform Release Readiness & Shipped Blueprint Audit
 	var exp_txt := _read_text(EXPORT_PRESETS_PATH)
 	var proj_txt := _read_text(PROJECT_GODOT_PATH)
-	ctx.assert_true(proj_txt.find('config/version="0.17.0-v3-8"') != -1, "project.godot version is bumped to 0.17.0-v3-8")
+	var proj_ver := ""
+	for line in proj_txt.split("\n"):
+		if line.begins_with('config/version="'):
+			proj_ver = line.trim_prefix('config/version="').trim_suffix('"').strip_edges()
+			break
+	ctx.assert_true(proj_ver.begins_with("0.17.0-") or proj_ver.begins_with("0.18.0-"), "project.godot version is >= 0.17.0-v3-8 (%s)" % proj_ver)
 	ctx.assert_true(exp_txt.find('name="Android"') != -1 and exp_txt.find('name="Linux"') != -1 and exp_txt.find('name="Windows Desktop"') != -1, "export_presets.cfg configures Android, Linux, and Windows Desktop release targets")
-	ctx.assert_true(exp_txt.find('version/name="0.17.0-v3-8"') != -1 and exp_txt.find('application/product_version="0.17.0-v3-8"') != -1, "export_presets.cfg Android & Windows versions match 0.17.0-v3-8")
+	ctx.assert_true(exp_txt.find('version/name="%s"' % proj_ver) != -1 and exp_txt.find('application/product_version="%s"' % proj_ver) != -1, "export_presets.cfg Android & Windows versions match project.godot (%s)" % proj_ver)
 	ctx.assert_eq(exp_txt.count('include_filter="data/*.json,data/blueprints/*.json,data/scenarios/*.json"'), 3, "All 3 export presets bundle data/, blueprints/, and scenarios/ JSON files")
 
 	var svc := BlueprintService.new(catalog)

@@ -121,7 +121,7 @@ func _build_ui() -> void:
 	root.add_child(_toolbar)
 	_toolbar.back_requested.connect(func() -> void:
 		if get_tree() != null:
-			get_tree().change_scene_to_file("res://src/game/silo_stage.tscn")
+			get_tree().change_scene_to_file("res://src/game/title_stage.tscn")
 	)
 	_toolbar.tool_selected.connect(set_active_tool)
 	_toolbar.blueprint_cycle_requested.connect(_cycle_blueprint)

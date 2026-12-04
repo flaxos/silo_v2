@@ -266,6 +266,14 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_end)
 
+	var b_title := SiloUITheme.make_btn("← RETURN TO SILO v2 TITLE SCREEN", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_BODY, "Return to the SILO v2 live-cutaway Title Screen & Scenario/Role picker.")
+	b_title.pressed.connect(func() -> void:
+		mode_overlay.visible = false
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/title_stage.tscn")
+	)
+	mv.add_child(b_title)
+
 	var b_silo09_sys := SiloUITheme.make_btn("PLAY FULL SILO-09 SYSTEMIC CAMPAIGN (31 ROOMS · 30 CYCLES)", SiloUITheme.COL_OK, 38.0, SiloUITheme.FS_BODY, "Play the full 31-room SILO-09 systemic cutaway as Chief Engineer (Standing Policies, Spine Hauls, Workbench), Head of IT (L06 Blind Spot & Disclosure), or Autonomous Observer AI!")
 	b_silo09_sys.pressed.connect(func() -> void:
 		mode_overlay.visible = false

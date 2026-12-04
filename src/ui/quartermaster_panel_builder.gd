@@ -1,8 +1,8 @@
 class_name QuartermasterPanelBuilder
 extends RefCounted
-## Modular builder for the Role #3 Quartermaster (Supply & Logistics) console cards (V3-7 / Phase P6A).
-## Keeps RoleSlicePanel focused while providing plain-English Requisitions, Porter Spine Squads,
-## Priority Lanes, Workshop Part Crafting, and Warehouse Reserve Quotas (>= 48px Touch, >= 12px fonts).
+## Modular builder for the Role #3 Quartermaster (Supply & Logistics) console cards (V3-7 / V3-9).
+## Routes active Requisitions & Porter Spine Squads into the OPS tab, and Workshop Fabrication
+## & Warehouse Reserve Quotas into the SYSTEMS tab — zero truncated button labels, >= 48px Touch.
 
 const COL_QM_GOLD := Color(0.84, 0.78, 0.34, 1.0)
 const HEX_QM_GOLD := "#D6C757"
@@ -10,21 +10,21 @@ const HEX_QM_GOLD := "#D6C757"
 
 static func build_cards(
 	ws: WorldState,
-	disclosure_box: VBoxContainer,
-	policy_box: VBoxContainer,
-	selection_box: VBoxContainer,
-	selected_eq_id: String,
-	selected_room_id: String,
+	ops_urgent_box: VBoxContainer,
+	ops_secondary_box: VBoxContainer,
+	sys_box: VBoxContainer,
+	_selected_eq_id: String,
+	_selected_room_id: String,
 	emit_cmd: Callable,
 	emit_focus_route: Callable,
-	emit_focus_room: Callable
+	_emit_focus_room: Callable
 ) -> void:
 	var qm := ws.quartermaster
 	var wh_rid := ws.get_primary_warehouse_room()
 
-	# 1. URGENT SUPPLY REQUISITIONS & RATION RELIEF
+	# 1. OPS TAB: URGENT SUPPLY REQUISITIONS & RATION RELIEF
 	var rcard := SiloUITheme.make_card(COL_QM_GOLD)
-	disclosure_box.add_child(rcard)
+	ops_urgent_box.add_child(rcard)
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.add_theme_constant_override("separation", 6)
@@ -50,6 +50,7 @@ static func build_cards(
 			var item_name := str(req["item_name"])
 			var dst_rid := str(req["room_id"])
 			var dst_name := str(req["room_name"])
+			var dst_lvl := int(ws.rooms.get(dst_rid, {}).get("level", 0))
 			var rl := Label.new()
 			rl.text = "• %s" % str(req["reason"])
 			rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -59,8 +60,11 @@ static func build_cards(
 
 			if r_kind == "repair_part":
 				var avail := int(req.get("in_stock", 0))
+				var short_dst := _compact_bay(dst_name, dst_lvl)
+				var short_part := _compact_part(item_name)
+				var btn_lbl := "SEND %s → %s" % [short_part, short_dst] if avail > 0 else "OUT OF %s (CRAFT IN SYSTEMS)" % short_part
 				var b_req := _fit_btn(SiloUITheme.make_btn(
-					"DISPATCH %s -> %s" % [item_name.to_upper(), _short(dst_name, 16).to_upper()] if avail > 0 else "NO %s IN STOCK (CRAFT BELOW)" % item_name.to_upper(),
+					btn_lbl,
 					SiloUITheme.COL_OK if avail > 0 else SiloUITheme.COL_CRIT_BORDER,
 					40.0, SiloUITheme.FS_META,
 					"Send a Porter down the Spine with 1x %s for %s." % [item_name, dst_name],
@@ -89,9 +93,9 @@ static func build_cards(
 	)
 	rv.add_child(b_rat)
 
-	# 2. PORTER SPINE ROUTE SQUADS & PRIORITY LANES
+	# 2. OPS TAB: PORTER SPINE ROUTE SQUADS & PRIORITY LANES
 	var scard := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
-	policy_box.add_child(scard)
+	ops_secondary_box.add_child(scard)
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 6)
@@ -99,7 +103,7 @@ static func build_cards(
 	sv.add_child(SiloUITheme.make_section_header("▲", "PORTER SPINE SQUADS & LANE PRIORITY", SiloUITheme.COL_INTEL, "population"))
 
 	var spd_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-	spd_rt.text = "Active Lane: [b][color=%s]%s[/color][/b]  ·  Parts Speed: [b]%.2fx[/b] · Rations: [b]%.2fx[/b]" % [
+	spd_rt.text = "Active Lane: [b][color=%s]%s[/color][/b]  ·  Parts: [b]%.2fx[/b] · Rations: [b]%.2fx[/b]" % [
 		HEX_QM_GOLD,
 		qm.priority_lane.replace("_", " ").to_upper(),
 		qm.get_haul_speed_multiplier("part_seal"),
@@ -152,22 +156,22 @@ static func build_cards(
 		sl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
 		row.add_child(sl)
 		var b_sub := SiloUITheme.make_btn("-", SiloUITheme.COL_BORDER_STEEL, 32.0, SiloUITheme.FS_META)
-		b_sub.custom_minimum_size.x = 38.0
+		b_sub.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 38.0
 		var c_sid := sid
 		b_sub.pressed.connect(func() -> void:
 			emit_cmd.call(WorldState.CMD_QM_ASSIGN_SQUAD, {"squad_id": c_sid, "delta": -1})
 		)
 		row.add_child(b_sub)
 		var b_add := SiloUITheme.make_btn("+", SiloUITheme.COL_OK, 32.0, SiloUITheme.FS_META)
-		b_add.custom_minimum_size.x = 38.0
+		b_add.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 38.0
 		b_add.pressed.connect(func() -> void:
 			emit_cmd.call(WorldState.CMD_QM_ASSIGN_SQUAD, {"squad_id": c_sid, "delta": 1})
 		)
 		row.add_child(b_add)
 
-	# 3. WORKSHOP PART FABRICATION (LATHE) & WAREHOUSE QUOTAS
+	# 3. SYSTEMS TAB: WORKSHOP PART FABRICATION (LATHE) & WAREHOUSE QUOTAS
 	var wcard := SiloUITheme.make_card(SiloUITheme.COL_OK)
-	selection_box.add_child(wcard)
+	sys_box.add_child(wcard)
 	var wv := VBoxContainer.new()
 	wv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wv.add_theme_constant_override("separation", 6)
@@ -227,9 +231,9 @@ static func build_cards(
 		)
 		c_grid.add_child(cb)
 
-	# 4. WAREHOUSE SLOT RESERVE QUOTAS
+	# 4. SYSTEMS TAB: WAREHOUSE SLOT RESERVE QUOTAS
 	var qcard := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
-	selection_box.add_child(qcard)
+	sys_box.add_child(qcard)
 	var qv := VBoxContainer.new()
 	qv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	qv.add_theme_constant_override("separation", 5)
@@ -258,26 +262,18 @@ static func build_cards(
 		qrow.add_child(ql)
 		var c_iq := iid_q
 		var c_qq := quota_q
-		var b_qm := SiloUITheme.make_btn("-", SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META)
-		b_qm.custom_minimum_size.x = 36.0
-		b_qm.pressed.connect(func() -> void:
-			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "qty": maxi(0, c_qq - 1)})
+		var b_qdec := SiloUITheme.make_btn("-", SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META)
+		b_qdec.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 36.0
+		b_qdec.pressed.connect(func() -> void:
+			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "quota": maxi(0, c_qq - 1)})
 		)
-		qrow.add_child(b_qm)
-		var b_qp := SiloUITheme.make_btn("+", SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META)
-		b_qp.custom_minimum_size.x = 36.0
-		b_qp.pressed.connect(func() -> void:
-			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "qty": mini(12, c_qq + 1)})
+		qrow.add_child(b_qdec)
+		var b_qinc := SiloUITheme.make_btn("+", SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META)
+		b_qinc.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 36.0
+		b_qinc.pressed.connect(func() -> void:
+			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "quota": mini(12, c_qq + 1)})
 		)
-		qrow.add_child(b_qp)
-
-	if not selected_room_id.is_empty() and ws.rooms.has(selected_room_id):
-		var focus_b := _fit_btn(SiloUITheme.make_btn("FOCUS %s" % _short(str(ws.rooms[selected_room_id]["name"]), 22).to_upper(), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META))
-		var c_srid := selected_room_id
-		focus_b.pressed.connect(func() -> void: emit_focus_room.call(c_srid))
-		qv.add_child(focus_b)
-	elif not selected_eq_id.is_empty():
-		pass
+		qrow.add_child(b_qinc)
 
 
 static func _fit_btn(b: Button) -> Button:
@@ -287,5 +283,29 @@ static func _fit_btn(b: Button) -> Button:
 	return b
 
 
-static func _short(s: String, n: int) -> String:
-	return s if s.length() <= n else (s.left(n - 1).strip_edges() + "…")
+static func _compact_part(part_name: String) -> String:
+	var u := part_name.to_upper()
+	if u.find("SEAL") != -1:
+		return "SEAL"
+	if u.find("RELAY") != -1:
+		return "RELAY"
+	if u.find("COIL") != -1:
+		return "COIL"
+	return _short(u, 12)
+
+
+static func _compact_bay(bay_name: String, lvl: int) -> String:
+	var clean := (
+		bay_name.replace(" & Chiller Bay", "")
+		.replace(" & Scrubber Bay", "")
+		.replace(" & Scrubbers", "")
+		.replace(" & Deep Pumps", "")
+		.replace("2-Story ", "")
+		.strip_edges()
+	)
+	var prefix := "L%02d " % lvl if lvl > 0 and clean.find("L%02d" % lvl) == -1 else ""
+	return _short((prefix + clean).to_upper(), 24)
+
+
+static func _short(s: String, max_len: int) -> String:
+	return s if s.length() <= max_len else (s.left(max_len - 1).strip_edges() + "…")
