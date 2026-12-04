@@ -48,7 +48,7 @@ func toggle_pause() -> bool:
 
 
 func set_speed(multiplier: float) -> void:
-	speed_multiplier = clampf(multiplier, 0.0, 10.0)
+	speed_multiplier = clampf(multiplier, 0.0, 20.0)
 	if speed_multiplier <= 0.0:
 		paused = true
 	else:

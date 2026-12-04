@@ -286,7 +286,15 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_slice)
 
-	var b_wb := SiloUITheme.make_btn("OPEN SILO WORKBENCH · SUB-SECTOR 06 (V3 TESTBED)", SiloUITheme.COL_AMBER_HDR, 34.0, SiloUITheme.FS_BODY, "Launch the runtime visual Blueprint Workbench & live Power/Air Sim Lab.")
+	var b_arch := SiloUITheme.make_btn("SILO ARCHITECT & OBSERVER SURVIVAL LAB (BUILD CUSTOM SILOS)", SiloUITheme.COL_AMBER_HDR, 38.0, SiloUITheme.FS_BODY, "Design your own subterranean silo, stress-test it autonomously at 1x-20x speed, inspect your Survival Report Card, and enter as Chief Engineer or Head of IT!")
+	b_arch.pressed.connect(func() -> void:
+		mode_overlay.visible = false
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/tools_runtime/silo_architect_stage.tscn")
+	)
+	mv.add_child(b_arch)
+
+	var b_wb := SiloUITheme.make_btn("DEV WORKBENCH & SCENARIO EDITOR (F9)", SiloUITheme.COL_BORDER_STEEL, 32.0, SiloUITheme.FS_META, "Launch the developer Blueprint Workbench, ScenarioEditor & fault-injection Sim Lab.")
 	b_wb.pressed.connect(func() -> void:
 		mode_overlay.visible = false
 		if get_tree() != null:

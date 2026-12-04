@@ -14,10 +14,13 @@ const SLICE_SAVE_PATH := "user://saves/v3_slice_slot.json"
 
 static var pending_scenario_path: String = ""
 static var pending_role_id: String = ""
+static var pending_fork_save_path: String = ""
+static var pending_observer_checkpoint_path: String = ""
 
 var world_state: WorldState
 var catalog: EquipmentCatalog
 var active_scenario_path: String = SCENARIO_SUBSECTOR_06
+var active_observer_checkpoint_path: String = ""
 var selected_eq_id: String = ""
 var selected_room_id: String = ""
 var active_lens: String = "role_default" # "normal" | "power" | "air" | "data" | "role_default"
@@ -106,11 +109,67 @@ func _ready() -> void:
 
 	_build_ui()
 
+	var launch_fork := pending_fork_save_path
+	var launch_obs_cp := pending_observer_checkpoint_path
 	var launch_sc := pending_scenario_path if not pending_scenario_path.is_empty() else SCENARIO_SUBSECTOR_06
 	var launch_role := pending_role_id if not pending_role_id.is_empty() else KnowledgeStore.ROLE_ENG
+	pending_fork_save_path = ""
+	pending_observer_checkpoint_path = ""
 	pending_scenario_path = ""
 	pending_role_id = ""
-	start_role_scenario(launch_role, -1, launch_sc)
+	if not launch_fork.is_empty() and FileAccess.file_exists(launch_fork):
+		enter_from_fork_snapshot(launch_fork, launch_obs_cp)
+	else:
+		start_role_scenario(launch_role, -1, launch_sc)
+
+
+func enter_from_fork_snapshot(save_path: String, observer_cp_path: String = "", role_override: String = "") -> bool:
+	## Loads a live custom silo or Observer Survival Lab checkpoint into committed departmental gameplay
+	## with strict KnowledgeStore & CommandBus role isolation (ADR-038, ADR-044).
+	if _workbench_modal != null and _workbench_modal.visible:
+		_workbench_modal.close_workbench()
+	if world_state != null:
+		world_state.dispose()
+	world_state = WorldState.new(6001)
+	var ok := SaveManager.load_from_file(world_state, save_path)
+	if not ok:
+		start_role_scenario(KnowledgeStore.ROLE_ENG, -1, SCENARIO_SUBSECTOR_06)
+		return false
+	if not role_override.is_empty() and role_override in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT]:
+		world_state.enter_role_from_observer(role_override, observer_cp_path if not observer_cp_path.is_empty() else "")
+	world_state.dev_lab_enabled = false
+	world_state.command_bus.enforce_authority = true
+	world_state.command_bus.default_role_id = world_state.active_role_id
+	world_state.command_bus.default_authority = "role"
+	active_observer_checkpoint_path = observer_cp_path
+	var loaded_bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
+	active_scenario_path = _find_scenario_for_blueprint(loaded_bp_id)
+	_last_trace_count = 0
+	_guide_dismissed = false
+	_rebuild_cutaway(true)
+	_rebuild_level_rail()
+	_net_overlay.view_role_id = world_state.active_role_id
+	_apply_lens("role_default")
+
+	var fault_eq := world_state.get_primary_fault_target()
+	var relay_eq := world_state.get_primary_relay_target()
+	if world_state.active_role_id == KnowledgeStore.ROLE_ENG or world_state.active_role_id == KnowledgeStore.ROLE_OBSERVER:
+		selected_eq_id = fault_eq
+		selected_room_id = str(world_state.equipment.get_instance(fault_eq).get("room_id", ""))
+	else:
+		selected_eq_id = relay_eq if not relay_eq.is_empty() else fault_eq
+		selected_room_id = str(world_state.equipment.get_instance(selected_eq_id).get("room_id", ""))
+		if not fault_eq.is_empty():
+			call_deferred("trace_signal_to", fault_eq)
+
+	if _save_status_lbl != null:
+		_save_status_lbl.text = "LAB FORK" if not observer_cp_path.is_empty() else "CUSTOM SILO"
+		_save_status_lbl.add_theme_color_override("font_color", SiloUITheme.COL_OK)
+	_sync_role_buttons()
+	_refresh_visuals(0.0)
+	_refresh_guide_banner()
+	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
+	return true
 
 
 func start_silo09_campaign(role_id: String = KnowledgeStore.ROLE_ENG, seed_val: int = 9001) -> Dictionary:
@@ -324,6 +383,7 @@ func _build_ui() -> void:
 		if idx >= 0 and idx < _discovered_scenarios.size():
 			var sc_p := _discovered_scenarios[idx]
 			if sc_p != active_scenario_path:
+				active_observer_checkpoint_path = ""
 				var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
 				start_role_scenario(r, -1, sc_p)
 	)
@@ -331,15 +391,15 @@ func _build_ui() -> void:
 	_refresh_scenario_picker()
 
 	_eng_role_btn = SiloUITheme.make_btn("ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play as Chief Engineer (Breakers, Standing Policies, Porter Spine Hauls & Workbench).", "parts")
-	_eng_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_ENG, -1, active_scenario_path))
+	_eng_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_ENG))
 	tb.add_child(_eng_role_btn)
 
 	_it_role_btn = SiloUITheme.make_btn("HEAD OF IT", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Play as Head of IT (Blind Spots, Data Relays, Informants & Disclosure).", "monitor")
-	_it_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_IT, -1, active_scenario_path))
+	_it_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_IT))
 	tb.add_child(_it_role_btn)
 
 	_obs_role_btn = SiloUITheme.make_btn("OBSERVER AI", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering AI solve this silo live.", "population")
-	_obs_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_OBSERVER, -1, active_scenario_path))
+	_obs_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_OBSERVER))
 	tb.add_child(_obs_role_btn)
 
 	var sp := Control.new()
@@ -379,7 +439,14 @@ func _build_ui() -> void:
 		tb.add_child(sb)
 		_speed_btns[int(sv)] = sb
 
-	var b_edit := SiloUITheme.make_btn("EDITOR", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Open blueprint editor & Dev Sim Lab.")
+	var b_arch := SiloUITheme.make_btn("ARCHITECT", SiloUITheme.COL_AMBER_HDR, 34.0, SiloUITheme.FS_META, "Open Silo Architect Mode & Observer Survival Lab (build custom silos, stress-test at 1x-20x & step inside).")
+	b_arch.pressed.connect(func() -> void:
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/tools_runtime/silo_architect_stage.tscn")
+	)
+	tb.add_child(b_arch)
+
+	var b_edit := SiloUITheme.make_btn("EDITOR", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Open developer blueprint editor, ScenarioEditor & Sim Lab.")
 	b_edit.pressed.connect(func() -> void:
 		if get_tree() != null:
 			get_tree().change_scene_to_file("res://src/tools_runtime/silo_workbench.tscn")
@@ -647,6 +714,13 @@ func _refresh_scenario_picker() -> void:
 		_scenario_opt.add_item(short_lbl, i)
 		if p == active_scenario_path:
 			_scenario_opt.select(i)
+	if active_scenario_path.is_empty() and world_state != null:
+		var custom_lbl := "%s (%dR)" % [world_state.silo_name, world_state.room_order.size()]
+		if custom_lbl.length() > 28:
+			custom_lbl = custom_lbl.substr(0, 27) + "…"
+		var cidx := _discovered_scenarios.size()
+		_scenario_opt.add_item(custom_lbl, cidx)
+		_scenario_opt.select(cidx)
 
 
 func _find_scenario_for_blueprint(bp_id: String) -> String:
@@ -655,6 +729,19 @@ func _find_scenario_for_blueprint(bp_id: String) -> String:
 		if str(sc.get("blueprint_id", "")) == bp_id:
 			return p
 	return ""
+
+
+func _on_role_button_pressed(role_id: String) -> void:
+	if not active_observer_checkpoint_path.is_empty() and FileAccess.file_exists(active_observer_checkpoint_path):
+		if role_id == KnowledgeStore.ROLE_OBSERVER:
+			enter_from_fork_snapshot(active_observer_checkpoint_path, active_observer_checkpoint_path)
+		else:
+			enter_from_fork_snapshot(active_observer_checkpoint_path, active_observer_checkpoint_path, role_id)
+		return
+	if active_scenario_path.is_empty() and FileAccess.file_exists(SiloArchitectStage.ACTIVE_FORK_ENTRY_PATH):
+		enter_from_fork_snapshot(SiloArchitectStage.ACTIVE_FORK_ENTRY_PATH, "", role_id)
+		return
+	start_role_scenario(role_id, -1, active_scenario_path)
 
 
 func _sync_role_buttons() -> void:

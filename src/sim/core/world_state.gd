@@ -137,6 +137,7 @@ var knowledge: KnowledgeStore
 var dept_ai: DeptAIController
 var standing_policies: StandingPolicies
 var sys_campaign: SystemicCampaign
+var survival_report: SurvivalReport
 var systemic_inventory: Dictionary = {} # item_id -> int
 var last_repair_feedback: Dictionary = {}
 var last_signal_traces: Array[Dictionary] = []
@@ -190,6 +191,7 @@ func _init(seed_value: int = 1337) -> void:
 	dept_ai = DeptAIController.new()
 	standing_policies = StandingPolicies.new()
 	sys_campaign = SystemicCampaign.new()
+	survival_report = SurvivalReport.new()
 	_alert_cb = Callable(self, "_push_sim_alert")
 	_register_default_handlers()
 
@@ -475,6 +477,7 @@ func load_blueprint(
 	dept_ai.configure(active_role_id)
 	standing_policies.reset()
 	sys_campaign.reset()
+	survival_report.reset()
 	if population_target > 0:
 		dwellers.generate(rng, room_order, rooms, balance_cfg, population_target)
 	else:
@@ -567,6 +570,40 @@ func load_scenario(
 func get_role_view(role_id: String, entity_id: String) -> Dictionary:
 	## Epistemic RoleViewProjection boundary (ADR-034).
 	return knowledge.get_role_view(self, role_id, entity_id)
+
+
+func enter_role_from_observer(target_role: String, checkpoint_path: String = "") -> Dictionary:
+	## Transitions cleanly from Observer Survival Lab into a committed departmental seat (ADR-038, ADR-044).
+	## Auto-saves a SaveManager v2 Observer checkpoint BEFORE switching authority so the player can fork the other role later,
+	## preserves 100% of elapsed world state, and enforces strict role CommandBus & KnowledgeStore isolation!
+	if not blueprint_mode:
+		return {"ok": false, "error": "not_in_blueprint_mode"}
+	if target_role not in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT]:
+		return {"ok": false, "error": "invalid_target_role"}
+
+	var cp_path := checkpoint_path
+	if cp_path.is_empty():
+		var bp_id := str(active_blueprint.get("blueprint_id", "custom_silo")).to_lower().replace(" ", "_")
+		cp_path = "user://saves/lab_fork_%s_s%d_c%02d.json" % [bp_id, scenario_seed, clock.total_cycles + 1]
+	var saved_ok := SaveManager.save_to_file(self, cp_path)
+
+	active_role_id = target_role
+	dev_lab_enabled = false
+	command_bus.enforce_authority = true
+	command_bus.default_role_id = target_role
+	command_bus.default_authority = "role"
+	dept_ai.configure(target_role)
+	if clock.speed_multiplier > 4.0:
+		clock.set_speed(1.0)
+	clock.set_paused(false)
+	knowledge.update_from_world(self, 0.0)
+	return {
+		"ok": true,
+		"role_id": target_role,
+		"checkpoint_saved": saved_ok,
+		"checkpoint_path": cp_path if saved_ok else "",
+		"state_signature": compute_state_signature(),
+	}
 
 
 func resolve_room_tag(tag: String, fallback: String = "") -> String:
@@ -784,6 +821,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 		standing_policies.step(self, sim_dt)
 		dept_ai.step(self, sim_dt)
 		sys_campaign.step(self, sim_dt)
+		survival_report.sample(self, sim_dt)
 		_sync_systemic_rollups()
 		tick_count += 1
 		return

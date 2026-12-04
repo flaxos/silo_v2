@@ -7,7 +7,8 @@
     "sprint_8_max_generations": 8,
     "v3_1_max_generations": 1,
     "v3_5_max_generations": 2,
-    "notes": "Includes 4 targeted lore-authentic specialty backdrops, Style-A Art Pack 1, Sprint 8 Art Pack 2, V3-1 3x2 interactive equipment sheet, and V3-5 2x 3x2 component workbench & reserve infrastructure prop sheets."
+    "v3_6_max_generations": 1,
+    "notes": "Includes 4 targeted lore-authentic specialty backdrops, Style-A Art Pack 1, Sprint 8 Art Pack 2, V3-1 3x2 interactive equipment sheet, V3-5 2x 3x2 component workbench & reserve infrastructure prop sheets, and V3-6 neutral concrete modular shell backdrop."
   },
   "assets": [
     {
@@ -599,6 +600,20 @@
         }
       },
       "prompt_items": "Row 1 left: tall cylindrical cryo-reserve atmospheric air scrubber and condenser unit in weathered riveted dark gunmetal steel with brass intake louvres, vertical copper manifold pipe, frosted steel bands, and glowing phosphor-cyan status indicator; Row 1 center: heavy subterranean auxiliary flywheel-capacitor backup power bank cabinet with twin vertical dark steel energy drums, thick exposed copper busbars, analog load meter, and warm amber indicator lamp; Row 1 right: heavy cast-iron industrial high-pressure pipe manifold assembly with rusted spoked red-iron shutoff handwheel valve, bolted steel flanges, and small brass gauge; Row 2 left: horizontal riveted dark gunmetal pressurized reserve cistern storage tank mounted on bolted steel cradle legs with glass fluid sight-level tube and top relief valve; Row 2 center: compact armored wall-mounted heavy electrical busbar distribution junction box with thick braided copper cable conduits, yellow-black hazard trim, and glowing amber and green pilot LEDs; Row 2 right: compact industrial subterranean thermal coolant chiller skid with ribbed dark steel radiator fins, insulated copper pipes, bolted steel frame, and glowing cyan dial gauge"
+    },
+    {
+      "id": "room_modular_shell",
+      "kind": "room_backdrop",
+      "tier": "shared",
+      "raw_path": "art/raw/room_modular_shell_raw.png",
+      "out_dir": "assets/rooms/shared",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.72,
+      "prompt_subject": "an empty, clean modular subterranean concrete-and-steel utility bay shell ready for custom machinery installation, featuring broad weathered poured-concrete structural arches along the rear wall, flat reinforced steel grated floor slab with bolted anchor rails, exposed overhead utility cable trays and empty mounting brackets, two caged warm sodium-amber overhead work lamps, vertical steel bulkhead piers on left and right, and a wide open unobstructed center floor with NO large machines, NO desks, NO crates, and NO people"
     }
   ]
 }

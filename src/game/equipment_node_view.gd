@@ -46,7 +46,8 @@ func setup(
 	instance_id = str(eq_cfg.get("instance_id", ""))
 	def_id = str(eq_cfg.get("def_id", ""))
 	room_id = str(eq_cfg.get("room_id", ""))
-	display_name = str(eq_def.get("name", instance_id))
+	var custom_lbl := str(eq_cfg.get("label", ""))
+	display_name = custom_lbl if not custom_lbl.is_empty() else str(eq_def.get("name", instance_id))
 	power_role = str(eq_def.get("power_role", "none"))
 	anchor_mode = str(eq_def.get("anchor", "floor_center"))
 
@@ -266,7 +267,7 @@ func _draw_overlay() -> void:
 	# Crisp status chip above equipment whenever faulted, tripped, isolated, hovered, selected, or breaker load active
 	var show_chip := _selected or _hovered or not _status_label.is_empty() or (power_role == "breaker" and not _sub_label.is_empty())
 	if show_chip and font != null:
-		var txt := _status_label if not _status_label.is_empty() else (_sub_label if not _sub_label.is_empty() else instance_id)
+		var txt := _status_label if not _status_label.is_empty() else (_sub_label if not _sub_label.is_empty() else display_name)
 		if not _status_label.is_empty() and not _sub_label.is_empty():
 			txt = "%s · %s" % [_status_label, _sub_label]
 		var fs := 22

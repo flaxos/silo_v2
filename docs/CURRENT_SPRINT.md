@@ -1,21 +1,43 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-5 (Phase P4B) — Authoring Maturity, Component Art QA, Complete Agent CLI & Zero-Code Content Proof (LOCKED — OWNER PLAYTEST PASSED)
-NEXT SPRINT:   V3-6 (Phase P5)  — Silo Architect Mode & Observer Survival Laboratory (HUMAN FUN GATE #2)
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 / PR #15)
+ACTIVE SPRINT: V3-6 (Phase P5)  — Silo Architect Mode & Observer Survival Laboratory (LOCKED — HUMAN FUN GATE #2 PASSED)
+NEXT SPRINT:   V3-7 (Phase P6A) — Water Pressure Graph, Thermal Zones & Quartermaster Role #3 Evaluation
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 + V3-5 2d90768 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-5 spent 2 / 2 AI generations (`props_components_workbench_sheet` + `props_pipes_tanks_sheet`; 73/73 `--validate-only PASS`, 11/11 `--sync-catalog-anchors PASS`)
-TESTS:         827 passed, 0 failed across 20 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 authoring/art/CLI/Cold Reserve tests; 0 script errors)
-AUTO UAT:      121 passed, 0 failed across S0-S9 + V3-1..V3-5 live-scene UAT suites (`builds/uat_report_latest.txt`)
+ART QUOTA:     V3-6 spent 1 / 1 AI generation (`room_modular_shell` Style-A neutral concrete bay shell; 74/74 `--validate-only PASS`, 11/11 `--sync-catalog-anchors PASS`)
+TESTS:         876 passed, 0 failed across 21 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 Architect/Observer/Fork tests; 0 script errors)
+AUTO UAT:      126 passed, 0 failed across S0-S9 + V3-1..V3-6 live-scene UAT suites (`builds/uat_report_latest.txt`)
 ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.064 ms (legacy) / 1.125 ms (31-room systemic SILO-09, < 2.500 ms budget)
-SIGN-OFF:      PASSED — Owner Approved V3-5; Locking V3-5 & Advancing to V3-6 (Silo Architect Mode & Observer Survival Lab)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.076 ms (legacy) / 1.383 ms (31-room systemic SILO-09, < 2.500 ms budget)
+SIGN-OFF:      PASSED — Owner Approved Human Fun Gate #2; Locking V3-6 & Advancing to V3-7 (Water Graph, Thermal/O2 Zones & Quartermaster Role #3)
 ```
 
 ---
 
-## Completed Sprint: `V3-5` (Phase P4B) — Authoring Maturity, Component Art QA & Complete AI Agent CLI *(LOCKED — OWNER APPROVED)*
+## Completed Sprint: `V3-6` (Phase P5) — Silo Architect Mode & Observer Survival Laboratory *(LOCKED — HUMAN FUN GATE #2 PASSED)*
+
+### Completed Deliverables
+- [x] **Style-A Neutral Concrete Bay Shell Art (`1 / 1` Quota, `assets/rooms/shared/room_modular_shell.*`, `art/manifest.json`, `src/sim/blueprint/blueprint_schema.gd`):**
+  - Generated, compiled, validated (`74/74` `--validate-only PASS`, `11/11` `--sync-catalog-anchors PASS`), and visually QA'd `room_modular_shell` (`1024×576`) anchored to `room_deep_pump_station.png`, registered first in `BlueprintSchema.ROOM_TEMPLATES` as **"Empty Concrete Bay Shell"** so player-placed machines read crisply without background clutter.
+- [x] **`20×` Accelerated `SimClock`, `SurvivalReport` & Checkpoint-Forked `enter_role_from_observer()` (`src/sim/core/sim_clock.gd`, `src/sim/ops/survival_report.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager_v2.gd`, `src/sim/blueprint/blueprint_service.gd`):**
+  - Extended `SimClock.set_speed()` clamp to `20.0` (`1×/2×/4×/10×/20×`) with bit-exact `20×` vs `1×` simulation parity.
+  - Built SceneTree-free `SurvivalReport` (`sample`, `get_uptime_pct`, `compute_grade` `S`–`F`, plain-English architectural bottleneck diagnostics, `compare_seeds` 3-seed headless stress comparison, full `SaveManager` v2 serialization).
+  - Added transactional `BlueprintService.update_equipment_state()` (with Undo/Redo) for tuning breaker `trip_rating_mw` and generator `rated_supply_mw`, and implemented `WorldState.enter_role_from_observer()` to auto-save a full `SaveManager` v2 Observer checkpoint (`user://saves/lab_fork_*.json`) before locking strict departmental `KnowledgeStore`/`CommandBus` role authority (`dev_lab_enabled = false`, speed clamped `<= 4×`).
+- [x] **Player-Facing Silo Architect Mode & Observer Survival Laboratory (`src/tools_runtime/silo_architect_stage.{tscn,gd}`, `architect_panel.gd`, `observer_lab_panel.gd`, `src/game/vertical_slice_stage.gd`, `src/game/equipment_node_view.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Exposed **Silo Architect Mode** from `MODE [M]`, `F11`, and the Live Stage top-bar `ARCHITECT` button — featuring starter/clone library (`NEW 4-LEVEL` with Empty Concrete Bay Shells, `CLONE SILO-09`, `CLONE 12-ROOM`), `user://blueprints/*.json` save/load, starting dwellers/seed/warehouse spare-parts stock, breaker/generator tuning, live plain-English Launch Checklist, touch-safe tap-to-place & tap-to-wire (`>= 48px` Touch / `>= 12px` typography), and 1-click top-bar `▶ SURVIVAL LAB`.
+  - Built the **Observer Survival Laboratory** running `1×–20×` (up to `40` fixed steps/frame with `15 Hz` crowd visual throttling at `10×/20×`), strict `observer` authority (ZERO dev fault-injection cheats), Survival Report Card (`S`–`F`), word-wrapped architectural bottleneck cards with `FOCUS BAY`, 3-seed comparison, and side-by-side `ENTER AS ENGINEER` / `ENTER AS HEAD OF IT` buttons that auto-fork into `VerticalSliceStage` (showing custom silo names in the scenario picker, supporting role re-forking from the exact Observer checkpoint, and displaying plain-English display names on `EquipmentNodeView` cutaway callouts).
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_6_architect_observer_lab.gd`, `tools/uat_runner.gd`):**
+  - Added `49` `V3-6` tests (`876/876` across `21` suites, `0` failed, `0` script errors) + `5` live-scene `V3-6` UAT checks (`126/126` PASS, including `1600px` right-edge clipping assertions on both `ArchitectPanel` and `ObserverLabPanel`) and visually verified live Vulkan `1600×900` captures across Architect Mode, `20×` Observer Survival Lab, and Checkpoint-Forked Chief Engineer live play.
+
+### Verification Split & Known Issues
+- **Automated Regression, Blueprint CLI Validate, Art Validation/Sync, Vulkan Visual QA & Live-Scene UAT:** **PASSED** (`876/876` tests across `21` suites, `126/126` UAT, `74/74` art `--validate-only`, `11/11` `--sync-catalog-anchors`, all 3 shipped blueprints CLI-validated `0/0`, `1,200`-dweller `1.076 ms` legacy / `1.383 ms` 31-room systemic, `0` bare global `rand*`, `0` audio references, `0` hardcoded SILO-09 room IDs, `1 / 1` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop — HUMAN FUN GATE #2):** **PASSED** — Owner approved Human Fun Gate #2; locking `V3-6` (`0.15.0-v3-6`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-7` (Water Pressure Graph, Thermal/O2 Zones & Quartermaster Role #3)**.
+
+---
+
+## Completed Sprint: `V3-5` (Phase P4B) — Authoring Maturity, Component Art QA & Complete AI Agent CLI *(LOCKED — OWNER APPROVED, commit `2d90768`, PR `#15`)*
 
 ### Completed Deliverables
 - [x] **Style-A Component Workbench Artwork, Reserve Infrastructure Sheet & Lit Composite QA (`2 / 2` Quota, `art/manifest.json` v0.4.0, `tools/art_pipeline/compile_assets.py`, `src/ui/equipment_workbench_modal.gd`):**

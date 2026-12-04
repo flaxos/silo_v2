@@ -18,6 +18,20 @@ const DEFAULT_GRID := {
 }
 
 const ROOM_TEMPLATES := {
+	"modular_shell": {
+		"name": "Empty Concrete Bay Shell",
+		"tier": "deep_mechanical",
+		"department": "engineering",
+		"tags": ["workplace_deep"],
+		"room_light_mw": 1.5,
+		"backdrop_tres": "res://assets/rooms/shared/room_modular_shell.tres",
+		"emission_png": "res://assets/rooms/shared/room_modular_shell_e.png",
+		"lights": [
+			{"pos": [-0.26, -0.26], "color": "#E8A24A", "energy": 1.15, "scale": 2.0},
+			{"pos": [0.0, -0.26], "color": "#E8A24A", "energy": 1.20, "scale": 2.1},
+			{"pos": [0.26, -0.26], "color": "#E8A24A", "energy": 1.15, "scale": 2.0},
+		],
+	},
 	"habitation": {
 		"name": "Habitation Deck",
 		"tier": "mid_deck",

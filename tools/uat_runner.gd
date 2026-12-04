@@ -73,6 +73,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_4()
 	# V3-5 UAT suite exercises ScenarioEditor drawer inside SiloWorkbench, Style-A Component Workbench artwork, and 12-room Cold Reserve Zero-Code Proof!
 	await _run_uat_v3_5()
+	# V3-6 UAT suite exercises player-facing Silo Architect Mode, 1x-20x Observer Survival Lab, Multi-Seed Compare & Checkpoint-Forked Role Entry (Human Fun Gate #2)!
+	await _run_uat_v3_6()
 	_finish(report_path)
 
 
@@ -1722,6 +1724,109 @@ func _run_uat_v3_5() -> void:
 
 	root.remove_child(sl)
 	sl.free()
+
+
+func _run_uat_v3_6() -> void:
+	_log("\n--- UAT SUITE V3-6: Silo Architect Mode, 1x-20x Observer Survival Lab & Checkpoint Role Fork (Fun Gate #2) ---")
+	var arch_packed: PackedScene = load("res://src/tools_runtime/silo_architect_stage.tscn")
+	_check(arch_packed != null, "V3-6-SceneLoad", "silo_architect_stage.tscn loads cleanly")
+	if arch_packed == null:
+		return
+	var arch: SiloArchitectStage = arch_packed.instantiate() as SiloArchitectStage
+	root.add_child(arch)
+	await process_frame
+
+	# 1. Starter 4-level Empty Concrete Shell + Clone SILO-09 + Save to user://blueprints/
+	arch.create_starter_blueprint("blank_4l")
+	await process_frame
+	var starter_ok := arch._room_views.size() == 7 and bool(arch.service.validate(true)["ok"])
+	var tmp_bp := "user://blueprints/uat_v3_6_custom_silo.json"
+	var sv_bp := arch.save_custom_blueprint("UAT Custom Silo", tmp_bp)
+	arch.create_starter_blueprint("clone_silo09")
+	await process_frame
+	var clone_ok := arch._room_views.size() == 31 and bool(arch.service.validate(true)["ok"])
+	arch.load_blueprint_file(tmp_bp)
+	await process_frame
+	var arch_vp_w := float(arch.get_viewport_rect().size.x)
+	var arch_fits := _all_buttons_within_x(arch._arch_panel, arch_vp_w + 1.0)
+	var reload_ok := arch._room_views.size() == 7 and str(arch.service.blueprint.get("silo_name", "")) == "UAT CUSTOM SILO"
+	_check(
+		starter_ok and bool(sv_bp.get("ok", false)) and clone_ok and reload_ok and arch_fits,
+		"V3-6-ArchitectBuild",
+		"Silo Architect builds 4-level shell, clones 31-room SILO-09, fits cleanly inside %.0fpx & saves/reloads user://blueprints/" % arch_vp_w
+	)
+
+	# 2. Launch Observer Survival Lab (1x-20x), verify strict Observer authority, zero right-edge clip & Multi-Seed Comparison!
+	var lab_res := arch.enter_observer_lab(7742, 60)
+	arch.set_observer_speed(20.0)
+	for _i in range(15):
+		arch._process(0.10)
+	await process_frame
+	await process_frame
+	var rej_sig := arch.world_state.compute_state_signature()
+	arch.world_state.enqueue_command(WorldState.CMD_INJECT_COMP_WEAR, {"eq_id": "arch_scrubber", "comp_id": "impeller_seal", "health": 5.0})
+	arch.world_state.step_fixed(0.0)
+	var no_cheat_ok := arch.world_state.compute_state_signature() == rej_sig
+	var cmp_res := arch.run_multi_seed_comparison(1)
+	await process_frame
+	var lab_fits := _all_buttons_within_x(arch._lab_panel, arch_vp_w + 1.0)
+	var lab_ok := bool(lab_res.get("ok", false)) and arch.observer_lab_active and arch.world_state.survival_report.ticks_recorded >= 40 and no_cheat_ok and cmp_res.size() == 3 and lab_fits
+	_check(
+		lab_ok,
+		"V3-6-ObserverLab20x",
+		"Observer Survival Lab runs 20x accelerated AI (%d ticks), blocks dev cheats, compares 3 seeds & fits inside %.0fpx (no clip)" % [arch.world_state.survival_report.ticks_recorded, arch_vp_w]
+	)
+
+	# 3. Checkpoint-Forked Committed Role Entry -> VerticalSliceStage (Chief Engineer then Fork Head of IT!)
+	var fork_res := arch.enter_role_from_lab(KnowledgeStore.ROLE_ENG, false)
+	var cp_path := str(fork_res.get("checkpoint_path", ""))
+	var entry_path := str(fork_res.get("active_entry_path", ""))
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	var loaded_eng := sl.enter_from_fork_snapshot(entry_path, cp_path)
+	await process_frame
+	var custom_lbl_ok := sl._scenario_opt.get_item_text(sl._scenario_opt.selected).find("UAT CUSTOM SILO") != -1
+	var eng_fork_ok := loaded_eng and custom_lbl_ok and sl.world_state.active_role_id == KnowledgeStore.ROLE_ENG and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
+	# Fork exact same Observer checkpoint as Head of IT!
+	sl._on_role_button_pressed(KnowledgeStore.ROLE_IT)
+	await process_frame
+	var it_fork_ok := sl.world_state.active_role_id == KnowledgeStore.ROLE_IT and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
+	_check(
+		bool(fork_res.get("ok", false)) and eng_fork_ok and it_fork_ok,
+		"V3-6-RoleEntryFork",
+		"Observer checkpoint auto-saves & forks custom silo cleanly into Chief Engineer and Head of IT (dropdown shows custom silo name, zero leaks)"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+	arch.exit_observer_lab()
+
+	# 4. Touch (>= 48px) & Typography (>= 12px) Audit on Architect + Observer Lab!
+	SiloUITheme.touch_mode = true
+	var arch_t: SiloArchitectStage = arch_packed.instantiate() as SiloArchitectStage
+	root.add_child(arch_t)
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(arch_t._ui_layer, fstats)
+	var touch_ok := arch_t._arch_panel._launch_obs_btn.custom_minimum_size.y >= 48.0 and arch_t._arch_panel._launch_eng_btn.custom_minimum_size.y >= 48.0
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-6-TouchAndFonts",
+		"Silo Architect & Observer Lab enforce >=48px Touch buttons & min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(arch_t)
+	arch_t.free()
+	root.remove_child(arch)
+	arch.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_bp))
+	if not cp_path.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cp_path))
+	if not entry_path.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(entry_path))
 
 
 func _count_textured_rects(node: Node) -> int:

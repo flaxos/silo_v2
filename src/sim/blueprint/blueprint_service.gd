@@ -284,6 +284,23 @@ func move_equipment(instance_id: String, room_id: String, local_pos: Array) -> D
 	return {"ok": true, "instance_id": instance_id}
 
 
+func update_equipment_state(instance_id: String, patch: Dictionary) -> Dictionary:
+	var idx := _find_eq_index(instance_id)
+	if idx == -1:
+		return {"ok": false, "error": "Equipment '%s' not found." % instance_id}
+	_push_undo_snapshot()
+	var eq: Dictionary = blueprint["equipment"][idx]
+	if patch.has("label") and not str(patch["label"]).strip_edges().is_empty():
+		eq["label"] = str(patch["label"]).strip_edges()
+	if not (eq.get("initial_state") is Dictionary):
+		eq["initial_state"] = {}
+	var st: Dictionary = eq["initial_state"]
+	for k in ["trip_rating_mw", "rated_supply_mw", "power_demand_mw", "air_scrub_output", "closed", "isolated"]:
+		if patch.has(k):
+			st[k] = patch[k]
+	return {"ok": true, "instance_id": instance_id}
+
+
 func delete_equipment(instance_id: String) -> Dictionary:
 	var idx := _find_eq_index(instance_id)
 	if idx == -1:
