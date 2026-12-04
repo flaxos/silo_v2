@@ -179,6 +179,7 @@ static func make_card(accent_col: Color = COL_BORDER_STEEL, bg_col: Color = COL_
 
 static func make_section_header(icon_txt: String, title: String, accent: Color = COL_AMBER_HDR, icon_key: String = "") -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 6)
 	var tex := icon(icon_key) if not icon_key.is_empty() else null
 	if tex != null:
@@ -198,6 +199,8 @@ static func make_section_header(icon_txt: String, title: String, accent: Color =
 		row.add_child(icon_lbl)
 	var title_lbl := Label.new()
 	title_lbl.text = title.to_upper()
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_lbl.add_theme_font_override("font", sans_bold())
 	title_lbl.add_theme_font_size_override("font_size", FS_H2)
 	title_lbl.add_theme_color_override("font_color", accent)

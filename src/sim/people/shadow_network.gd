@@ -135,8 +135,9 @@ func designate_it_shadow(ws: WorldState, dweller_idx: int) -> bool:
 		informants.erase(dweller_idx)
 		ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_INFORMANT, false)
 
+	var it_rid := ws.resolve_room_tag("it_core")
 	ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_IT_SHADOW, true)
-	ws.dwellers.reassign_work_room(dweller_idx, "l03_it_core", DwellerStore.DEPT_IT)
+	ws.dwellers.reassign_work_room(dweller_idx, it_rid, DwellerStore.DEPT_IT)
 
 	var tech := int(ws.dwellers.tech_skill[dweller_idx])
 	var disc := int(ws.dwellers.discretion[dweller_idx])
@@ -170,7 +171,7 @@ func designate_it_shadow(ws: WorldState, dweller_idx: int) -> bool:
 		"ops",
 		"IT SHADOW DESIGNATED: %s" % str(it_shadow["name"]),
 		"Reassigned to IT Core (Tech %d · Disc %d). Train readiness & Vault trust." % [tech, disc],
-		"l03_it_core"
+		it_rid
 	)
 	return true
 
@@ -188,7 +189,7 @@ func set_shadow_task(ws: WorldState, task_id: String) -> bool:
 		"info",
 		"SHADOW ASSIGNMENT: %s" % task_id.to_upper(),
 		"%s shifted to %s protocol inside IT Core." % [str(it_shadow["name"]), task_id],
-		"l03_it_core"
+		ws.resolve_room_tag("it_core")
 	)
 	return true
 
@@ -214,7 +215,7 @@ func grant_vault_access(ws: WorldState) -> bool:
 		"ops",
 		"LEGACY VAULT KEY SHARED",
 		"%s granted air-gapped Vault access (+14 Trust, +12 Readiness)." % str(it_shadow["name"]),
-		"l03_legacy_vault"
+		ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 	)
 	return true
 
@@ -259,8 +260,10 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 	ws.clock.set_paused(false)
 	ws.vault.audit_active = false
 	ws.vault.audit_progress = 0.0
-	if ws.rooms.has("l03_it_core"):
-		ws.rooms["l03_it_core"]["crisis_state"] = VaultAndCrises.CRISIS_NONE
+	var it_rid := ws.resolve_room_tag("it_core")
+	var vault_rid := ws.resolve_room_tag("legacy_vault", it_rid)
+	if ws.rooms.has(it_rid):
+		ws.rooms[it_rid]["crisis_state"] = VaultAndCrises.CRISIS_NONE
 
 	ws.dwellers.set_role_flag(sid, DwellerStore.ROLE_IT_SHADOW, false)
 
@@ -286,7 +289,7 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"name": str(it_shadow["name"]),
 		"title": "Head of Information Systems",
 		"age": int(it_shadow["age"]),
-		"office_room": "l03_it_core",
+		"office_room": it_rid,
 		"portrait": str(it_shadow["portrait"]),
 		"generation": new_gen,
 		"tech_skill": tech,
@@ -322,7 +325,7 @@ func execute_player_succession(ws: WorldState, reason: String = "voluntary") -> 
 		"ops",
 		"SUCCESSION COMPLETE — GEN %d" % new_gen,
 		"You now lead IT as %s (-%d%% Suspicion). Designate your next IT Shadow." % [str(new_dir["name"]), int(round(relief))],
-		"l03_legacy_vault"
+		vault_rid
 	)
 	return true
 
@@ -348,13 +351,15 @@ func execute_interim_succession(ws: WorldState, reason: String = "interim_retire
 	var appointee_age := 36
 	var tech := 64
 	var disc := 58
+	var it_rid := ws.resolve_room_tag("it_core")
+	var vault_rid := ws.resolve_room_tag("legacy_vault", it_rid)
 	if pick_id >= 0:
 		appointee_name = ws.dwellers.names[pick_id]
 		appointee_age = clampi(ws.dwellers.ages[pick_id], 24, 48)
 		tech = maxi(58, int(ws.dwellers.tech_skill[pick_id]))
 		disc = maxi(52, int(ws.dwellers.discretion[pick_id]))
 		ws.dwellers.set_role_flag(pick_id, DwellerStore.ROLE_IT_SHADOW, false)
-		ws.dwellers.reassign_work_room(pick_id, "l03_it_core", DwellerStore.DEPT_IT)
+		ws.dwellers.reassign_work_room(pick_id, it_rid, DwellerStore.DEPT_IT)
 	else:
 		var fn: String = DwellerStore.FIRST_NAMES[ws.rng.range_int(0, DwellerStore.FIRST_NAMES.size() - 1)]
 		var ln: String = DwellerStore.LAST_NAMES[ws.rng.range_int(0, DwellerStore.LAST_NAMES.size() - 1)]
@@ -369,8 +374,8 @@ func execute_interim_succession(ws: WorldState, reason: String = "interim_retire
 	ws.clock.set_paused(false)
 	ws.vault.audit_active = false
 	ws.vault.audit_progress = 0.0
-	if ws.rooms.has("l03_it_core"):
-		ws.rooms["l03_it_core"]["crisis_state"] = VaultAndCrises.CRISIS_NONE
+	if ws.rooms.has(it_rid):
+		ws.rooms[it_rid]["crisis_state"] = VaultAndCrises.CRISIS_NONE
 
 	for sr in ws.it_ops.signed_reports:
 		if bool(sr.get("falsified", false)):
@@ -382,7 +387,7 @@ func execute_interim_succession(ws: WorldState, reason: String = "interim_retire
 		"name": appointee_name,
 		"title": "Head of Information Systems",
 		"age": appointee_age,
-		"office_room": "l03_it_core",
+		"office_room": it_rid,
 		"portrait": portrait,
 		"generation": new_gen,
 		"tech_skill": tech,
@@ -417,7 +422,7 @@ func execute_interim_succession(ws: WorldState, reason: String = "interim_retire
 		"warn",
 		"INTERIM IT SUCCESSION — GEN %d" % new_gen,
 		"%s retired without an IT Shadow. Interim Director %s appointed (+10%% Suspicion)." % [str(old_dir.get("name", "Director")), appointee_name],
-		"l03_legacy_vault"
+		vault_rid
 	)
 	return true
 
@@ -457,7 +462,7 @@ func execute_rig_rival_aptitude(
 		"ops",
 		"APTITUDE LEDGER RIGGED (%s)" % dept_id.to_upper(),
 		detail,
-		str(res.get("office_room", "l03_it_core"))
+		str(res.get("office_room", ws.resolve_room_tag("it_core")))
 	)
 	return true
 
@@ -595,7 +600,7 @@ func dismiss_informant(ws: WorldState, dweller_idx: int) -> bool:
 	var cname := str(informants[dweller_idx].get("name", ""))
 	informants.erase(dweller_idx)
 	ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_INFORMANT, false)
-	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "INFORMANT DISMISSED", "Cut covert comms with %s." % cname, "l03_it_core")
+	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "INFORMANT DISMISSED", "Cut covert comms with %s." % cname, ws.resolve_room_tag("it_core"))
 	return true
 
 
@@ -604,7 +609,7 @@ func arrest_informant(ws: WorldState, dweller_idx: int, reason: String = "securi
 		return false
 	var inf: Dictionary = informants[dweller_idx]
 	var cname := str(inf.get("name", "Operative #%d" % dweller_idx))
-	var room_id := str(inf.get("work_room", "l02_security_hq"))
+	var room_id := str(inf.get("work_room", ws.resolve_room_tag("security_hq")))
 	informants.erase(dweller_idx)
 	if dweller_idx >= 0 and dweller_idx < ws.dwellers.count:
 		ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_INFORMANT, false)
@@ -715,7 +720,7 @@ func _step_it_shadow(ws: WorldState, cycle_dt: float) -> void:
 				"info",
 				"SHADOW PERK EARNED: %s" % ws.dynasty.get_perk_label(unlocked),
 				"%s mastered %s specialization for the next generation." % [str(it_shadow["name"]), ws.dynasty.get_perk_label(unlocked)],
-				"l03_it_core"
+				ws.resolve_room_tag("it_core")
 			)
 
 
@@ -831,7 +836,7 @@ func _neutralize_agitator(ws: WorldState, dweller_idx: int, reason: String) -> v
 		return
 	var ag: Dictionary = agitators[dweller_idx]
 	var cname := str(ag.get("name", ""))
-	var cur_rid := str(ag.get("current_room", "l03_it_core"))
+	var cur_rid := str(ag.get("current_room", ws.resolve_room_tag("it_core")))
 	agitators.erase(dweller_idx)
 	ws.dwellers.set_role_flag(dweller_idx, DwellerStore.ROLE_AGITATOR, false)
 	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "FLASHPOINT NEUTRALIZED: %s" % cname, reason, cur_rid)

@@ -301,7 +301,7 @@ func _build_ui() -> void:
 
 
 func open_desk_from_prompt() -> void:
-	open_desk_incident_requested.emit("l06_water_reservoir_tanks")
+	open_desk_incident_requested.emit("")
 
 
 func toggle_inspector() -> void:

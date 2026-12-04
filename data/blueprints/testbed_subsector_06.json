@@ -180,6 +180,7 @@
   "equipment": [
     {
       "instance_id": "eq_gen_01",
+      "label": "Turbine Generator",
       "def_id": "eq_def_generator_turbine",
       "room_id": "r_gen_deck",
       "local_pos": [0.0, 0.24],
@@ -187,6 +188,7 @@
     },
     {
       "instance_id": "eq_breaker_main",
+      "label": "Main Power Breaker",
       "def_id": "eq_def_breaker_panel",
       "room_id": "r_breaker_room",
       "local_pos": [-0.28, 0.24],
@@ -194,6 +196,7 @@
     },
     {
       "instance_id": "eq_breaker_life",
+      "label": "Life-Support Breaker",
       "def_id": "eq_def_breaker_panel",
       "room_id": "r_breaker_room",
       "local_pos": [0.02, 0.24],
@@ -201,6 +204,7 @@
     },
     {
       "instance_id": "eq_breaker_ops",
+      "label": "Operations Breaker",
       "def_id": "eq_def_breaker_panel",
       "room_id": "r_breaker_room",
       "local_pos": [0.30, 0.24],
@@ -208,6 +212,7 @@
     },
     {
       "instance_id": "eq_scrubber_01",
+      "label": "Air Scrubber 01",
       "def_id": "eq_def_air_scrubber",
       "room_id": "r_scrubber_bay",
       "local_pos": [-0.10, 0.24],
@@ -216,6 +221,7 @@
     },
     {
       "instance_id": "eq_it_mainframe",
+      "label": "IT Relay Mainframe",
       "def_id": "eq_def_it_mainframe",
       "room_id": "r_it_relay",
       "local_pos": [-0.14, 0.24],
@@ -223,6 +229,7 @@
     },
     {
       "instance_id": "eq_relay_l03",
+      "label": "Spine Data Relay",
       "def_id": "eq_def_data_relay",
       "room_id": "r_breaker_room",
       "local_pos": [0.34, -0.14],

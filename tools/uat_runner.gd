@@ -65,6 +65,16 @@ func _run_uat() -> void:
 
 	# V3-1 UAT suite mounts live runtime SiloWorkbench on Sub-Sector 06, exercises visual authoring, TEST RUN fault cascade & recovery!
 	await _run_uat_v3_1()
+	# V3-2 UAT suite boots vertical_slice_stage.tscn on Seed 6001 as BOTH Chief Engineer and Head of IT (Human Fun Gate #1 automation)!
+	await _run_uat_v3_2()
+	# V3-3 UAT suite tests physical Porter Spine cargo hauls, CrowdRenderer cargo badges, Save v2 mid-haul reload, Observer AI & plain-English UI!
+	await _run_uat_v3_3()
+	# V3-4 UAT suite mounts full 31-room canonical SILO-09 systemic campaign, verifies Ticket #01, Standing Policies, Guided Banner & Touch/Fonts!
+	await _run_uat_v3_4()
+	# V3-5 UAT suite exercises ScenarioEditor drawer inside SiloWorkbench, Style-A Component Workbench artwork, and 12-room Cold Reserve Zero-Code Proof!
+	await _run_uat_v3_5()
+	# V3-6 UAT suite exercises player-facing Silo Architect Mode, 1x-20x Observer Survival Lab, Multi-Seed Compare & Checkpoint-Forked Role Entry (Human Fun Gate #2)!
+	await _run_uat_v3_6()
 	_finish(report_path)
 
 
@@ -1271,6 +1281,563 @@ func _run_uat_v3_1() -> void:
 	wb.free()
 
 
+func _run_uat_v3_2() -> void:
+	_log("\n--- UAT SUITE V3-2: ASYMMETRIC TWO-ROLE VERTICAL SLICE (SEED 6001 · FUN GATE #1) ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	_check(packed != null, "V3-2-SceneLoad", "vertical_slice_stage.tscn loads cleanly")
+	if packed == null:
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Boot Chief Engineer on Seed 6001 (7 rooms, 10 equipment, 48 dwellers)
+	var ws := sl.world_state
+	_check(
+		ws != null and ws.blueprint_mode and ws.active_role_id == KnowledgeStore.ROLE_ENG and ws.room_order.size() == 7 and ws.equipment.order.size() == 10 and ws.dwellers.count == 48,
+		"V3-2-SliceBoot",
+		"Sub-Sector 06 boots Seed #6001 as Chief Engineer (7 rooms, 10 equipment, 48 dwellers)"
+	)
+
+	# 2. Chief Engineer Equipment Cutaway Workbench opens cleanly & engages 0.25x Tactical Slow-Mo
+	for _t in range(22): # 4.4 sim-s -> eq_breaker_life trips
+		sl._process(0.20)
+	var tripped_eng := "eq_breaker_life" in ws.power_net.tripped_breakers
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var wb_open := sl._workbench_modal.visible and ws.clock.tactical_slowmo and absf(ws.clock.get_effective_speed() - 0.25) < 0.01
+	var has_clues := _has_ui_text(sl._workbench_modal, "SEVERE") and _has_ui_text(sl._workbench_modal, "SAFE LOCKOUT")
+	_check(
+		tripped_eng and wb_open and has_clues,
+		"V3-2-EngWorkbench",
+		"Equipment Cutaway Workbench engages 0.25x slow-mo & renders physical vibration/overload symptoms"
+	)
+
+	# 3. Chief Engineer Safe Lockout -> Swap impeller_seal -> Reset Breaker -> Full Recovery
+	var air_low := ws.atmosphere.get_room_air("r_hab_deck")
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": true})
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_scrubber_01", "comp_id": "impeller_seal", "mode": "lockout"})
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": false})
+	sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	sl.close_equipment_workbench()
+	await process_frame
+	var slowmo_cleared := not ws.clock.tactical_slowmo
+	for _r in range(55): # 11.0 sim-s recovery
+		sl._process(0.20)
+	var air_rec := ws.atmosphere.get_room_air("r_hab_deck")
+	_check(
+		slowmo_cleared and ws.power_net.tripped_breakers.is_empty() and air_rec > air_low + 1.0,
+		"V3-2-EngRecovery",
+		"Safe Lockout seal swap + breaker reset clears slow-mo & recovers Hab air (%.1f%% -> %.1f%%)" % [air_low, air_rec]
+	)
+
+	# 4. Same-Seed Role Fork -> Head of IT (Blind Spot + Unauthorized Rejection + Sparking Signal Trace)
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	ws = sl.world_state
+	var blind_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_scrubber_01").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	var sig_it := ws.compute_state_signature()
+	ws.enqueue_command(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life"})
+	var reject_res := ws.step_fixed(0.0)
+	var rejected := not bool((reject_res["commands"] as Array)[0]["ok"]) and ws.compute_state_signature() == sig_it
+	var tr := sl.trace_signal_to("eq_scrubber_01")
+	_check(
+		ws.active_role_id == KnowledgeStore.ROLE_IT and blind_ok and rejected and str(tr.get("failed_at_eq_id", "")) == "eq_relay_l03" and sl._signal_overlay.active_pulse_count() >= 1,
+		"V3-2-ITBlindSpotTrace",
+		"Head of IT on Seed 6001 enforces [NO SIGNAL] blind spot, rejects breaker cmd & sparks signal at eq_relay_l03"
+	)
+
+	# 5. Head of IT Restores Relay -> Disclosure Card Surfaces -> Verified Report Drives AI Engineering Repair
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+	await process_frame
+	var saw_disclosure := _has_ui_text(sl._role_panel, "TRANSMIT VERIFIED FAULT")
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_VERIFIED})
+	for _v in range(90):
+		sl._process(0.20)
+	_check(
+		saw_disclosure and "eq_scrubber_01" in ws.dept_ai.repairs_completed and ws.knowledge.discrepancies_detected == 0,
+		"V3-2-ITVerifiedFlow",
+		"Restoring Relay L03 unlocks Disclosure Card & VERIFIED report directs AI Engineering to repair Scrubber 01"
+	)
+
+	# 6. Head of IT Altered Report Counterfactual -> Diverts AI Engineering & Triggers Discrepancy Audit
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	ws = sl.world_state
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": "eq_gen_01"})
+	for _a in range(190): # 38.0 sim-s -> inspect r_gen_deck then walkthrough r_scrubber_bay
+		sl._process(0.20)
+	_check(
+		"r_gen_deck" in ws.dept_ai.inspections_completed and ws.knowledge.discrepancies_detected >= 1 and ws.habitat.it_suspicion >= 40.0,
+		"V3-2-ITAlterAudit",
+		"ALTERED report diverts AI Engineering to r_gen_deck & subsequent walkthrough triggers DISCREPANCY AUDIT (Susp %.0f%%)" % ws.habitat.it_suspicion
+	)
+
+	# 7. Typography (>= 12px) & Touch Target (>= 48px) Audit across Role Console + Equipment Workbench
+	var prev_touch := SiloUITheme.touch_mode
+	SiloUITheme.touch_mode = true
+	var touch_modal := EquipmentWorkbenchModal.new()
+	touch_modal.setup()
+	var touch_btn_ok := touch_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	touch_modal.free()
+	SiloUITheme.touch_mode = prev_touch
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._ui_layer, fstats)
+	_check(
+		touch_btn_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-2-TouchAndFonts",
+		"V3-2 Role Console & Cutaway Workbench enforce >=48px Touch buttons & min_font=%dpx (>=12px)" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_3() -> void:
+	_log("\n--- UAT SUITE V3-3: PHYSICAL PARTS LOGISTICS, SPINE HAULS, SAVE V2 & OBSERVER AI ---")
+	# 1. All 6 procedural item pictograms load cleanly via SiloUITheme.icon()
+	var item_icons_ok := true
+	for ik: String in ["item_part_seal", "item_part_relay", "item_part_coil", "item_crate_rations", "item_kit_medical", "item_scrap_stock"]:
+		if SiloUITheme.icon(ik) == null:
+			item_icons_ok = false
+	_check(item_icons_ok, "V3-3-ItemIcons", "All 6 procedural discrete item pictograms load cleanly via SiloUITheme.icon()")
+
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-3-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 2. Visible Porter Spine Haul + CrowdRenderer Cargo Badge + Mid-Haul Save v2 / Reload Parity
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	await process_frame
+	var ws := sl.world_state
+	sl._dispatch_cmd(WorldState.CMD_DISPATCH_HAUL_PART, {"item_id": "part_seal", "to_room_id": "r_scrubber_bay"})
+	var saw_cargo_badge := false
+	var saved_mid := false
+	var uat_save_path := "user://saves/uat_v3_3_mid_haul.json"
+	for _i in range(60):
+		sl._process(0.20)
+		if sl._crowd_renderer.last_cargo_count >= 1:
+			saw_cargo_badge = true
+			if not saved_mid:
+				saved_mid = sl.save_slice_snapshot(uat_save_path)
+			break
+	var sig_mid := ws.compute_state_signature()
+	for _j in range(60):
+		sl._process(0.20)
+		if ws.logistics.completed_hauls >= 1:
+			break
+	var delivered_ok := ws.logistics.completed_hauls == 1 and ws.logistics.get_room_available("r_scrubber_bay", "part_seal") == 1 and bool(ws.logistics.verify_conservation(ws.dwellers)["ok"])
+	_check(
+		saw_cargo_badge and delivered_ok,
+		"V3-3-SpineHaulVisual",
+		"Porter visibly carries SEAL cargo badge down Double-Helix Spine & delivers Impeller Seal to Air Scrubber Bay (conserved)"
+	)
+
+	# 3. Reload mid-haul Save v2 snapshot & verify exact mid-haul restoration!
+	var loaded_ok := sl.load_slice_snapshot(uat_save_path)
+	var restored_mid := loaded_ok and ws.compute_state_signature() == sig_mid and ws.logistics.get_carried_count("part_seal", ws.dwellers) == 1
+	SaveManager.delete_slot(uat_save_path)
+	_check(
+		restored_mid,
+		"V3-3-MidHaulSaveV2",
+		"SaveManager v2 saves & reloads mid-haul Porter Spine state with bit-exact signature parity"
+	)
+
+	# 4. Zero-Player Autonomous Observer AI Mode on Seed 6001
+	sl.start_role_scenario(KnowledgeStore.ROLE_OBSERVER, 6001)
+	await process_frame
+	ws = sl.world_state
+	for _ob in range(200):
+		sl._process(0.20)
+	_check(
+		ws.active_role_id == KnowledgeStore.ROLE_OBSERVER and ws.logistics.completed_hauls >= 1 and ws.logistics.completed_repairs >= 1 and ws.atmosphere.get_room_air("r_hab_deck") >= 94.0,
+		"V3-3-ObserverAI",
+		"Zero-player Observer AI autonomously restores relay, hauls seal down Spine, repairs scrubber & stabilizes air (%.1f%%)" % ws.atmosphere.get_room_air("r_hab_deck")
+	)
+
+	# 5. Plain-English UI Labels (Zero Cryptic Internal IDs on Action Buttons) + Typography Audit (>= 12px)
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var plain_eng := _has_ui_text(sl._role_panel, "LIFE-SUPPORT BREAKER") and _has_ui_text(sl._role_panel, "SPINE LOGISTICS") and _has_ui_text(sl._workbench_modal, "DISPATCH PORTER") and not _has_ui_text(sl._role_panel, "eq_breaker_life")
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._ui_layer, fstats)
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 6001)
+	await process_frame
+	var plain_it := _has_ui_text(sl._role_panel, "RESTORE SPINE DATA RELAY") and not _has_ui_text(sl._role_panel, "EQ_RELAY_L03")
+	_check(
+		plain_eng and plain_it and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-3-PlainEnglishFonts",
+		"V3-3 UI uses plain everyday English (zero raw internal IDs on buttons) & holds min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_4() -> void:
+	_log("\n--- UAT SUITE V3-4: FULL 31-ROOM SILO-09 SYSTEMIC CAMPAIGN, TICKET #01, STANDING POLICIES & GUIDED CLARITY ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-4-Silo09Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Boot full 31-room SILO-09 Systemic Campaign (Seed 9001, 800 dwellers, 18 machines, 10-level Floor Rail)
+	var bres := sl.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	await process_frame
+	var ws := sl.world_state
+	_check(
+		bool(bres.get("ok", false))
+		and sl._room_views.size() == 31
+		and sl._equipment_views.size() == 18
+		and ws.dwellers.count == 800
+		and sl._level_rail.visible
+		and sl._level_rail.get_child_count() == 11,
+		"V3-4-Silo09Boot",
+		"Full 31-room SILO-09 mounts 31 RoomBayViews, 18 EquipmentNodeViews, 800 dwellers & L01..L10 Floor Rail"
+	)
+
+	# 2. Plain-English Guided Objective Banner + FOCUS BAY camera jump
+	var guide_txt := sl._guide_title_lbl.text + " " + sl._guide_body_lbl.text
+	var guide_clean := sl._guide_panel.visible and guide_txt.find("STEP 1") != -1 and guide_txt.find("eq_") == -1 and guide_txt.find("l06_") == -1
+	sl._guide_focus_btn.pressed.emit()
+	await process_frame
+	_check(
+		guide_clean and sl._camera.target_zoom >= 0.50,
+		"V3-4-GuidedBanner",
+		"Guided Objective Banner renders plain-English Step 1 (zero raw IDs) & FOCUS BAY zooms smoothly to L06"
+	)
+
+	# 3. Standing Policies Live UI Delegation -> autonomous Porter Spine Haul, Pump Repair, Breaker Reset & Ticket #01 Resolved!
+	for pid: String in [StandingPolicies.POLICY_AUTO_HAUL, StandingPolicies.POLICY_AUTO_REPAIR, StandingPolicies.POLICY_AUTO_RESET]:
+		sl._dispatch_cmd(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": pid, "enabled": true})
+	var saw_cargo := false
+	for _t in range(280):
+		sl._process(0.20)
+		if sl._crowd_renderer.last_cargo_count >= 1:
+			saw_cargo = true
+		if ws.sys_campaign.ticket_01_resolved and ws.power_net.tripped_breakers.is_empty():
+			break
+	_check(
+		saw_cargo
+		and ws.sys_campaign.ticket_01_resolved
+		and ws.power_net.tripped_breakers.is_empty()
+		and bool(ws.logistics.verify_conservation(ws.dwellers)["ok"]),
+		"V3-4-StandingPolicies",
+		"Standing Policies autonomously haul SEAL down 10-level Spine, fix L06 Pump, reset breaker & resolve Ticket #01 (conserved)"
+	)
+
+	# 4. Save v2 + Load v2 mid-campaign parity on 31-room SILO-09
+	var uat_s09_save := "user://saves/uat_v3_4_silo09.json"
+	var sig_before := ws.compute_state_signature()
+	var sv_ok := sl.save_slice_snapshot(uat_s09_save)
+	var ld_ok := sl.load_slice_snapshot(uat_s09_save)
+	var sig_after := sl.world_state.compute_state_signature()
+	SaveManager.delete_slot(uat_s09_save)
+	_check(
+		sv_ok and ld_ok and sig_before == sig_after and sl.world_state.standing_policies.get_enabled_count() == 3,
+		"V3-4-SaveV2Silo09",
+		"SaveManager v2 preserves 31-room SILO-09 campaign & Standing Policies with bit-exact signature parity"
+	)
+
+	# 5. Head of IT Ticket #01 Asymmetric Play & Disclosure Viewport-Bounds Check on Full 31-Room SILO-09
+	sl.start_silo09_campaign(KnowledgeStore.ROLE_IT, 9001)
+	await process_frame
+	ws = sl.world_state
+	var blind_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_pump_l06").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	var has_restore_btn := _has_ui_text(sl._role_panel, "RESTORE L06 RESERVOIR DATA RELAY")
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l06"})
+	await process_frame
+	await process_frame
+	var live_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_pump_l06").get("signal_status", "")) == KnowledgeStore.SIG_LIVE
+	var has_t01_card := _has_ui_text(sl._role_panel, "TICKET #01 DISCLOSURE")
+	var vp_w := float(sl.get_viewport_rect().size.x)
+	var no_clip_it := sl._role_panel.get_global_rect().end.x <= vp_w + 1.0 and sl._role_panel._close_btn.get_global_rect().end.x <= vp_w + 1.0 and _all_buttons_within_x(sl._role_panel, vp_w + 1.0)
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_pump_l06", "choice": KnowledgeStore.CHOICE_VERIFIED})
+	for _it_t in range(260):
+		sl._process(0.20)
+		if ws.sys_campaign.ticket_01_resolved:
+			break
+	_check(
+		blind_ok and has_restore_btn and live_ok and has_t01_card and no_clip_it and ws.sys_campaign.ticket_01_resolved,
+		"V3-4-Ticket01IT",
+		"Head of IT on 31-room SILO-09 lifts blind spot, fits Disclosure card inside %.0fpx (no clip) & steers AI to resolve pump" % vp_w
+	)
+
+	# 5b. Manual Safe Lockout Guide Continuity Check (Desktop UAT Defect #1 Regression Guard!)
+	sl.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	await process_frame
+	ws = sl.world_state
+	for _tr in range(22):
+		sl._process(0.20)
+	ws.logistics.containers["l06_water_reservoir_tanks"]["items"]["part_seal"] = 1
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_pump_l06", "isolated": true})
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_pump_l06", "comp_id": "impeller_seal", "mode": "lockout", "require_local_part": true})
+	sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life_l06"})
+	sl._process(0.20)
+	await process_frame
+	var lock_guard_ok := (not ws.sys_campaign.ticket_01_resolved) and sl._guide_title_lbl.text.find("RE-ENERGIZE") != -1 and _has_ui_text(sl._role_panel, "RE-ENERGIZE L06 DEEP WATER PUMP")
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_pump_l06", "isolated": false})
+	sl._process(0.20)
+	await process_frame
+	var reenergized_ok := ws.sys_campaign.ticket_01_resolved and float(ws.equipment.get_instance("eq_pump_l06").get("powered_ratio", 0.0)) >= 0.95 and sl._guide_title_lbl.text.find("ALL SYSTEMS STABLE") != -1
+	_check(
+		lock_guard_ok and reenergized_ok,
+		"V3-4-ManualLockoutGuide",
+		"Manual Lockout repair prompts RE-ENERGIZE until lockout clears, then energizes pump (100%%) & resolves Ticket #01"
+	)
+
+	# 6. Full 31-Room Typography (>=12px), Plain-English & Touch (>=48px) Audit
+	root.remove_child(sl)
+	sl.free()
+	SiloUITheme.touch_mode = true
+	var sl_t: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl_t)
+	await process_frame
+	sl_t.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	sl_t.open_equipment_workbench("eq_pump_l06")
+	await process_frame
+	var touch_ok := sl_t._eng_role_btn.custom_minimum_size.y >= 48.0 and sl_t._workbench_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl_t._ui_layer, fstats)
+	var no_raw_ids := not _has_ui_text(sl_t._role_panel, "eq_breaker_life_l06") and not _has_ui_text(sl_t._role_panel, "eq_pump_l06")
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_ok and no_raw_ids and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-4-TouchPlainFonts",
+		"Full 31-room SILO-09 UI enforces >=48px Touch targets, plain English (0 raw IDs) & min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl_t)
+	sl_t.free()
+
+
+func _run_uat_v3_5() -> void:
+	_log("\n--- UAT SUITE V3-5: Component Workbench Art, ScenarioEditor & 12-Room Cold Reserve Zero-Code Proof ---")
+	# 1. SiloWorkbench + ScenarioEditor Drawer: load Cold Reserve, add override, validate, save, launch Sim Lab!
+	var wb_packed: PackedScene = load("res://src/tools_runtime/silo_workbench.tscn")
+	var wb: SiloWorkbench = wb_packed.instantiate() as SiloWorkbench
+	root.add_child(wb)
+	await process_frame
+
+	var lbp := wb.load_blueprint_file("res://data/blueprints/cold_reserve_09.json")
+	wb.set_scenario_drawer_open(true)
+	await process_frame
+	var drw := wb._scenario_drawer
+	var lsc := drw.load_scenario_file("res://data/scenarios/cold_reserve_09.json", false)
+	var tmp_sc := "user://scenarios/uat_v3_5_cold_reserve.json"
+	var sv_sc := drw.save_current_scenario(tmp_sc)
+	var tr_res := wb.enter_test_run_scenario(drw.scenario)
+	for _i in range(25):
+		wb._process(0.20)
+	await process_frame
+	var sim_ok := bool(tr_res.get("ok", false)) and wb.world_state != null and wb.world_state.room_order.size() == 12 and ("eq_cr_breaker_life" in wb.world_state.power_net.tripped_breakers)
+	_check(
+		bool(lbp.get("ok", false)) and bool(lsc.get("ok", false)) and bool(sv_sc.get("ok", false)) and sim_ok,
+		"V3-5-ScenarioEditor",
+		"SiloWorkbench ScenarioEditor loads, validates, saves & Sim-Lab tests 12-room Cold Reserve (trip verified)"
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_sc))
+	wb.exit_test_run()
+
+	# Audit ScenarioEditor touch targets & fonts (>= 12px)
+	SiloUITheme.touch_mode = true
+	var wb_t: SiloWorkbench = wb_packed.instantiate() as SiloWorkbench
+	root.add_child(wb_t)
+	await process_frame
+	wb_t.set_scenario_drawer_open(true)
+	await process_frame
+	var wb_fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(wb_t._ui_layer, wb_fstats)
+	SiloUITheme.touch_mode = false
+	_check(
+		int(wb_fstats["min_font"]) >= 12 and (wb_fstats["bad"] as Array).is_empty(),
+		"V3-5-EditorFonts",
+		"SiloWorkbench + ScenarioEditor enforces >=12px typography (min_font=%dpx)" % int(wb_fstats["min_font"])
+	)
+	root.remove_child(wb_t)
+	wb_t.free()
+	root.remove_child(wb)
+	wb.free()
+
+	# 2. Data-driven discovery of 12-room Cold Reserve in VerticalSliceStage + Style-A Component Workbench artwork!
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	var discovered_cr := "res://data/scenarios/cold_reserve_09.json" in sl._discovered_scenarios
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 9090, "res://data/scenarios/cold_reserve_09.json")
+	await process_frame
+	sl.open_equipment_workbench("eq_cr_scrubber_01")
+	await process_frame
+	var strip_cnt := sl._workbench_modal._comp_strip.get_child_count()
+	var comp_art_ok := strip_cnt == 3 and _count_textured_rects(sl._workbench_modal._comp_box) >= 3
+	var wb_fonts := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._workbench_modal, wb_fonts)
+	_check(
+		discovered_cr and sl._room_views.size() == 12 and comp_art_ok and int(wb_fonts["min_font"]) >= 12,
+		"V3-5-WorkbenchCompArt",
+		"Cold Reserve auto-discovered in Live Stage (12 rooms); Cryo-Scrubber Workbench mounts %d Style-A component illustrations (min_font=%dpx)" % [strip_cnt, int(wb_fonts["min_font"])]
+	)
+
+	# 3. Play 12-room Cold Reserve as Chief Engineer & Head of IT end-to-end!
+	sl.close_equipment_workbench()
+	for _i in range(25):
+		sl._process(0.20)
+	sl._dispatch_cmd(WorldState.CMD_DISPATCH_REPAIR_JOB, {"eq_id": "eq_cr_scrubber_01", "comp_id": "impeller_seal"})
+	for _i in range(180):
+		sl._process(0.20)
+	if "eq_cr_breaker_life" in sl.world_state.power_net.tripped_breakers:
+		sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_cr_breaker_life"})
+		sl._process(0.20)
+	var eng_cr_ok := sl.world_state.sys_campaign.ticket_01_resolved and bool(sl.world_state.logistics.verify_conservation(sl.world_state.dwellers)["ok"])
+	_check(
+		eng_cr_ok,
+		"V3-5-ColdReserveEng",
+		"Chief Engineer resolves Cold Reserve Cryo-Scrubber crisis via 6-level Spine haul (100% conservation)"
+	)
+
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 9090, "res://data/scenarios/cold_reserve_09.json")
+	await process_frame
+	var it_blind := str(sl.world_state.get_role_view(KnowledgeStore.ROLE_IT, "cr_l05_scrubber").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_cr_relay_mid"})
+	sl._process(0.20)
+	await process_frame
+	var it_live := str(sl.world_state.get_role_view(KnowledgeStore.ROLE_IT, "cr_l05_scrubber").get("signal_status", "")) == KnowledgeStore.SIG_LIVE
+	var it_fits := _all_buttons_within_x(sl._role_panel, 1600.0)
+	_check(
+		it_blind and it_live and it_fits,
+		"V3-5-ColdReserveIT",
+		"Head of IT sees Cryo-Scrubber blind spot, restores Mid-Spine Relay & Disclosure fits cleanly inside 1600px"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_6() -> void:
+	_log("\n--- UAT SUITE V3-6: Silo Architect Mode, 1x-20x Observer Survival Lab & Checkpoint Role Fork (Fun Gate #2) ---")
+	var arch_packed: PackedScene = load("res://src/tools_runtime/silo_architect_stage.tscn")
+	_check(arch_packed != null, "V3-6-SceneLoad", "silo_architect_stage.tscn loads cleanly")
+	if arch_packed == null:
+		return
+	var arch: SiloArchitectStage = arch_packed.instantiate() as SiloArchitectStage
+	root.add_child(arch)
+	await process_frame
+
+	# 1. Starter 4-level Empty Concrete Shell + Clone SILO-09 + Save to user://blueprints/
+	arch.create_starter_blueprint("blank_4l")
+	await process_frame
+	var starter_ok := arch._room_views.size() == 7 and bool(arch.service.validate(true)["ok"])
+	var tmp_bp := "user://blueprints/uat_v3_6_custom_silo.json"
+	var sv_bp := arch.save_custom_blueprint("UAT Custom Silo", tmp_bp)
+	arch.create_starter_blueprint("clone_silo09")
+	await process_frame
+	var clone_ok := arch._room_views.size() == 31 and bool(arch.service.validate(true)["ok"])
+	arch.load_blueprint_file(tmp_bp)
+	await process_frame
+	var arch_vp_w := float(arch.get_viewport_rect().size.x)
+	var arch_fits := _all_buttons_within_x(arch._arch_panel, arch_vp_w + 1.0)
+	var reload_ok := arch._room_views.size() == 7 and str(arch.service.blueprint.get("silo_name", "")) == "UAT CUSTOM SILO"
+	_check(
+		starter_ok and bool(sv_bp.get("ok", false)) and clone_ok and reload_ok and arch_fits,
+		"V3-6-ArchitectBuild",
+		"Silo Architect builds 4-level shell, clones 31-room SILO-09, fits cleanly inside %.0fpx & saves/reloads user://blueprints/" % arch_vp_w
+	)
+
+	# 2. Launch Observer Survival Lab (1x-20x), verify strict Observer authority, zero right-edge clip & Multi-Seed Comparison!
+	var lab_res := arch.enter_observer_lab(7742, 60)
+	arch.set_observer_speed(20.0)
+	for _i in range(15):
+		arch._process(0.10)
+	await process_frame
+	await process_frame
+	var rej_sig := arch.world_state.compute_state_signature()
+	arch.world_state.enqueue_command(WorldState.CMD_INJECT_COMP_WEAR, {"eq_id": "arch_scrubber", "comp_id": "impeller_seal", "health": 5.0})
+	arch.world_state.step_fixed(0.0)
+	var no_cheat_ok := arch.world_state.compute_state_signature() == rej_sig
+	var cmp_res := arch.run_multi_seed_comparison(1)
+	await process_frame
+	var lab_fits := _all_buttons_within_x(arch._lab_panel, arch_vp_w + 1.0)
+	var lab_ok := bool(lab_res.get("ok", false)) and arch.observer_lab_active and arch.world_state.survival_report.ticks_recorded >= 40 and no_cheat_ok and cmp_res.size() == 3 and lab_fits
+	_check(
+		lab_ok,
+		"V3-6-ObserverLab20x",
+		"Observer Survival Lab runs 20x accelerated AI (%d ticks), blocks dev cheats, compares 3 seeds & fits inside %.0fpx (no clip)" % [arch.world_state.survival_report.ticks_recorded, arch_vp_w]
+	)
+
+	# 3. Checkpoint-Forked Committed Role Entry -> VerticalSliceStage (Chief Engineer then Fork Head of IT!)
+	var fork_res := arch.enter_role_from_lab(KnowledgeStore.ROLE_ENG, false)
+	var cp_path := str(fork_res.get("checkpoint_path", ""))
+	var entry_path := str(fork_res.get("active_entry_path", ""))
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	var loaded_eng := sl.enter_from_fork_snapshot(entry_path, cp_path)
+	await process_frame
+	var custom_lbl_ok := sl._scenario_opt.get_item_text(sl._scenario_opt.selected).find("UAT CUSTOM SILO") != -1
+	var eng_fork_ok := loaded_eng and custom_lbl_ok and sl.world_state.active_role_id == KnowledgeStore.ROLE_ENG and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
+	# Fork exact same Observer checkpoint as Head of IT!
+	sl._on_role_button_pressed(KnowledgeStore.ROLE_IT)
+	await process_frame
+	var it_fork_ok := sl.world_state.active_role_id == KnowledgeStore.ROLE_IT and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
+	_check(
+		bool(fork_res.get("ok", false)) and eng_fork_ok and it_fork_ok,
+		"V3-6-RoleEntryFork",
+		"Observer checkpoint auto-saves & forks custom silo cleanly into Chief Engineer and Head of IT (dropdown shows custom silo name, zero leaks)"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+	arch.exit_observer_lab()
+
+	# 4. Touch (>= 48px) & Typography (>= 12px) Audit on Architect + Observer Lab!
+	SiloUITheme.touch_mode = true
+	var arch_t: SiloArchitectStage = arch_packed.instantiate() as SiloArchitectStage
+	root.add_child(arch_t)
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(arch_t._ui_layer, fstats)
+	var touch_ok := arch_t._arch_panel._launch_obs_btn.custom_minimum_size.y >= 48.0 and arch_t._arch_panel._launch_eng_btn.custom_minimum_size.y >= 48.0
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-6-TouchAndFonts",
+		"Silo Architect & Observer Lab enforce >=48px Touch buttons & min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(arch_t)
+	arch_t.free()
+	root.remove_child(arch)
+	arch.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_bp))
+	if not cp_path.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cp_path))
+	if not entry_path.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(entry_path))
+
+
+func _count_textured_rects(node: Node) -> int:
+	var n := 0
+	if node is TextureRect and (node as TextureRect).texture != null and (node as TextureRect).custom_minimum_size.x >= 48.0:
+		n += 1
+	for child in node.get_children():
+		n += _count_textured_rects(child)
+	return n
+
+
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
 	for _i in range(frames):
 		stage._process(dt)
@@ -1338,6 +1905,16 @@ func _has_ui_text(node: Node, needle: String) -> bool:
 		if _has_ui_text(child, needle):
 			return true
 	return false
+
+
+func _all_buttons_within_x(node: Node, max_x: float) -> bool:
+	if node is Button and (node as Button).is_visible_in_tree():
+		if (node as Button).get_global_rect().end.x > max_x:
+			return false
+	for child in node.get_children():
+		if not _all_buttons_within_x(child, max_x):
+			return false
+	return true
 
 
 func _collect_rich_texts(node: Node) -> PackedStringArray:

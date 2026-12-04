@@ -87,15 +87,16 @@ func _maybe_launch_probe(ws: WorldState) -> void:
 	if not triggered_by_falsified and not triggered_by_heat:
 		return
 
-	var dept := "engineering" if (triggered_by_falsified and str(target_report.get("room_id", "")).begins_with("l06")) else "security"
-	if triggered_by_falsified and str(target_report.get("room_id", "")) == "l08_air_scrubbers":
+	var rep_rid := str(target_report.get("room_id", ""))
+	var dept := "engineering" if (triggered_by_falsified and ws.resolver.has_room_tag(rep_rid, "water_reservoir")) else "security"
+	if triggered_by_falsified and ws.resolver.has_room_tag(rep_rid, "air_scrubber"):
 		dept = "engineering"
-	elif triggered_by_falsified and str(target_report.get("room_id", "")) == "l07_deep_mess_hall":
+	elif triggered_by_falsified and ws.resolver.has_room_tag(rep_rid, "deep_mess"):
 		dept = "deep_labor"
 
 	var head := ws.heads.get_head(dept)
 	var head_name := str(head.get("name", dept.to_upper()))
-	var office := str(head.get("office_room", "l02_security_hq"))
+	var office := str(head.get("office_room", ws.resolve_room_tag("security_hq")))
 	var rep_id := int(target_report.get("id", -1)) if not target_report.is_empty() else -1
 	if not target_report.is_empty():
 		target_report["audited"] = true
@@ -133,7 +134,7 @@ func _maybe_launch_probe(ws: WorldState) -> void:
 func _resolve_probe_internal(ws: WorldState, action: String, expired: bool) -> bool:
 	var dept := str(active_probe.get("probing_dept", "security"))
 	var hname := str(active_probe.get("probing_head", dept.to_upper()))
-	var office := str(active_probe.get("office_room", "l02_security_hq"))
+	var office := str(active_probe.get("office_room", ws.resolve_room_tag("security_hq")))
 	var pid := int(active_probe.get("id", 0))
 
 	if action == ACTION_SCRUB:

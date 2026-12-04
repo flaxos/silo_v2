@@ -58,6 +58,7 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			comps[cid] = {
 				"id": cid,
 				"name": str(cdef.get("name", cid)),
+				"art_id": str(cdef.get("art_id", "")),
 				"health": h,
 				"wear_rate": float(cdef.get("wear_per_cycle", 1.5)),
 				"repair_item": str(cdef.get("repair_item", "part_relay")),
@@ -68,10 +69,11 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			comp_order.append(cid)
 
 		var prole := str(eq_def.get("power_role", "none"))
+		var eq_label := str(ed.get("label", init_st.get("label", eq_def.get("name", iid))))
 		instances[iid] = {
 			"instance_id": iid,
 			"def_id": def_id,
-			"name": str(eq_def.get("name", iid)),
+			"name": eq_label,
 			"category": str(eq_def.get("category", "utility")),
 			"owner_dept": str(eq_def.get("owner_dept", "engineering")),
 			"asset_id": str(eq_def.get("asset_id", "")),
@@ -92,6 +94,8 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			"powered_ratio": 1.0 if prole == "generator" else 0.0,
 			"operational_state": STATE_OPERATING,
 			"repaired_pulse_s": 0.0,
+			"worst_health": 100.0,
+			"failed_comp_name": "",
 			"components": comps,
 			"component_order": comp_order,
 		}
@@ -107,27 +111,40 @@ func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0) -> vo
 	var cycle_dt := sim_dt / maxf(seconds_per_cycle, 1.0)
 	for iid in order:
 		var inst: Dictionary = instances[iid]
+		var state_dirty := false
 		if float(inst["repaired_pulse_s"]) > 0.0:
 			inst["repaired_pulse_s"] = maxf(0.0, float(inst["repaired_pulse_s"]) - sim_dt)
+			state_dirty = true
 
+		var prole := str(inst["power_role"])
 		var is_active := (not bool(inst["isolated"])) and (
-			str(inst["power_role"]) == "generator"
-			or str(inst["power_role"]) == "none"
+			prole == "generator"
+			or prole == "none"
 			or float(inst["powered_ratio"]) >= 0.45
 		)
-		if str(inst["power_role"]) == "breaker" and (not bool(inst["breaker_closed"]) or bool(inst["breaker_tripped"])):
+		if prole == "breaker" and (not bool(inst["breaker_closed"]) or bool(inst["breaker_tripped"])):
 			is_active = false
 
 		if is_active:
 			var comps: Dictionary = inst["components"]
+			var worst_h := 100.0
 			for cid in inst["component_order"]:
 				var c: Dictionary = comps[cid]
+				var cur_h := float(c["health"])
 				var wr := float(c["wear_rate"])
-				if wr > 0.0 and float(c["health"]) > 0.0:
-					c["health"] = clampf(float(c["health"]) - wr * cycle_dt * wear_mult, 0.0, 100.0)
-					c["fault_state"] = _classify_comp_health(float(c["health"]))
+				if wr > 0.0 and cur_h > 0.0:
+					cur_h = clampf(cur_h - wr * cycle_dt * wear_mult, 0.0, 100.0)
+					c["health"] = cur_h
+					var next_fs := _classify_comp_health(cur_h)
+					if next_fs != str(c["fault_state"]):
+						c["fault_state"] = next_fs
+						state_dirty = true
+				if cur_h < worst_h:
+					worst_h = cur_h
+			inst["worst_health"] = worst_h
 
-		_refresh_operational_state(inst)
+		if state_dirty:
+			_refresh_operational_state(inst)
 
 
 func refresh_all_states() -> void:
@@ -225,6 +242,8 @@ func get_worst_component_health(iid: String) -> float:
 	if not instances.has(iid):
 		return 100.0
 	var inst: Dictionary = instances[iid]
+	if inst.has("worst_health"):
+		return float(inst["worst_health"])
 	var worst := 100.0
 	var comps: Dictionary = inst["components"]
 	for cid in inst["component_order"]:
@@ -291,6 +310,72 @@ func inject_component_health(iid: String, comp_id: String, health: float) -> boo
 	return true
 
 
+func get_diagnostic_gauges(iid: String) -> Dictionary:
+	## Produces physical symptom gauges for the Chief Engineer Cutaway Workbench (ADR-033).
+	## Deliberately exposes physical clues (draw spike, airflow drop, vibration, sensor drift)
+	## rather than handing away the exact broken component ID!
+	if not instances.has(iid):
+		return {}
+	var inst: Dictionary = instances[iid]
+	var nominal_mw := float(inst["base_demand_mw"])
+	var draw_mw := get_effective_power_draw_mw(iid)
+	var eff := _compute_output_efficiency(inst)
+	var p_ratio := float(inst["powered_ratio"])
+	var isolated := bool(inst["isolated"])
+	var sensor_bad := is_sensor_corrupted(iid)
+
+	var draw_pct := (draw_mw / maxf(nominal_mw, 0.01) * 100.0) if nominal_mw > 0.01 else 0.0
+	var output_pct := 0.0 if isolated else (eff * 100.0 if (p_ratio >= 0.45 or str(inst["power_role"]) in ["generator", "none"]) else 0.0)
+
+	var vibration := "NOMINAL"
+	var clues: Array[String] = []
+	var comps: Dictionary = inst["components"]
+	for cid in inst["component_order"]:
+		var c: Dictionary = comps[cid]
+		var st := str(c["fault_state"])
+		var sym: Dictionary = c.get("symptom", {})
+		if st == COMP_FAILED or st == COMP_DEGRADED:
+			var draw_m := float(sym.get("power_draw_mult_failed", 1.0))
+			var out_m := float(sym.get("output_mult_failed", 1.0))
+			if draw_m > 1.05:
+				vibration = "SEVERE" if st == COMP_FAILED else "ELEVATED"
+				clues.append("Mechanical resistance: motor drawing +%.0f%% overload current while output choked to %.0f%%." % [(draw_m - 1.0) * 100.0, eff * 100.0])
+			elif out_m <= 0.05 and not bool(sym.get("open_circuit", false)):
+				vibration = "STALLED (0 RPM)"
+				clues.append("Zero rotor torque / output dead despite line voltage.")
+			elif bool(sym.get("open_circuit", false)):
+				clues.append("Open internal circuit: contact continuity broken across terminal bus.")
+			elif bool(sym.get("sensor_corrupt", false)):
+				clues.append("Erratic telemetry readings (+/-45%% drift) while mechanical output stays steady.")
+			elif out_m < 0.9:
+				clues.append("Degraded output efficiency (%.0f%% rated)." % (eff * 100.0))
+
+	if isolated:
+		clues.push_front("LOCKOUT ENGAGED: unit safely de-energized for zero-arc component swap.")
+	elif str(inst["power_role"]) == "consumer" and p_ratio < 0.45:
+		clues.push_front("LINE UNPOWERED: upstream breaker open or tripped (safe to inspect; reset breaker after swap).")
+	elif clues.is_empty():
+		clues.append("All mechanical, electrical, and telemetry gauges within nominal tolerances.")
+
+	return {
+		"eq_id": iid,
+		"name": str(inst["name"]),
+		"operational_state": str(inst["operational_state"]),
+		"isolated": isolated,
+		"powered_ratio": p_ratio,
+		"input_power_pct": p_ratio * 100.0,
+		"nominal_draw_mw": nominal_mw,
+		"actual_draw_mw": draw_mw,
+		"draw_pct": draw_pct,
+		"output_efficiency_pct": eff * 100.0,
+		"live_output_pct": output_pct,
+		"vibration": vibration,
+		"telemetry_status": "DRIFT / CORRUPT" if sensor_bad else "CONSISTENT",
+		"is_energized_live": (not isolated) and (p_ratio >= 0.45 or str(inst["power_role"]) == "generator"),
+		"clues": clues,
+	}
+
+
 func _compute_output_efficiency(inst: Dictionary) -> float:
 	var eff := 1.0
 	var comps: Dictionary = inst["components"]
@@ -309,6 +394,29 @@ func _compute_output_efficiency(inst: Dictionary) -> float:
 
 
 func _refresh_operational_state(inst: Dictionary) -> void:
+	var has_failed := false
+	var has_degraded := false
+	var worst_h := 100.0
+	var failed_name := ""
+	var degraded_name := ""
+	var comps: Dictionary = inst["components"]
+	for cid in inst["component_order"]:
+		var c: Dictionary = comps[cid]
+		var h := float(c["health"])
+		if h < worst_h:
+			worst_h = h
+		var st := str(c["fault_state"])
+		if st == COMP_FAILED:
+			has_failed = true
+			if failed_name.is_empty():
+				failed_name = str(c["name"])
+		elif st == COMP_DEGRADED:
+			has_degraded = true
+			if degraded_name.is_empty():
+				degraded_name = str(c["name"])
+	inst["worst_health"] = worst_h
+	inst["failed_comp_name"] = failed_name if not failed_name.is_empty() else degraded_name
+
 	if bool(inst["isolated"]):
 		inst["operational_state"] = STATE_OFF
 		return
@@ -319,15 +427,6 @@ func _refresh_operational_state(inst: Dictionary) -> void:
 		if not bool(inst["breaker_closed"]):
 			inst["operational_state"] = STATE_OFF
 			return
-	var has_failed := false
-	var has_degraded := false
-	var comps: Dictionary = inst["components"]
-	for cid in inst["component_order"]:
-		var st := str(comps[cid]["fault_state"])
-		if st == COMP_FAILED:
-			has_failed = true
-		elif st == COMP_DEGRADED:
-			has_degraded = true
 	if has_failed:
 		inst["operational_state"] = STATE_FAULTED
 		return
@@ -350,3 +449,39 @@ static func _classify_comp_health(h: float) -> String:
 	if h < DEGRADED_HEALTH_THRESHOLD:
 		return COMP_DEGRADED
 	return COMP_NOMINAL
+
+
+func to_dict() -> Dictionary:
+	var inst_ser: Dictionary = {}
+	for iid in order:
+		var cp: Dictionary = (instances[iid] as Dictionary).duplicate(true)
+		var lp: Vector2 = cp.get("local_pos", Vector2.ZERO)
+		cp["local_pos"] = [lp.x, lp.y]
+		inst_ser[iid] = cp
+	return {
+		"order": order.duplicate(),
+		"instances": inst_ser,
+	}
+
+
+func from_dict(data: Dictionary) -> void:
+	order.clear()
+	instances.clear()
+	var raw_insts: Dictionary = data.get("instances", {})
+	for iid_raw in data.get("order", []):
+		var iid := str(iid_raw)
+		if not raw_insts.has(iid):
+			continue
+		var cp: Dictionary = (raw_insts[iid] as Dictionary).duplicate(true)
+		var lp_raw: Variant = cp.get("local_pos", [0.0, 0.24])
+		if lp_raw is Array and (lp_raw as Array).size() >= 2:
+			cp["local_pos"] = Vector2(float((lp_raw as Array)[0]), float((lp_raw as Array)[1]))
+		else:
+			cp["local_pos"] = Vector2(0.0, 0.24)
+		var co: Array[String] = []
+		for cid in cp.get("component_order", []):
+			co.append(str(cid))
+		cp["component_order"] = co
+		instances[iid] = cp
+		order.append(iid)
+	refresh_all_states()

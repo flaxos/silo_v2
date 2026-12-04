@@ -46,7 +46,8 @@ func setup(
 	instance_id = str(eq_cfg.get("instance_id", ""))
 	def_id = str(eq_cfg.get("def_id", ""))
 	room_id = str(eq_cfg.get("room_id", ""))
-	display_name = str(eq_def.get("name", instance_id))
+	var custom_lbl := str(eq_cfg.get("label", ""))
+	display_name = custom_lbl if not custom_lbl.is_empty() else str(eq_def.get("name", instance_id))
 	power_role = str(eq_def.get("power_role", "none"))
 	anchor_mode = str(eq_def.get("anchor", "floor_center"))
 
@@ -151,6 +152,35 @@ func get_all_port_world_positions() -> Array[Dictionary]:
 	return out
 
 
+func update_from_role_view(view: Dictionary, inst_fallback: Dictionary, elapsed: float) -> void:
+	## Epistemic role-filtered cutaway rendering (ADR-034): when Head of IT has [NO SIGNAL] on a machine,
+	## never leak ground-truth FAULT/OVERLOAD glow onto the cutaway sprite!
+	var sig := str(view.get("signal_status", KnowledgeStore.SIG_GROUND))
+	if sig == KnowledgeStore.SIG_NO_SIGNAL:
+		_elapsed = elapsed
+		_state = EquipmentStore.STATE_OFF
+		_is_tripped = false
+		_is_isolated = false
+		_breaker_closed = true
+		_load_ratio = 0.0
+		_status_label = "NO SIGNAL"
+		_sub_label = "OFFLINE"
+		_base_sprite.modulate = Color(0.42, 0.46, 0.52, 0.90)
+		_emission_sprite.modulate = Color(0.95, 0.25, 0.22, 0.14 + 0.10 * absf(sin(elapsed * 4.5)))
+		if _overlay != null:
+			_overlay.queue_redraw()
+		return
+	update_from_sim(inst_fallback, elapsed)
+	if sig == KnowledgeStore.SIG_INFORMANT:
+		_sub_label = "EYES"
+		if _overlay != null:
+			_overlay.queue_redraw()
+	elif sig == KnowledgeStore.SIG_STALE:
+		_sub_label = "STALE"
+		if _overlay != null:
+			_overlay.queue_redraw()
+
+
 func update_from_sim(inst: Dictionary, elapsed: float) -> void:
 	_elapsed = elapsed
 	if inst.is_empty():
@@ -237,7 +267,7 @@ func _draw_overlay() -> void:
 	# Crisp status chip above equipment whenever faulted, tripped, isolated, hovered, selected, or breaker load active
 	var show_chip := _selected or _hovered or not _status_label.is_empty() or (power_role == "breaker" and not _sub_label.is_empty())
 	if show_chip and font != null:
-		var txt := _status_label if not _status_label.is_empty() else (_sub_label if not _sub_label.is_empty() else instance_id)
+		var txt := _status_label if not _status_label.is_empty() else (_sub_label if not _sub_label.is_empty() else display_name)
 		if not _status_label.is_empty() and not _sub_label.is_empty():
 			txt = "%s · %s" % [_status_label, _sub_label]
 		var fs := 22

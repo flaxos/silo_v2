@@ -152,7 +152,7 @@ func _rebuild_results() -> void:
 		var h := _last_ws.heads.get_head(hid)
 		var htxt := "Head: %s (%s)" % [str(h.get("name", hid)), str(h.get("title", hid))]
 		if not q.is_empty() and htxt.to_lower().find(q) != -1:
-			items.append({"label": htxt, "col": SiloUITheme.COL_OK, "icon": "shadow", "room_id": str(h.get("office_room", "l01_council_gallery")), "tab_id": InspectorPanel.TAB_HEADS})
+			items.append({"label": htxt, "col": SiloUITheme.COL_OK, "icon": "shadow", "room_id": str(h.get("office_room", _last_ws.resolve_room_tag("council"))), "tab_id": InspectorPanel.TAB_HEADS})
 
 	if not _last_ws.network.it_shadow.is_empty():
 		var sh := _last_ws.network.it_shadow

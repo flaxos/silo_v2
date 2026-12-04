@@ -188,6 +188,66 @@ def _draw_monitor() -> Image.Image:
     return img
 
 
+def _draw_item_part_seal() -> Image.Image:
+    img, d = _new_canvas()
+    # Heavy circular gasket ring with 4 bolt holes
+    d.ellipse((24, 24, 168, 168), outline=WHITE, width=26)
+    for ang in (45, 135, 225, 315):
+        rad = math.radians(ang)
+        bx = 96 + 59 * math.cos(rad)
+        by = 96 + 59 * math.sin(rad)
+        d.ellipse((bx - 9, by - 9, bx + 9, by + 9), fill=CLEAR)
+    d.ellipse((78, 78, 114, 114), outline=WHITE, width=10)
+    return img
+
+
+def _draw_item_part_relay() -> Image.Image:
+    img, d = _new_canvas()
+    # Contactor / signal relay block with contacts & legs
+    d.rounded_rectangle((42, 34, 150, 136), radius=14, outline=WHITE, width=14)
+    d.line((68, 86, 96, 62, 124, 86), fill=WHITE, width=12)
+    for x in (60, 96, 132):
+        d.line((x, 136, x, 172), fill=WHITE, width=14)
+    return img
+
+
+def _draw_item_part_coil() -> Image.Image:
+    img, d = _new_canvas()
+    # Heavy copper stator winding spool
+    d.rounded_rectangle((36, 26, 156, 48), radius=8, fill=WHITE)
+    d.rounded_rectangle((36, 144, 156, 166), radius=8, fill=WHITE)
+    for y in (60, 86, 112):
+        d.rounded_rectangle((50, y, 142, y + 18), radius=8, fill=WHITE)
+    return img
+
+
+def _draw_item_crate_rations() -> Image.Image:
+    img, d = _new_canvas()
+    # Reinforced supply crate with diagonal brace
+    d.rounded_rectangle((26, 36, 166, 158), radius=12, outline=WHITE, width=14)
+    d.line((26, 72, 166, 72), fill=WHITE, width=10)
+    d.line((42, 144, 150, 82), fill=WHITE, width=12)
+    return img
+
+
+def _draw_item_kit_medical() -> Image.Image:
+    img, d = _new_canvas()
+    # Medical kit box with crisp cross cutout
+    d.rounded_rectangle((70, 24, 122, 52), radius=8, outline=WHITE, width=12)
+    d.rounded_rectangle((28, 48, 164, 162), radius=16, fill=WHITE)
+    d.rectangle((82, 72, 110, 138), fill=CLEAR)
+    d.rectangle((62, 92, 130, 118), fill=CLEAR)
+    return img
+
+
+def _draw_item_scrap_stock() -> Image.Image:
+    img, d = _new_canvas()
+    # Stacked steel I-beam / reclaimed ingots
+    d.polygon([(34, 152), (54, 108), (138, 108), (158, 152)], fill=WHITE)
+    d.polygon([(56, 94), (74, 52), (124, 52), (140, 94)], fill=WHITE)
+    return img
+
+
 BUILDERS = {
     "power": _draw_power,
     "water": _draw_water,
@@ -203,6 +263,12 @@ BUILDERS = {
     "shadow": _draw_shadow,
     "vault": _draw_vault,
     "monitor": _draw_monitor,
+    "item_part_seal": _draw_item_part_seal,
+    "item_part_relay": _draw_item_part_relay,
+    "item_part_coil": _draw_item_part_coil,
+    "item_crate_rations": _draw_item_crate_rations,
+    "item_kit_medical": _draw_item_kit_medical,
+    "item_scrap_stock": _draw_item_scrap_stock,
 }
 
 

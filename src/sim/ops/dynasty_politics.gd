@@ -211,7 +211,7 @@ func _launch_cold_case(ws: WorldState, title: String, dept: String, kind: String
 		"critical",
 		"COLD-CASE SECRET RESURFACED (#%d)" % cid,
 		"Gen %d '%s' leaked toward %s! Resolve in DESK [T] within %.1f cyc." % [origin_gen, title, dept.to_upper(), deadline],
-		"l03_legacy_vault"
+		ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 	)
 
 
@@ -229,13 +229,14 @@ func _resolve_cold_case_internal(ws: WorldState, action: String, expired: bool) 
 	var title := str(active_cold_case.get("title", "Legacy Secret"))
 	var cid := int(active_cold_case.get("id", 0))
 
+	var vault_rid := ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 	if action == CASE_SUPPRESS:
 		var cost := float(gcfg.get("suppress_compute", 18.0)) * get_vault_cost_mult(ws)
 		if ws.habitat.it_compute < cost:
 			return false
 		ws.habitat.it_compute -= cost
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(gcfg.get("suppress_suspicion", 4.0)), 0.0, 100.0)
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "COLD CASE RE-BURIED (#%d)" % cid, "Scrubbed traces of '%s' (-%d CMP)." % [title, int(round(cost))], "l03_legacy_vault")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "COLD CASE RE-BURIED (#%d)" % cid, "Scrubbed traces of '%s' (-%d CMP)." % [title, int(round(cost))], vault_rid)
 	elif action == CASE_DISOWN:
 		if not expired:
 			var dcost := float(gcfg.get("disown_compute", 10.0))
@@ -247,13 +248,13 @@ func _resolve_cold_case_internal(ws: WorldState, action: String, expired: bool) 
 		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + u_hit, 0.0, 100.0)
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + s_hit, 0.0, 100.0)
 		ws.heads.adjust_head(dept, -8.0, 5.0)
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "COLD CASE EXPOSED (#%d)" % cid if expired else "PREDECESSOR DISOWNED (#%d)" % cid, "Blamed Gen %d predecessor for '%s' (+%.1f Unrest)." % [int(active_cold_case.get("origin_gen", 1)), title, u_hit], "l03_legacy_vault")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "COLD CASE EXPOSED (#%d)" % cid if expired else "PREDECESSOR DISOWNED (#%d)" % cid, "Blamed Gen %d predecessor for '%s' (+%.1f Unrest)." % [int(active_cold_case.get("origin_gen", 1)), title, u_hit], vault_rid)
 	else:
 		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + float(gcfg.get("own_unrest", -4.0)), 0.0, 100.0)
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(gcfg.get("own_suspicion", 10.0)), 0.0, 100.0)
 		ws.heads.adjust_head(dept, float(gcfg.get("own_loyalty", 6.0)), 6.0)
 		ws.heads.adjust_head("council", float(gcfg.get("own_loyalty", 6.0)), 4.0)
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "COLD CASE DISCLOSED HONESTLY (#%d)" % cid, "Owned predecessor record cleanly (-4 Unrest, +%d Loyalty, +10 Susp)." % int(gcfg.get("own_loyalty", 6.0)), "l03_legacy_vault")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "COLD CASE DISCLOSED HONESTLY (#%d)" % cid, "Owned predecessor record cleanly (-4 Unrest, +%d Loyalty, +10 Susp)." % int(gcfg.get("own_loyalty", 6.0)), vault_rid)
 
 	active_cold_case.clear()
 	cold_cases_resolved += 1
@@ -308,7 +309,7 @@ func _step_coalitions(ws: WorldState, cycle_dt: float) -> void:
 		"critical",
 		"FACTION COALITION FORMED: %s" % str(active_coalition["label"]),
 		"%s Answer in HEADS [H] within %.1f cyc." % [str(active_coalition["demand"]), deadline],
-		"l01_council_gallery"
+		ws.resolve_room_tag("council")
 	)
 
 
@@ -325,6 +326,7 @@ func _resolve_coalition_internal(ws: WorldState, action: String, expired: bool) 
 	var label := str(active_coalition.get("label", "COALITION"))
 	var depts: Array = active_coalition.get("depts", [])
 
+	var council_rid := ws.resolve_room_tag("council")
 	if action == COAL_BROKER:
 		var cost := float(ccfg.get("broker_compute", 14.0))
 		var rat := float(ccfg.get("broker_rations", 3.0))
@@ -336,7 +338,7 @@ func _resolve_coalition_internal(ws: WorldState, action: String, expired: bool) 
 		for d in depts:
 			ws.heads.adjust_head(str(d), l_gain, -6.0)
 			ws.heads.set_directive(str(d), "Truce brokered with IT Core — coalition stood down.")
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "COALITION BROKERED: %s" % label, "Backchannel deal calmed bloc (+%d Loyalty, -%.0f CMP)." % [int(l_gain), cost], "l01_council_gallery")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "COALITION BROKERED: %s" % label, "Backchannel deal calmed bloc (+%d Loyalty, -%.0f CMP)." % [int(l_gain), cost], council_rid)
 	elif action == COAL_SPLINTER:
 		var scost := float(ccfg.get("splinter_compute", 18.0))
 		if ws.habitat.it_compute < scost:
@@ -348,7 +350,7 @@ func _resolve_coalition_internal(ws: WorldState, action: String, expired: bool) 
 			ws.heads.set_directive(str(depts[0]), "Leaked rival memos shattered coalition trust!")
 		if depts.size() >= 2:
 			ws.heads.adjust_head(str(depts[1]), 6.0, -4.0)
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "COALITION SPLINTERED: %s" % label, "Wedge leak broke rival alliance (+%.1f Susp)." % float(ccfg.get("splinter_suspicion", 5.5)), "l01_council_gallery")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "COALITION SPLINTERED: %s" % label, "Wedge leak broke rival alliance (+%.1f Susp)." % float(ccfg.get("splinter_suspicion", 5.5)), council_rid)
 	else:
 		var s_hit := float(ccfg.get("expire_suspicion", 10.0)) if expired else float(ccfg.get("concede_suspicion", 8.5))
 		var u_hit := float(ccfg.get("expire_unrest", 8.0)) if expired else float(ccfg.get("concede_unrest", 6.0))
@@ -357,7 +359,7 @@ func _resolve_coalition_internal(ws: WorldState, action: String, expired: bool) 
 		if expired:
 			for d in depts:
 				ws.heads.adjust_head(str(d), float(ccfg.get("expire_loyalty_hit", -10.0)), 6.0)
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "COALITION SOFT COUP: %s" % label if expired else "CONCEDED TO %s" % label, "Bloc forced concessions (+%.1f Susp, +%.1f Unrest)." % [s_hit, u_hit], "l01_council_gallery")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "COALITION SOFT COUP: %s" % label if expired else "CONCEDED TO %s" % label, "Bloc forced concessions (+%.1f Susp, +%.1f Unrest)." % [s_hit, u_hit], council_rid)
 
 	active_coalition.clear()
 	coalitions_resolved += 1
@@ -385,7 +387,7 @@ func _step_informants_s6(ws: WorldState, cycle_dt: float) -> void:
 				"warn",
 				"INFORMANT OWED FAVOR: %s" % str(ws.network.informants[pick]["name"]),
 				"Asset demands covert favor inside NET [N] — unpaid favors double Mole flip risk!",
-				str(ws.network.informants[pick].get("work_room", "l03_it_core"))
+				str(ws.network.informants[pick].get("work_room", ws.resolve_room_tag("it_core")))
 			)
 
 	var susp_th := float(icfg.get("mole_suspicion_threshold", 45.0))
@@ -425,7 +427,7 @@ func fulfill_informant_favor(ws: WorldState, dweller_id: int) -> bool:
 	inf["mole_risk"] = maxf(0.0, float(inf.get("mole_risk", 0.0)) - 0.60)
 	if dweller_id >= 0 and dweller_id < ws.dwellers.count:
 		ws.dwellers.trust_in_it[dweller_id] = minf(98.0, ws.dwellers.trust_in_it[dweller_id] + float(icfg.get("fulfill_trust", 18.0)))
-	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "FAVOR SETTLED: %s" % str(inf["name"]), "Kept asset loyal (-60% mole exposure risk).", str(inf.get("work_room", "l03_it_core")))
+	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "FAVOR SETTLED: %s" % str(inf["name"]), "Kept asset loyal (-60% mole exposure risk).", str(inf.get("work_room", ws.resolve_room_tag("it_core"))))
 	return true
 
 
@@ -446,7 +448,7 @@ func audit_informant(ws: WorldState, dweller_id: int) -> bool:
 		"critical" if is_m else "info",
 		"MOLE UNMASKED: %s" % str(inf["name"]) if is_m else "BADGE AUDIT CLEAN: %s" % str(inf["name"]),
 		"Cross-referenced Security pings — asset compromised! Run Sting in NET [N]." if is_m else "Asset badge logs verified clean (-%.0f CMP)." % cost,
-		str(inf.get("work_room", "l02_security_hq"))
+		str(inf.get("work_room", ws.resolve_room_tag("security_hq")))
 	)
 	return true
 
@@ -467,7 +469,7 @@ func sting_mole(ws: WorldState, dweller_id: int) -> bool:
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + s_rel, 0.0, 100.0)
 	ws.heads.adjust_head("security", 0.0, sec_drop)
 	var mname := str(inf["name"])
-	var wroom := str(inf.get("work_room", "l02_security_hq"))
+	var wroom := str(inf.get("work_room", ws.resolve_room_tag("security_hq")))
 	ws.network.informants.erase(dweller_id)
 	if dweller_id >= 0 and dweller_id < ws.dwellers.count:
 		ws.dwellers.set_role_flag(dweller_id, DwellerStore.ROLE_INFORMANT, false)
@@ -494,7 +496,7 @@ func _step_shadow_betrayal(ws: WorldState, cycle_dt: float) -> void:
 		sh["betrayal_risk"] = next_risk
 		var w_th := float(bcfg.get("warn_threshold", 40.0))
 		if prev_risk < w_th and next_risk >= w_th:
-			ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "DISLOYAL IT SHADOW: %s" % str(sh["name"]), "Heir is restless & alienated — Reassure or Purge inside SHADOW [U]!", "l03_it_core")
+			ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "DISLOYAL IT SHADOW: %s" % str(sh["name"]), "Heir is restless & alienated — Reassure or Purge inside SHADOW [U]!", ws.resolve_room_tag("it_core"))
 		if next_risk >= 100.0:
 			var sid := int(sh["dweller_id"])
 			ws.dwellers.set_role_flag(sid, DwellerStore.ROLE_IT_SHADOW, false)
@@ -517,7 +519,7 @@ func manage_shadow_loyalty(ws: WorldState, action: String) -> bool:
 		ws.habitat.it_compute -= rcost
 		sh["trust"] = clampf(float(sh.get("trust", 50.0)) + float(bcfg.get("reassure_trust_gain", 18.0)), 0.0, 100.0)
 		sh["betrayal_risk"] = maxf(0.0, float(sh.get("betrayal_risk", 0.0)) - float(bcfg.get("reassure_risk_drop", 45.0)))
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "SHADOW REASSURED: %s" % str(sh["name"]), "Shared confidence calmed apprentice (+18 Trust, -45 Betrayal Risk).", "l03_it_core")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "SHADOW REASSURED: %s" % str(sh["name"]), "Shared confidence calmed apprentice (+18 Trust, -45 Betrayal Risk).", ws.resolve_room_tag("it_core"))
 		return true
 	if action == SHAD_PURGE:
 		var pcost := float(bcfg.get("purge_compute", 8.0))
@@ -530,7 +532,7 @@ func manage_shadow_loyalty(ws: WorldState, action: String) -> bool:
 		ws.dwellers.set_role_flag(sid, DwellerStore.ROLE_IT_SHADOW, false)
 		ws.dwellers.reassign_work_room(sid, ws.dwellers.room_ids[ws.dwellers.home_room_idx[sid]], ws.dwellers.department[sid])
 		ws.network.it_shadow.clear()
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "IT SHADOW PURGED: %s" % sname, "Stripped heir clearance quietly before defection (+%.1f Susp)." % float(bcfg.get("purge_suspicion", 4.5)), "l03_it_core")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", "IT SHADOW PURGED: %s" % sname, "Stripped heir clearance quietly before defection (+%.1f Susp)." % float(bcfg.get("purge_suspicion", 4.5)), ws.resolve_room_tag("it_core"))
 		return true
 	return false
 

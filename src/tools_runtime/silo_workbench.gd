@@ -47,6 +47,8 @@ var _outer_rect: Rect2 = Rect2()
 var _ui_layer: CanvasLayer
 var _toolbar: WorkbenchToolbar
 var _panel: WorkbenchPanel
+var _scenario_drawer: ScenarioEditorDrawer
+var scenario_drawer_open: bool = false
 
 var _elapsed: float = 0.0
 var _left_pressed: bool = false
@@ -88,8 +90,15 @@ func _ready() -> void:
 
 	_build_ui()
 	_rebuild_cutaway(true)
-	if _equipment_views.has("eq_scrubber_01"):
-		select_equipment("eq_scrubber_01")
+	if not _equipment_views.is_empty():
+		var first_eq := ""
+		for eid in _equipment_views.keys():
+			if str(eid).find("scrubber") != -1 or str(eid).find("pump") != -1:
+				first_eq = str(eid)
+				break
+		if first_eq.is_empty():
+			first_eq = str(_equipment_views.keys()[0])
+		select_equipment(first_eq)
 	_refresh_panel()
 
 
@@ -115,6 +124,8 @@ func _build_ui() -> void:
 			get_tree().change_scene_to_file("res://src/game/silo_stage.tscn")
 	)
 	_toolbar.tool_selected.connect(set_active_tool)
+	_toolbar.blueprint_cycle_requested.connect(_cycle_blueprint)
+	_toolbar.scenario_drawer_toggled.connect(func() -> void: set_scenario_drawer_open(not scenario_drawer_open))
 	_toolbar.undo_requested.connect(_do_undo)
 	_toolbar.redo_requested.connect(_do_redo)
 	_toolbar.save_requested.connect(_do_save)
@@ -164,6 +175,28 @@ func _build_ui() -> void:
 	_panel.demo_seal_fault_requested.connect(trigger_demo_seal_fault)
 	_panel.room_template_selected.connect(func(_t: String) -> void: _refresh_panel())
 	_panel.equipment_def_selected.connect(func(_d: String) -> void: _refresh_panel())
+
+	# Scenario Editor Drawer (swaps cleanly with right Inspector when SCENARIO button is toggled)
+	_scenario_drawer = ScenarioEditorDrawer.new()
+	_scenario_drawer.anchor_left = 1.0
+	_scenario_drawer.anchor_right = 1.0
+	_scenario_drawer.anchor_top = 0.0
+	_scenario_drawer.anchor_bottom = 1.0
+	_scenario_drawer.offset_left = -410.0
+	_scenario_drawer.offset_top = 58.0
+	_scenario_drawer.visible = false
+	root.add_child(_scenario_drawer)
+	_scenario_drawer.scenario_blueprint_requested.connect(func(bp_path: String) -> void: load_blueprint_file(bp_path))
+	_scenario_drawer.test_scenario_requested.connect(func(sc_dict: Dictionary) -> void: enter_test_run_scenario(sc_dict))
+	_scenario_drawer.play_live_requested.connect(func(sc_path: String, role_id: String) -> void:
+		VerticalSliceStage.pending_scenario_path = sc_path
+		VerticalSliceStage.pending_role_id = role_id
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
+	)
+	_scenario_drawer.status_message.connect(func(msg: String, col: Color) -> void:
+		_panel.set_status_message(msg, col)
+	)
 	set_active_tool(TOOL_SELECT)
 
 
@@ -197,17 +230,99 @@ func _rebuild_cutaway(reset_camera: bool = false) -> void:
 	_update_title()
 
 
-func enter_test_run(seed_val: int = 6001) -> Dictionary:
+func load_blueprint_file(bp_path: String) -> Dictionary:
+	if test_run_active:
+		exit_test_run()
+	var res := service.load_from_file(bp_path)
+	if not bool(res.get("ok", false)):
+		_panel.set_status_message(str(res.get("error", "Blueprint load failed.")), SiloUITheme.COL_CRIT)
+		return res
+	selected_eq_id = ""
+	selected_room_id = ""
+	_rebuild_cutaway(true)
+	if not _equipment_views.is_empty():
+		var first_eq := ""
+		for eid in _equipment_views.keys():
+			if str(eid).find("scrubber") != -1 or str(eid).find("pump") != -1:
+				first_eq = str(eid)
+				break
+		if first_eq.is_empty():
+			first_eq = str(_equipment_views.keys()[0])
+		select_equipment(first_eq)
+	_panel.invalidate_cache()
+	_panel.set_status_message("Loaded blueprint '%s'." % str(service.blueprint.get("silo_name", bp_path.get_file())), SiloUITheme.COL_INTEL)
+	_refresh_panel()
+	if _scenario_drawer != null and scenario_drawer_open:
+		_scenario_drawer.bind_context(service, catalog)
+	return res
+
+
+func _cycle_blueprint() -> void:
+	var paths := ScenarioSchema.list_blueprint_paths(true)
+	if paths.is_empty():
+		return
+	var cur_idx := paths.find(service.source_path)
+	var next_path := paths[(cur_idx + 1) % paths.size()]
+	load_blueprint_file(next_path)
+
+
+func set_scenario_drawer_open(open: bool) -> void:
+	if test_run_active and open:
+		return
+	scenario_drawer_open = open
+	if _scenario_drawer != null:
+		_scenario_drawer.visible = open
+		if open:
+			_scenario_drawer.bind_context(service, catalog)
+	if _panel != null:
+		_panel.visible = not open
+	if _toolbar != null:
+		_toolbar.set_scenario_drawer_open(open)
+
+
+func enter_test_run_scenario(sc_raw: Dictionary) -> Dictionary:
+	var sc := ScenarioSchema.normalize_scenario(sc_raw)
+	var bp_path := str(sc.get("blueprint_path", ""))
+	if not bp_path.is_empty() and bp_path != service.source_path and FileAccess.file_exists(bp_path):
+		load_blueprint_file(bp_path)
+	var res := enter_test_run(int(sc.get("default_seed", 6001)), int(sc.get("population", 48)))
+	if not bool(res.get("ok", false)) or world_state == null:
+		return res
+	world_state.active_scenario_id = str(sc.get("scenario_id", ""))
+	world_state.sys_campaign.configure(sc, world_state)
+	for ov_raw in sc.get("initial_overrides", []):
+		if not (ov_raw is Dictionary):
+			continue
+		var ov := ov_raw as Dictionary
+		var cmd := str(ov.get("cmd", ""))
+		var auth := str(ov.get("authority", "scenario_init"))
+		var pl: Dictionary = (ov.get("payload", {}) as Dictionary).duplicate(true)
+		pl["authority"] = auth
+		if not cmd.is_empty():
+			world_state.command_bus.enqueue(cmd, pl, {"role_id": "dev_lab", "authority": auth})
+	world_state.command_bus.process_all()
+	world_state.power_net.solve(0.0, world_state.equipment, world_state.rooms, world_state.room_order)
+	world_state.data_net.solve(world_state.equipment, world_state.rooms, world_state.room_order)
+	SystemicOps.track_causal_events(world_state)
+	world_state.knowledge.update_from_world(world_state, 0.0)
+	_panel.set_status_message("Sim Lab running scenario '%s' (Seed #%d, %d dwellers)." % [str(sc.get("title", "")), int(sc["default_seed"]), world_state.dwellers.count], SiloUITheme.COL_OK)
+	_refresh_live_visuals(0.0)
+	return {"ok": true, "scenario_id": world_state.active_scenario_id}
+
+
+func enter_test_run(seed_val: int = 6001, pop_target: int = 48) -> Dictionary:
 	var val := service.validate(true)
 	if not bool(val["ok"]):
 		_panel.set_status_message("Cannot launch TEST RUN: fix %d validation error(s) first." % int(val["error_count"]), SiloUITheme.COL_CRIT)
 		_refresh_panel()
 		return {"ok": false, "validation": val}
 
+	if scenario_drawer_open:
+		set_scenario_drawer_open(false)
 	if world_state != null:
 		world_state.dispose()
 	world_state = WorldState.new(seed_val)
-	world_state.load_blueprint(service.blueprint, catalog, _sim_cfg, _bal_cfg, 48, true)
+	world_state.load_blueprint(service.blueprint, catalog, _sim_cfg, _bal_cfg, maxi(pop_target, 12), true)
 
 	test_run_active = true
 	_net_overlay.wire_active = false
@@ -251,7 +366,7 @@ func exit_test_run() -> void:
 func trigger_demo_seal_fault() -> void:
 	if not test_run_active or world_state == null:
 		return
-	var target_eq := "eq_scrubber_01" if world_state.equipment.instances.has("eq_scrubber_01") else ""
+	var target_eq := world_state.get_primary_fault_target()
 	if target_eq.is_empty():
 		for iid in world_state.equipment.order:
 			if float(world_state.equipment.instances[iid]["air_scrub_output"]) > 0.0:

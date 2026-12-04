@@ -160,7 +160,7 @@ func decrypt_protocol(ws: WorldState, protocol_id: String) -> bool:
 		"ops",
 		"VAULT PROTOCOL DECRYPTED: %s" % str(spec["name"]).to_upper(),
 		str(spec.get("summary", "New Shadowcraft protocol unlocked.")),
-		"l03_legacy_vault"
+		ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 	)
 	return true
 
@@ -266,7 +266,7 @@ func continue_into_endless(ws: WorldState) -> bool:
 			"ops",
 			"MULTI-GENERATIONAL ENDLESS MODE ACTIVE",
 			"First Watch survived! All Legacy Vault protocols unlocked — guide SILO-09 across generations.",
-			"l03_legacy_vault"
+			ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 		)
 	return true
 
@@ -286,11 +286,11 @@ func _trigger_act_transition(ws: WorldState, act_num: int) -> void:
 		ws.heads.adjust_head("security", -4.0, 6.0)
 	elif act_num == 3:
 		# Organic Great Strain: aging Deep machinery surges wear moderately
-		for rid in ["l09_main_generator_cavern", "l06_water_reservoir_tanks", "l08_air_scrubbers"]:
+		for rid in ws.resolver.get_rooms_with_any_tag(["power_gen", "water_reservoir", "air_scrubber"]):
 			if ws.habitat.machines.has(rid):
 				ws.habitat.machines[rid]["wear"] = clampf(float(ws.habitat.machines[rid]["wear"]) + 14.0, 0.0, 92.0)
 
-	ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", title, brief, "l03_legacy_vault")
+	ws.shadow_ops.push_alert(ws.clock.format_label(), "warn", title, brief, ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core")))
 
 
 func _choose_victory_ending(ws: WorldState) -> String:

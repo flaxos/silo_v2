@@ -1,21 +1,153 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-1 (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype (LOCKED — USER UAT APPROVED)
-NEXT SPRINT:   V3-2 (Phase P2) — Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer Workbench -> HUMAN FUN GATE #1)
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-0 at 15fa693)
+ACTIVE SPRINT: V3-6 (Phase P5)  — Silo Architect Mode & Observer Survival Laboratory (LOCKED — HUMAN FUN GATE #2 PASSED)
+NEXT SPRINT:   V3-7 (Phase P6A) — Water Pressure Graph, Thermal Zones & Quartermaster Role #3 Evaluation
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 + V3-5 2d90768 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-1 spent 1 / 1 generation (3x2 props_pivot_equipment_sheet -> 6 interactive Style-A equipment sprites; 61/61 --validate PASS)
-TESTS:         520 passed, 0 failed across 16 suites (470 legacy Sprint 0-9 + 50 V3-1 blueprint/power/air tests; 0 script errors)
-AUTO UAT:      96 passed, 0 failed across S0-S9 + V3-1 live-scene UAT suites (`builds/uat_report_v0.10.0-v3-1.txt`, `builds/uat_report_latest.txt`)
-ANDROID APK:   builds/silo_v2_v0.10.0-v3-1.apk (76M, com.flaxos.silov2, versionCode=12, arm64-v8a/armeabi-v7a, signed & verified)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.625-1.773 ms (< 2.000 ms) | Live Vulkan Desktop 1600x900: 10.74 ms (93.1 FPS) | Android Touch 1.4x: 10.06 ms (99.4 FPS)
-SIGN-OFF:      Automated tests, CLI, Vulkan profiling, live-scene UAT & Human Desktop/Android playtest PASSED
+ART QUOTA:     V3-6 spent 1 / 1 AI generation (`room_modular_shell` Style-A neutral concrete bay shell; 74/74 `--validate-only PASS`, 11/11 `--sync-catalog-anchors PASS`)
+TESTS:         876 passed, 0 failed across 21 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 Architect/Observer/Fork tests; 0 script errors)
+AUTO UAT:      126 passed, 0 failed across S0-S9 + V3-1..V3-6 live-scene UAT suites (`builds/uat_report_latest.txt`)
+ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.076 ms (legacy) / 1.383 ms (31-room systemic SILO-09, < 2.500 ms budget)
+SIGN-OFF:      PASSED — Owner Approved Human Fun Gate #2; Locking V3-6 & Advancing to V3-7 (Water Graph, Thermal/O2 Zones & Quartermaster Role #3)
 ```
 
 ---
 
-## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, APK `v0.10.0-v3-1` PUBLISHED)*
+## Completed Sprint: `V3-6` (Phase P5) — Silo Architect Mode & Observer Survival Laboratory *(LOCKED — HUMAN FUN GATE #2 PASSED)*
+
+### Completed Deliverables
+- [x] **Style-A Neutral Concrete Bay Shell Art (`1 / 1` Quota, `assets/rooms/shared/room_modular_shell.*`, `art/manifest.json`, `src/sim/blueprint/blueprint_schema.gd`):**
+  - Generated, compiled, validated (`74/74` `--validate-only PASS`, `11/11` `--sync-catalog-anchors PASS`), and visually QA'd `room_modular_shell` (`1024×576`) anchored to `room_deep_pump_station.png`, registered first in `BlueprintSchema.ROOM_TEMPLATES` as **"Empty Concrete Bay Shell"** so player-placed machines read crisply without background clutter.
+- [x] **`20×` Accelerated `SimClock`, `SurvivalReport` & Checkpoint-Forked `enter_role_from_observer()` (`src/sim/core/sim_clock.gd`, `src/sim/ops/survival_report.gd`, `src/sim/core/world_state.gd`, `src/sim/core/save_manager_v2.gd`, `src/sim/blueprint/blueprint_service.gd`):**
+  - Extended `SimClock.set_speed()` clamp to `20.0` (`1×/2×/4×/10×/20×`) with bit-exact `20×` vs `1×` simulation parity.
+  - Built SceneTree-free `SurvivalReport` (`sample`, `get_uptime_pct`, `compute_grade` `S`–`F`, plain-English architectural bottleneck diagnostics, `compare_seeds` 3-seed headless stress comparison, full `SaveManager` v2 serialization).
+  - Added transactional `BlueprintService.update_equipment_state()` (with Undo/Redo) for tuning breaker `trip_rating_mw` and generator `rated_supply_mw`, and implemented `WorldState.enter_role_from_observer()` to auto-save a full `SaveManager` v2 Observer checkpoint (`user://saves/lab_fork_*.json`) before locking strict departmental `KnowledgeStore`/`CommandBus` role authority (`dev_lab_enabled = false`, speed clamped `<= 4×`).
+- [x] **Player-Facing Silo Architect Mode & Observer Survival Laboratory (`src/tools_runtime/silo_architect_stage.{tscn,gd}`, `architect_panel.gd`, `observer_lab_panel.gd`, `src/game/vertical_slice_stage.gd`, `src/game/equipment_node_view.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Exposed **Silo Architect Mode** from `MODE [M]`, `F11`, and the Live Stage top-bar `ARCHITECT` button — featuring starter/clone library (`NEW 4-LEVEL` with Empty Concrete Bay Shells, `CLONE SILO-09`, `CLONE 12-ROOM`), `user://blueprints/*.json` save/load, starting dwellers/seed/warehouse spare-parts stock, breaker/generator tuning, live plain-English Launch Checklist, touch-safe tap-to-place & tap-to-wire (`>= 48px` Touch / `>= 12px` typography), and 1-click top-bar `▶ SURVIVAL LAB`.
+  - Built the **Observer Survival Laboratory** running `1×–20×` (up to `40` fixed steps/frame with `15 Hz` crowd visual throttling at `10×/20×`), strict `observer` authority (ZERO dev fault-injection cheats), Survival Report Card (`S`–`F`), word-wrapped architectural bottleneck cards with `FOCUS BAY`, 3-seed comparison, and side-by-side `ENTER AS ENGINEER` / `ENTER AS HEAD OF IT` buttons that auto-fork into `VerticalSliceStage` (showing custom silo names in the scenario picker, supporting role re-forking from the exact Observer checkpoint, and displaying plain-English display names on `EquipmentNodeView` cutaway callouts).
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_6_architect_observer_lab.gd`, `tools/uat_runner.gd`):**
+  - Added `49` `V3-6` tests (`876/876` across `21` suites, `0` failed, `0` script errors) + `5` live-scene `V3-6` UAT checks (`126/126` PASS, including `1600px` right-edge clipping assertions on both `ArchitectPanel` and `ObserverLabPanel`) and visually verified live Vulkan `1600×900` captures across Architect Mode, `20×` Observer Survival Lab, and Checkpoint-Forked Chief Engineer live play.
+
+### Verification Split & Known Issues
+- **Automated Regression, Blueprint CLI Validate, Art Validation/Sync, Vulkan Visual QA & Live-Scene UAT:** **PASSED** (`876/876` tests across `21` suites, `126/126` UAT, `74/74` art `--validate-only`, `11/11` `--sync-catalog-anchors`, all 3 shipped blueprints CLI-validated `0/0`, `1,200`-dweller `1.076 ms` legacy / `1.383 ms` 31-room systemic, `0` bare global `rand*`, `0` audio references, `0` hardcoded SILO-09 room IDs, `1 / 1` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop — HUMAN FUN GATE #2):** **PASSED** — Owner approved Human Fun Gate #2; locking `V3-6` (`0.15.0-v3-6`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-7` (Water Pressure Graph, Thermal/O2 Zones & Quartermaster Role #3)**.
+
+---
+
+## Completed Sprint: `V3-5` (Phase P4B) — Authoring Maturity, Component Art QA & Complete AI Agent CLI *(LOCKED — OWNER APPROVED, commit `2d90768`, PR `#15`)*
+
+### Completed Deliverables
+- [x] **Style-A Component Workbench Artwork, Reserve Infrastructure Sheet & Lit Composite QA (`2 / 2` Quota, `art/manifest.json` v0.4.0, `tools/art_pipeline/compile_assets.py`, `src/ui/equipment_workbench_modal.gd`):**
+  - Generated 2 Style-A `3×2` chroma-key sheets anchored to `room_deep_pump_station.png`: `props_components_workbench_sheet` (`6` close-up component modules compiled to `assets/components/` with `_n.png`, `_e.png`, `.tres`) and `props_pipes_tanks_sheet` (`6` cutaway infrastructure props with full `equipment_meta` anchors & ports).
+  - Upgraded `compile_assets.py` with Godot-2D-lit multi-backdrop composite QA (`art/qa/*_composite_qa.png`) with non-overlapping directional port callouts, workbench component dark-card QA (`art/qa/props_components_workbench_sheet_composite_qa.png`), `--sync-catalog-anchors` (`11/11` PASS), and strict catalog/component art cross-validation inside `--validate-only` (`73/73` PASS).
+  - Wired compiled Style-A component artwork cleanly into `EquipmentWorkbenchModal` (both left cutaway assembly strip `SEAL`/`WINDING`/`GAUGE` with zero fault spoiling and right component swap cards, `>= 12px` typography).
+- [x] **Complete `tools/blueprint_cli.gd` (`validate`, `mutate`, `simulate`, `compare`, `preview`) & `ScenarioSchema` (`src/sim/blueprint/scenario_schema.gd`, `blueprint_service.gd`, `tools/blueprint_cli.gd`, `tools/blueprint_preview_renderer.gd`):**
+  - Built SceneTree-free `ScenarioSchema` (normalization, positive/negative validation, deterministic sorted-key JSON export, `res://data/` + `user://` discovery) and extended `BlueprintService` with `create_blank_blueprint()`, `set_metadata()`, `set_initial_inventory()`, optional equipment `label`, and bit-exact save -> reload SHA-256 hash parity.
+  - Completed all 5 CLI subcommands: `validate` (`--blueprint` & `--scenario`), `mutate` (`--blueprint` or `--new-blueprint`), `simulate` (`--role`, hauls/repairs/conservation), `compare` (3-way default counterfactual AND explicit `--script-a` / `--script-b` JSON scripts), and `preview` (real Vulkan GPU cutaway PNG capture + pure-CPU headless schematic PNG fallback).
+- [x] **Runtime `ScenarioEditor` Drawer in `SiloWorkbench` & Data-Driven Live Stage Scenario Discovery (`src/tools_runtime/scenario_editor_drawer.gd`, `silo_workbench.gd`, `workbench_toolbar.gd`, `src/game/vertical_slice_stage.gd`, `addons/silo_author/plugin.gd`):**
+  - Added `SWITCH BP` and `SCENARIO` buttons to `WorkbenchToolbar`, opening `ScenarioEditorDrawer` (load/create/edit metadata, seed, dwellers, cycles, default role, component wear overrides, primary target dropdowns, live validation, canonical save to `user://scenarios/`, 1-click `▶ TEST IN SIM LAB`, and `PLAY LIVE STAGE`).
+  - Replaced hardcoded scenario buttons in `VerticalSliceStage` with a data-driven scenario dropdown scanning `res://data/scenarios/` and `user://scenarios/` automatically (zero hardcoded scenario IDs!).
+- [x] **12-Room Zero-Code Content Proof: *"Sub-Sector 09 Cold Reserve"* (`data/equipment_catalog.json`, `data/blueprints/cold_reserve_09.json`, `data/scenarios/cold_reserve_09.json`, `src/sim/world/power_network_sim.gd`):**
+  - Added 2 brand-new data-driven equipment variants (`eq_def_cold_reserve_scrubber` -> `prop_reserve_scrubber`, `eq_def_aux_capacitor_bank` -> `prop_aux_capacitor_bank`) and authored the 12-room, 6-level, zero-lift **Sub-Sector 09 Cold Reserve** blueprint purely via `blueprint_cli.gd -- mutate` (`0` errors, `0` warnings, `140` dwellers, `68.0 MW` dual-generator grid, balanced parallel-generator feeder flow conservation).
+  - Verified end-to-end playability across **Chief Engineer**, **Head of IT** (blind spot -> relay repair -> verified vs. altered counterfactual audit), and **Autonomous Observer AI** (`100%` part conservation, bit-exact determinism) with zero GDScript edits per content item!
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_5_authoring_content_proof.gd`, `tools/uat_runner.gd`):**
+  - Added `97` `V3-5` tests (`827/827` across `20` suites, `0` failed, `0` script errors) + `5` live-scene `V3-5` UAT checks (`121/121` PASS) and visually inspected live Vulkan `1600×900` screenshots of Cryo-Reserve Workbench component art, `ScenarioEditorDrawer`, Cold Reserve Chief Engineer, and Cold Reserve Head of IT Disclosure.
+
+### Verification Split & Known Issues
+- **Automated Regression, All 5 CLI Subcommands, Art Validation/Sync, Vulkan Visual QA & Live-Scene UAT:** **PASSED** (`827/827` tests across `20` suites, `121/121` UAT, `73/73` art `--validate-only`, `11/11` `--sync-catalog-anchors`, `blueprint_cli.gd` `validate`/`mutate`/`simulate`/`compare` default & scripted/`preview` GPU & headless PASS, `0` bare global `rand*`, `0` audio references, `0` hardcoded SILO-09 room IDs, `2 / 2` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop):** **PASSED** — Owner approved `V3-5`; locking `V3-5` (`0.14.0-v3-5`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-6` (Silo Architect Mode & Observer Survival Laboratory — Human Fun Gate #2)**.
+
+---
+
+## Completed Sprint: `V3-4` (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence *(LOCKED — OWNER PLAYTEST PASSED, commit `cba4401`, PR `#15`)*
+
+### Completed Deliverables
+- [x] **Canonical 31-Room `SILO-09` Blueprint & 30-Cycle Campaign Scenario (`data/blueprints/silo_09_canonical.json`, `data/scenarios/silo_09_campaign.json`):**
+  - Authored full 31-room, 10-level, zero-lift canonical `SILO-09` (`tools/blueprint_cli.gd -- validate`: `0` errors, `0` warnings) with `18` wired machines, `13` power edges across `5` tiered breakers (`eq_breaker_hv_main`, `eq_breaker_crown`, `eq_breaker_it_ops`, `eq_breaker_life_l06`, `eq_breaker_agro_deep`), `12` data edges across `3` data trunk relays, dual scrubbers (`eq_scrubber_l08` + `eq_scrubber_l05`), and warehouse spare-parts stock.
+  - Bound canonical **Ticket #01 (`L06` Contested Spare-Parts Shipment)** to real physical hardware (`eq_pump_l06.impeller_seal = 12%`, severed `eq_relay_l06.signal_repeater = 5%`, physical `part_seal` stock in `l04_supply_warehouse`) and disabled timer-spam recurring tickets (`ITOperations._spawn_next_recurring()`) in systemic mode.
+- [x] **Eliminated All `183` Hardcoded SILO-09 Room IDs Across `src/` (`src/sim/blueprint/`, `src/sim/`, `src/game/`, `src/ui/`):**
+  - Upgraded `BlueprintSchema._infer_legacy_tags()` and `O(1)` cached `BlueprintResolver` tag maps; migrated all `18` scripts (`world_state`, `habitat_sim`, `dweller_store`, `shadow_network`, `it_operations`, `telemetry_monitor`, `vault_and_crises`, `dynasty_politics`, `counter_espionage`, `campaign_director`, `auto_pause_rules`, `shadow_ops`, `silo_stage`, `vault_tab_view`, `desk_tab_view`, `command_palette`, `hud_overlays`, `tactical_hud`, plus systemic modules) with `0` hardcoded `l01_*..l10_*` room IDs remaining in `src/` and `100%` legacy Sprint 0–9 parity.
+- [x] **Chief Engineer `StandingPolicies`, 30-Cycle `SystemicCampaign` & Epistemic AI Breaker Patrol (`src/sim/ops/standing_policies.gd`, `systemic_campaign.gd`, `src/sim/people/dept_ai_controller.gd`, `src/sim/world/logistics_sim.gd`, `save_manager_v2.gd`):**
+  - Implemented authority-checked Chief Engineer **Standing Maintenance Policies** (`auto_dispatch_hauls`, `auto_routine_repairs`, `auto_reset_cleared_breakers`), full 30-Cycle Act I–III campaign victory/collapse/purge/dismissal gates for BOTH roles, per-cycle Foundry physical spare-parts manufacturing (`LogisticsSim.produce_item()` with `100%` strict conservation), `SaveManager` v2 persistence, and epistemic-clean AI Engineering tripped-breaker downstream branch patrols.
+- [x] **UX Clarity Overhaul & Unified Systemic Stage (`src/game/vertical_slice_stage.gd`, `src/ui/role_slice_panel.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Unified `vertical_slice_stage.tscn` for BOTH **Full 31-Room `SILO-09` (30-Cycle Campaign, Seed `9001`)** and **7-Room *Sub-Sector 06* (Seed `6001`)** with prominent launch button in `MODE [M]`, top-bar `SILO-09 (31R)` / `SUB-06 (7R)` switcher, left `ALL` + `L01..L10` Floor Jump Rail, and an impossible-to-miss plain-English **"WHAT'S HAPPENING / NEXT STEP" Guided Objective Banner** with 1-click `FOCUS BAY`.
+  - Fixed `RoleSlicePanel` button/scroll right-edge clipping at `1600×900`, pending-haul wording (`Assigning Porter for...`), `F9`/`F10` input-handling order in `silo_stage.gd`, and removed all raw internal IDs from player-facing UI and alerts.
+- [x] **`1,200`-Dweller Optimization, Regression Tests, Live-Scene UAT & Live Vulkan Visual QA (`tests/simulation/test_v3_4_silo09_convergence.gd`, `tools/uat_runner.gd`):**
+  - Optimized `DwellerStore` (dynamic-mover + Porter index with arrival compaction), `PowerNetworkSim`/`DataNetworkSim` dirty-hash skips, packed `RoomAtmosphereSim`, cached `EquipmentStore` worst-health, `LogisticsSim` dirty flags, and zero-alloc `KnowledgeStore` — bringing `1,200`-dweller `step_fixed(0.20)` down to `1.209 ms` (legacy) and `1.359 ms` (31-room systemic `SILO-09`) at `90.1 FPS` Desktop / `85.8 FPS` Touch `1.4×` on live Vulkan.
+  - Added `76` `V3-4` convergence/30-cycle/lockout/perf tests (`730/730` across `19` suites) + `7` live-scene `V3-4` UAT checks (`116/116` PASS, including viewport right-edge clipping guard on Head of IT Disclosure and manual Lockout re-energize guard) and visually inspected live Vulkan `1600×900` screenshots across all states.
+  - Resolved both defects reported by Linux Desktop UAT (`builds/desktop-uat/20261202T193441Z-hek6dgw3/SILO-09-desktop-UAT.md`): Ticket #01 & Guided Banner now require clearing Safe Lockout (`powered_ratio >= 0.45`) with a 1-click `RE-ENERGIZE (UNLOCK)` prompt; Head of IT `TICKET #01 DISCLOSURE` card & section headers now clip/fit cleanly inside `1600×900`; `SEND PORTER` now frames the Double-Helix Spine haul route midpoint (`L05`).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI Validate/Compare, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`730/730` tests across `19` suites, `116/116` UAT, `blueprint_cli.gd` `validate` `0/0` & `compare` `counterfactual_diverged: true`, live Vulkan `90.1 FPS` Desktop / `85.8 FPS` Touch `1.4×`, `1.359 ms` 31-room 1,200-dweller sim, `61/61` art `--validate-only`, `0` hardcoded SILO-09 room IDs, `0` global `rand*`, `0` audio references, `0 / 0` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **AI-assisted desktop checklist (Linux Vulkan, 1600×900)** — `9/11` checkpoints passed. The full campaign launched and both the manual Chief Engineer repair and the verified Head of IT report reached Ticket #01 resolution. The manual guide declared stability with the pump still locked out at 0% line power. Releasing Safe Lockout in the Workbench restored operation. Restoring the data relay also reproduced right-edge clipping around the Head of IT disclosure card. The next desktop retest is to verify that the guide leads to a powered pump and the disclosure controls fit the panel.
+- **Human Playtest Sign-Off (Desktop):** **PASSED** — Owner approved `V3-4` desktop UAT; locking `V3-4` (`0.13.0-v3-4`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-5` (Authoring Maturity, Component Art QA & Complete AI Agent CLI)**.
+
+---
+
+## Completed Sprint: `V3-3` (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 *(LOCKED — OWNER PLAYTEST PASSED, commit `5c64d81`, PR `#15`)*
+
+### Completed Deliverables
+- [x] **Discrete Room Logistics, `WorkJobQueue` & Conservation (`src/sim/world/logistics_sim.gd`, `src/sim/core/systemic_ops.gd`, `src/sim/core/world_state.gd`):**
+  - Replaced abstract part totals with discrete per-room inventory containers (`max_slots`, `items`, `reserved`), deduplicated `WorkJobQueue` (`haul_part`, `repair_component`, `inspect_room`), strict `require_local_part` repair verification, and continuous conservation (`stored + carried + consumed_in_repairs == initial_totals`).
+  - Added safe recovery on mid-haul badge revocation, locked blast-door timeouts (`> 12s`), and explicit job cancellation — dropping carried cargo into the worker's current room with zero lost parts or orphaned reservations.
+- [x] **Visible Zero-Node Spine Cargo Hauls & Procedural Item Icons (`src/sim/people/dweller_store.gd`, `src/game/crowd_renderer.gd`, `tools/art_pipeline/generate_icons.py`):**
+  - Added 3 packed SoA columns (`active_job_id`, `carrying_item_code`, `carrying_qty`) to `DwellerStore` (zero legacy RNG impact, `< 1.8 ms` at `1,200` dwellers) and batched floating cargo badges (`SEAL`, `RELAY`, `COIL`, `RAT`, `MED`, `SCRAP`) in `CrowdRenderer` (`0` extra scene nodes).
+  - Generated 6 procedural 4x-supersampled `48×48` discrete item pictograms (`assets/icons/icon_item_*.png`, `0 / 0` AI quota).
+- [x] **Physical Belief-Driven `DeptAIController`, Dual-AI Observer & CLI Compare (`src/sim/people/dept_ai_controller.gd`, `tools/blueprint_cli.gd`):**
+  - Upgraded AI Engineering to dispatch physical Porter Spine hauls, Technician repairs, and physical walkthrough inspections triggering organic `DISCREPANCY_DETECTED` audits upon arrival.
+  - Added zero-player autonomous **Observer AI** mode running both IT AI and Engineering AI together, plus `tools/blueprint_cli.gd -- compare` comparing `observer_baseline`, `it_verified`, and `it_altered` trajectories on the same seed.
+- [x] **`SaveManager` v2 + `v1 -> v2` Auto-Migration (`src/sim/core/save_manager.gd`, `src/sim/core/save_manager_v2.gd`, `src/sim/world/equipment_store.gd`, `room_atmosphere_sim.gd`, `src/sim/ops/causal_event_log.gd`, `knowledge_store.gd`):**
+  - Upgraded `SAVE_VERSION = 2` with `blueprint_id`, `blueprint_hash` tamper checks, `active_role_id`, dweller cargo columns, full systemic subsystem serialization, mid-haul bit-exact `100`-tick replay parity, and automatic `migrate_v1_to_v2()` backward compatibility.
+- [x] **Plain-English Slice UI, Live Logistics Card & `SAVE`/`LOAD`/`OBSERVER AI` Controls (`src/ui/equipment_workbench_modal.gd`, `src/ui/role_slice_panel.gd`, `src/game/vertical_slice_stage.gd`, `src/ui/hud_overlays.gd`):**
+  - Replaced raw internal IDs on player-facing controls with plain English (`Life-Support Breaker`, `Spine Data Relay`, `Impeller Seal`, `Supply Bay`, `Air Scrubber Bay`), added live **Spine Logistics & Warehouse** status with item pictograms, 1-tap Porter haul / Crew Repair buttons inside the Workbench, and top-bar `OBSERVER AI`, `SAVE`, and `LOAD` controls.
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan Visual QA (`tests/simulation/test_v3_3_logistics_ai_save_v2.gd`, `tools/uat_runner.gd`):**
+  - Added `60` `V3-3` tests (`654/654` across `18` suites, `0` failed, `0` script errors) + `5` live-scene `V3-3` UAT checks (`109/109` PASS); visually inspected live Vulkan `1600×900` Porter mid-Spine `SEAL` haul & Plain-English Workbench captures.
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI Compare, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`654/654` tests, `109/109` UAT, `blueprint_cli.gd -- compare` `counterfactual_diverged: true` & `item_conservation_ok: true`, `profile_1200_dwellers.gd` `1.677 ms` sim / `82.8 FPS` Desktop / `91.2 FPS` Touch, `61/61` art `--validate-only`, `0` audio references, `0 / 0` AI quota).
+- **Android APK:** Skipped per owner instruction until explicitly requested.
+- **Human Playtest Sign-Off:** **PASSED** — Owner approved `V3-3` playtest (noting overall game clarity should be improved with UX polish); locking `V3-3` and advancing to **`V3-4` (Full Canonical SILO-09 Systemic Migration & Engine Convergence)**.
+
+### AI-Assisted Linux Desktop Playthrough
+
+- The [SILO desktop UAT skill](../.agents/skills/silo-desktop-uat/SKILL.md) follows a supplied checklist through the visible game and writes evidence to `builds/desktop-uat/`.
+- The V3-3 trial confirmed a visible seal haul, mid-haul Save/Load after switching roles, successful scrubber repair, and autonomous Observer AI recovery.
+- The trial found three issues. A pending haul says “Unassigned carrying Impeller Seal” before pickup. Loading a Chief Engineer save from Head of IT clips the right drawer and its **Hide** button at 1600×900. **F10** opens Sub-Sector 06 and logs a null-viewport script error in the campaign input handler. Carry these reproduction cases into the next UX pass.
+- A 2 December 2026 rerun on the local working tree at `5c64d81` recorded 3 desktop checkpoints passed, 6 failed, and 4 blocked. The breaker trip and Porter dispatch were absent, mid-haul Save/Load was blocked, and Observer AI showed no recovery sequence. The desktop log recorded startup script errors. The working tree changed before the separate automated runs, which also logged compile errors and reported partial counts of 109 passed / 5 failed for regression and 7 passed / 2 failed for live-scene UAT. This QA session used zero art generations. Next check: rerun the three desktop tests after the vertical slice boots without script errors. Local evidence is in `builds/desktop-uat/20261202T084035Z-g88wpmdk/report.md`.
+
+---
+
+## Completed Sprint: `V3-2` (Phase P2) — Asymmetric Two-Role Vertical Slice -> HUMAN FUN GATE #1 *(LOCKED — OWNER APPROVED, commit `9204de3`, PR `#15`, APK `v0.11.0-v3-2` PUBLISHED)*
+
+### Completed Deliverables
+- [x] **Authority-Checked `CommandBus` & Dual-Horizon `0.25×` `SimClock` (`src/sim/core/command_bus.gd`, `src/sim/core/sim_clock.gd`, `src/sim/core/world_state.gd`, `src/sim/core/systemic_ops.gd`):**
+  - Enforced strict per-command role/authority permissions in systemic `blueprint_mode` (`"it"` rejected on breakers/lockout/repairs; `"engineering"` rejected on data relays/disclosures/informants/wiretaps; both rejected on `CMD_INJECT_COMP_WEAR` outside `dev_lab`/`scenario_init`) returning `error == "unauthorized_role"` with **zero state signature delta**, while keeping legacy `SILO-09` mode (`470/470` tests) 100% untouched.
+  - Added `SimClock.set_tactical_slowmo(enabled)` (`0.25×` Tactical Focus speed over exact `0.20 s` fixed steps with bit-exact replay parity against `1.0×`).
+- [x] **Directed `DataNetworkSim`, `CausalEventLog` & Epistemic `KnowledgeStore` (`src/sim/world/data_network_sim.gd`, `src/sim/ops/causal_event_log.gd`, `src/sim/ops/knowledge_store.gd`, `src/sim/people/dept_ai_controller.gd`):**
+  - Built two-pass `O(V+E)` `DataNetworkSim` tracing live shortest paths from `eq_it_mainframe` through powered relays (`eq_relay_l03`) and pinpointing the exact broken upstream hop (`repeater_failed` / `unpowered`) when offline.
+  - Built bounded `CausalEventLog` (`EVT-0001..`, `parent_id` chains, `dedup_key` zero-duplicate enforcement) and `KnowledgeStore` (`WorldState.get_role_view(role_id, entity_id)`) enforcing zero ground-truth leakage across offline data trunks, supporting Informant human-eyes intel (`-6 CMP`), IT `ReportRecord` filings (`verified` / `alter` / `suppress`), and automatic `DISCREPANCY_DETECTED` (`+22%` IT Suspicion) on physical Engineering walkthroughs.
+  - Built baseline belief-driven `DeptAIController` for the non-player counterpart on *Sub-Sector 06* (AI Chief Engineer genuinely repairs `eq_scrubber_01` on `verified` reports, diverts to inspect `r_gen_deck` on `alter` reports, and exposes lies during follow-up walkthroughs; AI Head of IT repairs offline data relays and transmits telemetry advisories).
+- [x] **Tactile Chief Engineer Equipment Cutaway Workbench & Head of IT World-Surface (`src/sim/world/equipment_store.gd`, `src/ui/equipment_workbench_modal.gd`, `src/ui/role_slice_panel.gd`, `src/game/signal_pulse_overlay.gd`, `src/game/network_graph_overlay.gd`, `src/game/equipment_node_view.gd`, `src/game/vertical_slice_stage.tscn`, `src/game/vertical_slice_stage.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Built symptom-driven **Equipment Cutaway Workbench** (`0.25×` Tactical Slow-Mo auto-focus, live overload/airflow/vibration gauges without spoiling the answer, wrong-component spare-part consumption, **Safe Lockout (`0%` arc)** vs. **Risky Hot-Swap (`25%` arc tripping upstream breaker)**, and `>= 48px` Touch controls).
+  - Upgraded `SignalPulseOverlay.emit_traced_pulse()`, `NetworkGraphOverlay`, and `EquipmentNodeView.update_from_role_view()` so **Head of IT** sees crimson `[NO SIGNAL · BLIND SPOT]` overlays and `LINK DOWN` trunks sparking crimson at `eq_relay_l03`, unlocks the 3-choice **Contextual Disclosure Card** upon relay restoration or Informant query, and never sees hidden faults leaked in either cutaway overlays or the Causal Incident Chain.
+  - Wired dedicated `vertical_slice_stage.tscn` on `slice_subsector_06_fault.json` (**Seed `6001`**) with 1-tap same-seed Role Fork switching (`CHIEF ENGINEER (SEED 6001)` vs. `HEAD OF IT (SEED 6001)`), Strategic Lens Bar (`F1`/`F2`/`F3`/`F5`), and 1-tap launch inside `MODE [M]` + `F10`.
+- [x] **Regression Tests, Live-Scene UAT, Live Vulkan Visual QA & Local Preview APK (`tests/simulation/test_v3_2_two_role_epistemic.gd`, `tools/uat_runner.gd`):**
+  - Added `74` `V3-2` authority, epistemic no-leak, data-trace, slow-mo parity, workbench, and counterfactual AI tests (`594/594` across `17` suites, `0` failed, `0` script errors) + `8` live-scene `V3-2` UAT scenarios (`104/104` UAT PASS).
+  - Visually inspected live Vulkan `1600×900` captures of Chief Engineer Workbench, Head of IT Blind Spot, and Head of IT Disclosure states; verified `builds/silo_v2_v0.11.0-v3-2.apk` (`76M`, `versionCode=13`, signed & verified; NOT published pending Human Fun Gate #1).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`594/594` headless tests across `17` suites, `104/104` live-scene UAT across `S0–S9 + V3-1 + V3-2`, `tools/blueprint_cli.gd` valid=`0`, `profile_1200_dwellers.gd` `1.762 ms` sim / `88.3 FPS` Desktop / `90.2 FPS` Touch, `61/61` art `--validate-only` PASS, `0` global `rand*`, `0` audio references, `0 / 0` art quota).
+- **Android APK (Release Artifact):** `builds/silo_v2_v0.11.0-v3-2.apk` (`76M`, `versionCode=13`, signed & verified via `apksigner`/`aapt2`).
+- **Human Fun Gate #1 Sign-Off (Desktop + Android):** **PASSED** — Owner approved Human Fun Gate #1 (noting UAT instructions should use plain everyday English with zero internal IDs); publishing `v0.11.0-v3-2` and advancing to **`V3-3` (Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2)**.
+
+---
+
+## Completed Sprint: `V3-1` (Phase P1) — Blueprint Schema, Visual Workbench & Live Power/Air Graph Prototype *(LOCKED — USER UAT APPROVED, commit `81e1db6`, PR `#14`, APK `v0.10.0-v3-1` PUBLISHED)*
 
 ### Completed Deliverables
 - [x] **Style-A Interactive Equipment Sheet & Art Pipeline Validation (`1 / 1` Quota Used, `art/manifest.json` v0.3.0, `tools/art_pipeline/compile_assets.py`):**

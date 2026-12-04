@@ -53,6 +53,7 @@ var _selected_dweller_id: int = -1
 var last_flashlight_count: int = 0
 var last_placard_count: int = 0
 var last_hurried_count: int = 0
+var last_cargo_count: int = 0
 
 
 func setup(
@@ -193,9 +194,11 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	var markers: Array[Dictionary] = []
 	var flashlights: Array[Dictionary] = []
 	var placards: Array[Dictionary] = []
+	var cargo_badges: Array[Dictionary] = []
 	var fl_cnt := 0
 	var pl_cnt := 0
 	var hurried_cnt := 0
+	var cargo_cnt := 0
 
 	var d_cur := dwellers.current_room_idx
 	var d_tgt := dwellers.target_room_idx
@@ -206,6 +209,10 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	var d_dept := dwellers.department
 	var d_bflag := dwellers.badge_flags
 	var d_griev := dwellers.grievance
+	var d_job := dwellers.active_job_id
+	var d_carry_code := dwellers.carrying_item_code
+	var d_carry_qty := dwellers.carrying_qty
+	var has_cargo_cols := d_carry_code.size() == n and d_carry_qty.size() == n and d_job.size() == n
 	var w_pos := _world_positions
 	var dept_cols := DEPT_COLORS
 	var dept_cnt := dept_cols.size()
@@ -360,9 +367,20 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 				placards.append({"pos": draw_pos, "riot": c_code == 2, "bob": sin(elapsed_time * 6.0 + float(i)) * 3.5})
 				pl_cnt += 1
 
-		# Determine jumpsuit color + covert role & grievance / badge-revoked tells
+		# Determine jumpsuit color + covert role, active Spine cargo haul & grievance tells
 		var rflag := int(d_rflag[i])
 		var base_col := COL_PORTER if porter else dept_cols[clampi(d_dept[i], 0, dept_cnt - 1)]
+		if has_cargo_cols and d_carry_qty[i] > 0:
+			var c_code_item := clampi(int(d_carry_code[i]), 0, DwellerStore.ITEM_SHORT_TAGS.size() - 1)
+			base_col = Color(1.0, 0.88, 0.34, 1.0)
+			cargo_badges.append({
+				"pos": draw_pos,
+				"tag": DwellerStore.ITEM_SHORT_TAGS[c_code_item],
+				"front": is_front,
+			})
+			cargo_cnt += 1
+		elif has_cargo_cols and d_job[i] >= 0 and d_dept[i] == DwellerStore.DEPT_ENGINEERING:
+			markers.append({"pos": draw_pos, "col": Color(0.98, 0.68, 0.24, 1.0), "size": 6.5})
 		if (rflag & DwellerStore.ROLE_AGITATOR) != 0:
 			base_col = COL_AGGRIEVED.lerp(COL_AGITATOR_HI, pulse)
 			markers.append({"pos": draw_pos, "col": base_col, "size": 7.0})
@@ -412,9 +430,11 @@ func update_crowd(dwellers: DwellerStore, elapsed_time: float, rooms: Dictionary
 	last_flashlight_count = fl_cnt
 	last_placard_count = pl_cnt
 	last_hurried_count = hurried_cnt
+	last_cargo_count = cargo_cnt
 	_reticle_drawer.markers = markers
 	_reticle_drawer.flashlights = flashlights
 	_reticle_drawer.placards = placards
+	_reticle_drawer.cargo_badges = cargo_badges
 	if _selected_dweller_id >= 0 and _selected_dweller_id < n:
 		_reticle_drawer.target_pos = _world_positions[_selected_dweller_id]
 		_reticle_drawer.active = true
@@ -517,6 +537,7 @@ class _SelectionReticle extends Node2D:
 	var markers: Array[Dictionary] = []
 	var flashlights: Array[Dictionary] = []
 	var placards: Array[Dictionary] = []
+	var cargo_badges: Array[Dictionary] = []
 
 	func _draw() -> void:
 		for fl in flashlights:
@@ -542,6 +563,15 @@ class _SelectionReticle extends Node2D:
 			draw_rect(sign_rect, sign_col, true)
 			draw_rect(sign_rect, Color(0.08, 0.10, 0.12, 0.95), false, 1.5)
 			draw_line(sign_rect.position + Vector2(4.0, 6.5), sign_rect.end - Vector2(4.0, 6.5), Color(0.10, 0.10, 0.12, 0.9), 2.0)
+		var c_font := SiloUITheme.sans_bold() if not cargo_badges.is_empty() else null
+		for cb in cargo_badges:
+			var cp: Vector2 = cb["pos"]
+			var tag := str(cb.get("tag", "PART"))
+			var box_r := Rect2(cp + Vector2(-34.0, -56.0), Vector2(68.0, 26.0))
+			draw_rect(box_r, Color(0.98, 0.74, 0.20, 0.98), true)
+			draw_rect(box_r, Color(0.06, 0.08, 0.10, 0.98), false, 2.6)
+			if c_font != null:
+				draw_string(c_font, Vector2(box_r.position.x + 8.0, box_r.position.y + 19.0), tag, HORIZONTAL_ALIGNMENT_LEFT, 56.0, 17, Color(0.06, 0.08, 0.10, 1.0))
 		for m in markers:
 			var p: Vector2 = m["pos"]
 			var c: Color = m["col"]

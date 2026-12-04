@@ -18,6 +18,20 @@ const DEFAULT_GRID := {
 }
 
 const ROOM_TEMPLATES := {
+	"modular_shell": {
+		"name": "Empty Concrete Bay Shell",
+		"tier": "deep_mechanical",
+		"department": "engineering",
+		"tags": ["workplace_deep"],
+		"room_light_mw": 1.5,
+		"backdrop_tres": "res://assets/rooms/shared/room_modular_shell.tres",
+		"emission_png": "res://assets/rooms/shared/room_modular_shell_e.png",
+		"lights": [
+			{"pos": [-0.26, -0.26], "color": "#E8A24A", "energy": 1.15, "scale": 2.0},
+			{"pos": [0.0, -0.26], "color": "#E8A24A", "energy": 1.20, "scale": 2.1},
+			{"pos": [0.26, -0.26], "color": "#E8A24A", "energy": 1.15, "scale": 2.0},
+		],
+	},
 	"habitation": {
 		"name": "Habitation Deck",
 		"tier": "mid_deck",
@@ -179,22 +193,97 @@ static func _infer_legacy_tags(rd: Dictionary) -> Array:
 	var tags: Array = []
 	var rid := str(rd.get("id", "")).to_lower()
 	var dept := str(rd.get("department", ""))
+	var tier := str(rd.get("tier", ""))
 	if rid.find("it_core") != -1:
 		tags.append("it_core")
-	if rid.find("vault") != -1:
+		tags.append("workplace_it")
+	if rid.find("legacy_vault") != -1:
 		tags.append("legacy_vault")
+		tags.append("locked_init")
+	if rid.find("sealed_bedrock") != -1 or rid.find("bedrock_vault") != -1:
+		tags.append("sealed_vault")
+		tags.append("locked_init")
 	if rid.find("generator") != -1:
 		tags.append("power_gen")
+		tags.append("workplace_deep")
+	if rid.find("substation") != -1:
+		tags.append("substation")
+		tags.append("breaker_room")
+		tags.append("workplace_deep")
+	if rid.find("turbine_control") != -1:
+		tags.append("turbine_control")
+		tags.append("workplace_deep")
+	if rid.find("deep_sump") != -1:
+		tags.append("deep_sump")
+		tags.append("workplace_deep")
 	if rid.find("scrubber") != -1:
 		tags.append("air_scrubber")
-	if rid.find("water") != -1 or rid.find("pump") != -1:
+		tags.append("life_support")
+		tags.append("workplace_deep")
+	if rid.find("water_reservoir") != -1:
+		tags.append("water_reservoir")
+		tags.append("water_pump")
+		tags.append("life_support")
+		tags.append("workplace_deep")
+	elif rid.find("water_filtration") != -1 or rid.find("filtration") != -1:
+		tags.append("water_filtration")
+		tags.append("water_pump")
+		tags.append("workplace_mid")
+	elif rid.find("water") != -1 or rid.find("pump") != -1:
 		tags.append("water_pump")
 	if rid.find("warehouse") != -1 or rid.find("supply") != -1:
 		tags.append("supply_warehouse")
+		tags.append("workplace_mid")
+	if rid.find("porter_hub") != -1:
+		tags.append("porter_hub")
+		tags.append("workplace_mid")
+	if rid.find("agro") != -1 or rid.find("farm") != -1 or rid.find("hydro") != -1:
+		tags.append("agro_farm")
+		tags.append("workplace_mid")
+	if rid.find("council") != -1:
+		tags.append("council")
+		tags.append("workplace_crown")
+	if rid.find("topside") != -1 or rid.find("airlock") != -1:
+		tags.append("topside")
+		tags.append("workplace_crown")
+	if rid.find("medical") != -1 or rid.find("hospital") != -1 or rid.find("clinic") != -1:
+		tags.append("medical")
+		tags.append("workplace_crown")
+	if rid.find("security_hq") != -1:
+		tags.append("security_hq")
+		tags.append("workplace_crown")
+	if rid.find("jail") != -1 or rid.find("holding") != -1:
+		tags.append("jail")
+		tags.append("workplace_crown")
+	if rid.find("school") != -1:
+		tags.append("school")
+		tags.append("workplace_mid")
+	if rid.find("cafeteria") != -1:
+		tags.append("canteen")
+		tags.append("crown_cafeteria")
+		tags.append("workplace_crown")
+	elif rid.find("canteen") != -1:
+		tags.append("canteen")
+		tags.append("mid_canteen")
+		tags.append("workplace_mid")
+	elif rid.find("mess") != -1:
+		tags.append("canteen")
+		tags.append("deep_mess")
+		tags.append("workplace_deep")
 	if rid.find("hab") != -1 or rid.find("apt") != -1 or rid.find("dorm") != -1 or rid.find("quarter") != -1:
 		tags.append("housing")
+		if tier == "crown" or rid.find("upper") != -1:
+			tags.append("hab_crown")
+		elif tier == "deep_mechanical" or rid.find("deep") != -1:
+			tags.append("hab_deep")
+		else:
+			tags.append("hab_mid")
 	if rid.find("shop") != -1 or rid.find("maint") != -1:
 		tags.append("engineering_shop")
+		tags.append("workplace_deep")
+	if rid.find("foundry") != -1:
+		tags.append("foundry")
+		tags.append("workplace_deep")
 	if dept == "engineering" and tags.is_empty():
 		tags.append("workplace_deep")
 	return tags
@@ -202,7 +291,9 @@ static func _infer_legacy_tags(rd: Dictionary) -> Array:
 
 static func to_canonical_json(bp: Dictionary) -> String:
 	## Produces deterministic canonical JSON with sorted object keys so save -> load -> re-export is byte-identical.
-	return JSON.stringify(bp, "  ", true, false) + "\n"
+	var roundtrip: Variant = JSON.parse_string(JSON.stringify(bp, "", true, false))
+	var target: Variant = roundtrip if roundtrip is Dictionary else bp
+	return JSON.stringify(target, "  ", true, false) + "\n"
 
 
 static func compute_blueprint_hash(bp: Dictionary) -> String:

@@ -16,6 +16,7 @@ var shaft_rect: Rect2 = Rect2()
 var outer_rect: Rect2 = Rect2()
 var door_graph: Dictionary = {} # room_id -> Array[String] (includes "SPINE")
 var door_records: Array[Dictionary] = []
+var _rooms_by_tag: Dictionary = {} # tag -> Array[String] (O(1) cached lookup)
 
 
 func bind(bp_raw: Dictionary) -> void:
@@ -27,6 +28,7 @@ func bind(bp_raw: Dictionary) -> void:
 	equipment_order.clear()
 	door_graph.clear()
 	door_records.clear()
+	_rooms_by_tag.clear()
 
 	var grid: Dictionary = blueprint.get("grid", BlueprintSchema.DEFAULT_GRID)
 	var bay_w := float(grid.get("bay_width", 1024.0))
@@ -75,6 +77,13 @@ func bind(bp_raw: Dictionary) -> void:
 	for rid in room_order:
 		var rd: Dictionary = rooms_by_id[rid]
 		room_rects[rid] = compute_room_rect(rd, grid)
+		for t in rd.get("tags", []):
+			var ts := str(t)
+			if not _rooms_by_tag.has(ts):
+				_rooms_by_tag[ts] = []
+			var arr: Array = _rooms_by_tag[ts]
+			if rid not in arr:
+				arr.append(rid)
 
 	for eq in blueprint.get("equipment", []):
 		if not (eq is Dictionary):
@@ -237,16 +246,33 @@ func _find_room_touching_spine(lvl: int, wing: String) -> String:
 
 func get_rooms_with_tag(tag: String) -> Array[String]:
 	var out: Array[String] = []
-	for rid in room_order:
-		var tags: Array = rooms_by_id[rid].get("tags", [])
-		if tag in tags:
-			out.append(rid)
+	for rid in _rooms_by_tag.get(tag, []):
+		out.append(str(rid))
 	return out
 
 
 func get_first_room_with_tag(tag: String, fallback: String = "") -> String:
-	var matches := get_rooms_with_tag(tag)
-	return matches[0] if not matches.is_empty() else fallback
+	var cached: Array = _rooms_by_tag.get(tag, [])
+	return str(cached[0]) if not cached.is_empty() else fallback
+
+
+func has_room_tag(room_id: String, tag: String) -> bool:
+	if not rooms_by_id.has(room_id):
+		return false
+	return tag in (rooms_by_id[room_id].get("tags", []) as Array)
+
+
+func get_rooms_with_any_tag(tags: Array[String]) -> Array[String]:
+	var seen: Dictionary = {}
+	var out: Array[String] = []
+	for rid in room_order:
+		var rtags: Array = rooms_by_id[rid].get("tags", [])
+		for t in tags:
+			if t in rtags and not seen.has(rid):
+				seen[rid] = true
+				out.append(rid)
+				break
+	return out
 
 
 func get_room_neighbors(room_id: String) -> Array[String]:

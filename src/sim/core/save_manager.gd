@@ -5,7 +5,7 @@ extends RefCounted
 ## complete SimClock calendar, Rooms, Machines, Department Heads, IT Shadow, Informants,
 ## Agitators, Legacy Vault Dossiers/Relics/Chains, and Campaign/Endless progression.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SAVES_DIR := "user://saves/"
 const DEFAULT_SAVE_PATH := "user://saves/slot_1.json"
 const IRONMAN_SAVE_PATH := "user://saves/ironman_active.json"
@@ -24,6 +24,7 @@ const REQUIRED_DWELLER_ARRAYS: Array[String] = [
 	"health", "morale", "grievance", "trust_in_it", "rumor_id",
 	"badge_flags", "last_badge_room_idx", "last_badge_cycle",
 	"tech_skill", "discretion", "ambition", "role_flags",
+	"active_job_id", "carrying_item_code", "carrying_qty",
 ]
 
 const ROOM_INDEX_ARRAYS: Array[String] = [
@@ -121,10 +122,20 @@ static func load_from_file(ws: WorldState, path: String = DEFAULT_SAVE_PATH) -> 
 	return deserialize_world(ws, parsed as Dictionary)
 
 
-static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
+static func migrate_v1_to_v2(data: Dictionary) -> Dictionary:
+	return SaveManagerV2.migrate_v1_to_v2(data)
+
+
+static func validate_snapshot(ws: WorldState, raw_data: Dictionary) -> String:
 	## Strictly validates a save dictionary BEFORE any live WorldState field is touched.
-	## Returns "" when valid, or a non-empty reason string when damaged/incomplete.
-	if not _is_num(data.get("save_version", null)) or int(data["save_version"]) != SAVE_VERSION:
+	## Automatically accepts & migrates v1 snapshots to v2 cleanly.
+	var data := raw_data
+	if not _is_num(data.get("save_version", null)):
+		return "unsupported_save_version"
+	var ver := int(data["save_version"])
+	if ver == 1:
+		data = SaveManagerV2.migrate_v1_to_v2(data)
+	elif ver != SAVE_VERSION:
 		return "unsupported_save_version"
 
 	for sec in REQUIRED_SECTIONS:
@@ -152,9 +163,21 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 	if ph < 0.0 or ph >= 1.0 or float(cdata["sim_elapsed_seconds"]) < 0.0:
 		return "invalid_clock_phase"
 
+	var is_bp := bool(data.get("blueprint_mode", false))
+	var sys_err := SaveManagerV2.validate_systemic(data)
+	if not sys_err.is_empty():
+		return sys_err
+
 	# 3. Rooms coverage
 	var rdict: Dictionary = data["rooms"]
-	if ws != null:
+	if is_bp:
+		var bp_rooms: Array = (data["systemic"]["active_blueprint"] as Dictionary).get("rooms", [])
+		for br in bp_rooms:
+			if br is Dictionary:
+				var brid := str((br as Dictionary).get("id", ""))
+				if not brid.is_empty() and (not rdict.has(brid) or not (rdict[brid] is Dictionary)):
+					return "missing_room_" + brid
+	elif ws != null:
 		for rid in ws.room_order:
 			if not rdict.has(rid) or not (rdict[rid] is Dictionary):
 				return "missing_room_" + rid
@@ -173,7 +196,7 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 		if (dd[ak] as Array).size() != cnt:
 			return "mismatched_dweller_array_len_" + ak
 
-	var num_rooms := ws.dwellers.room_ids.size() if ws != null else 0
+	var num_rooms := ((data["systemic"]["active_blueprint"] as Dictionary).get("rooms", []) as Array).size() if is_bp else (ws.dwellers.room_ids.size() if ws != null else 0)
 	if num_rooms > 0 and cnt > 0:
 		for rk_arr in ROOM_INDEX_ARRAYS:
 			var arr: Array = dd[rk_arr]
@@ -192,9 +215,9 @@ static func validate_snapshot(ws: WorldState, data: Dictionary) -> String:
 	if not (hd.get("machines", null) is Dictionary):
 		return "invalid_habitat_machines"
 
-	# 6. DepartmentHeads
+	# 6. DepartmentHeads (legacy campaign requires non-empty player_director; systemic blueprints optional)
 	var hed: Dictionary = data["heads"]
-	if not (hed.get("player_director", null) is Dictionary) or (hed["player_director"] as Dictionary).is_empty():
+	if not is_bp and (not (hed.get("player_director", null) is Dictionary) or (hed["player_director"] as Dictionary).is_empty()):
 		return "invalid_player_director"
 	if not (hed.get("heads", null) is Dictionary) or not (hed.get("head_order", null) is Array):
 		return "invalid_department_heads"
@@ -253,6 +276,13 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 
 	return {
 		"save_version": SAVE_VERSION,
+		"blueprint_mode": ws.blueprint_mode,
+		"blueprint_id": str(ws.active_blueprint.get("blueprint_id", "")) if ws.blueprint_mode else "",
+		"blueprint_hash": BlueprintSchema.compute_blueprint_hash(ws.active_blueprint) if ws.blueprint_mode else "",
+		"active_scenario_id": ws.active_scenario_id,
+		"active_role_id": ws.active_role_id,
+		"dev_lab_enabled": ws.dev_lab_enabled,
+		"eng_standing": ws.eng_standing,
 		"silo_name": ws.silo_name,
 		"scenario_seed": ws.scenario_seed,
 		"difficulty_id": ws.difficulty_id,
@@ -297,6 +327,9 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 			"discretion": Array(d.discretion),
 			"ambition": Array(d.ambition),
 			"role_flags": Array(d.role_flags),
+			"active_job_id": Array(d.active_job_id),
+			"carrying_item_code": Array(d.carrying_item_code),
+			"carrying_qty": Array(d.carrying_qty),
 		},
 		"habitat": {
 			"power_output_mw": h.power_output_mw,
@@ -368,11 +401,13 @@ static func serialize_world(ws: WorldState) -> Dictionary:
 		"dynasty": ws.dynasty.to_dict(),
 		"telemetry": ws.telemetry.to_dict(),
 		"auto_pause": ws.auto_pause.to_dict(),
+		"systemic": SaveManagerV2.serialize_systemic(ws),
 	}
 
 
-static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
+static func deserialize_world(ws: WorldState, raw_data: Dictionary) -> bool:
 	last_error = ""
+	var data := SaveManagerV2.migrate_v1_to_v2(raw_data) if int(raw_data.get("save_version", 0)) == 1 else raw_data
 	var err := validate_snapshot(ws, data)
 	if not err.is_empty():
 		last_error = err
@@ -404,8 +439,13 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 
 	# 3. Rooms
 	var rdict: Dictionary = data["rooms"]
-	for rid in ws.room_order:
-		ws.rooms[rid] = (rdict[rid] as Dictionary).duplicate(true)
+	if bool(data.get("blueprint_mode", false)):
+		ws.rooms.clear()
+		for rid_k in rdict.keys():
+			ws.rooms[str(rid_k)] = (rdict[rid_k] as Dictionary).duplicate(true)
+	else:
+		for rid in ws.room_order:
+			ws.rooms[rid] = (rdict[rid] as Dictionary).duplicate(true)
 
 	# 4. DwellerStore flat arrays (lengths already verified == cnt)
 	var dd: Dictionary = data["dwellers"]
@@ -440,7 +480,11 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 	d.discretion = _to_packed_u8(dd["discretion"])
 	d.ambition = _to_packed_u8(dd["ambition"])
 	d.role_flags = _to_packed_u8(dd["role_flags"])
-	d._recompute_aggregates()
+	d.active_job_id = _to_packed_i32(dd["active_job_id"])
+	d.carrying_item_code = _to_packed_u8(dd["carrying_item_code"])
+	d.carrying_qty = _to_packed_u8(dd["carrying_qty"])
+	if not bool(data.get("blueprint_mode", false)):
+		d._recompute_aggregates()
 
 	# 5. HabitatSim
 	var hd: Dictionary = data["habitat"]
@@ -539,7 +583,9 @@ static func deserialize_world(ws: WorldState, data: Dictionary) -> bool:
 		ws.telemetry.from_dict(data["telemetry"])
 	if data.has("auto_pause") and data["auto_pause"] is Dictionary:
 		ws.auto_pause.from_dict(data["auto_pause"])
-	ws.telemetry.refresh_diagnostics(ws)
+	SaveManagerV2.deserialize_systemic(ws, data)
+	if not ws.blueprint_mode:
+		ws.telemetry.refresh_diagnostics(ws)
 	return true
 
 

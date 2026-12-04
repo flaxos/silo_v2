@@ -1,12 +1,14 @@
 {
-  "version": "0.3.0",
-  "description": "Master asset manifest for SILO v2. Maps raw AI-generated sheets/images in art/raw/ to compiled, Godot-ready diffuse, normal, emission, and CanvasTexture resources in assets/. Includes optional equipment_meta anchors/hitboxes/ports (ADR-036).",
+  "version": "0.4.0",
+  "description": "Master asset manifest for SILO v2. Maps raw AI-generated sheets/images in art/raw/ to compiled, Godot-ready diffuse, normal, emission, and CanvasTexture resources in assets/. Includes equipment_meta anchors/hitboxes/ports and workbench component artwork (ADR-036, ADR-043).",
   "quota_budget": {
     "sprint_0_max_generations": 13,
     "vertical_slice_target_generations": 17,
     "sprint_8_max_generations": 8,
     "v3_1_max_generations": 1,
-    "notes": "Includes 4 targeted lore-authentic specialty backdrops, Style-A Art Pack 1, Sprint 8 Art Pack 2, and V3-1 3x2 interactive equipment sheet (props_pivot_equipment_sheet)."
+    "v3_5_max_generations": 2,
+    "v3_6_max_generations": 1,
+    "notes": "Includes 4 targeted lore-authentic specialty backdrops, Style-A Art Pack 1, Sprint 8 Art Pack 2, V3-1 3x2 interactive equipment sheet, V3-5 2x 3x2 component workbench & reserve infrastructure prop sheets, and V3-6 neutral concrete modular shell backdrop."
   },
   "assets": [
     {
@@ -482,6 +484,136 @@
         }
       },
       "prompt_items": "Row 1 left: heavy bolted dark gunmetal industrial electrical breaker switchboard cabinet with thick mechanical knife levers, yellow-black hazard trim, analog load dial, and glowing amber and green indicator lamps; Row 1 center: compact riveted wall-mounted retro-industrial IT data trunk relay junction box with bundled braided cables, copper terminals, and glowing phosphor-cyan status LEDs; Row 1 right: rugged bolted cast-iron centrifugal water pump skid unit mounted on steel rails with rusted pressure manifold pipes, round brass pressure gauge, and copper drive motor; Row 2 left: sturdy industrial steel spare-parts warehouse storage shelving rack loaded with olive metal gasket crates, copper wire coils, and sealed tool chests; Row 2 center: oil-stained riveted steel engineering maintenance workbench with heavy vise, pegboard of wrenches, diagnostic multimeter CRT scope glowing green, and caged amber desk lamp; Row 2 right: armored wall-mounted subterranean industrial CCTV surveillance camera housing on a bolted iron bracket with dark glass lens and a single glowing cyan-green status LED"
+    },
+    {
+      "id": "props_components_workbench_sheet",
+      "kind": "prop_sheet",
+      "tier": "components",
+      "raw_path": "art/raw/props_components_workbench_sheet_raw.png",
+      "out_dir": "assets/components",
+      "grid": [3, 2],
+      "cells": [
+        "comp_impeller_seal",
+        "comp_motor_winding",
+        "comp_power_contactor",
+        "comp_signal_repeater",
+        "comp_pressure_sensor",
+        "comp_tape_bus"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "cell_inset_px": 10,
+      "center_in_frame": true,
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "workbench_component_sheet": true,
+      "prompt_items": "Row 1 left: close-up heavy bolted cast-bronze and dark vulcanized rubber rotary impeller bearing pressure seal ring with machined steel flange and grease accents; Row 1 center: close-up dense wound copper electromagnetic stator motor coil assembly mounted in a dark riveted iron core with braided insulated power leads; Row 1 right: close-up heavy industrial dark gunmetal high-voltage electrical knife-switch contactor module with thick copper busbars, ceramic insulators, and a glowing warm amber pilot lamp; Row 2 left: close-up retro-industrial armored IT trunk signal repeater circuit module with brass coaxial jacks, dark steel heatsink fins, and glowing phosphor-cyan status LEDs; Row 2 center: close-up weathered brushed-brass and gunmetal analog manifold airflow and pressure dial gauge with glass face, copper capillary tube, and phosphor-green dial glow; Row 2 right: close-up dark gunmetal retro mainframe magnetic tape bus controller module with twin compact tape reels, steel latch, and glowing phosphor-green LED strip"
+    },
+    {
+      "id": "props_pipes_tanks_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_pipes_tanks_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "prop_reserve_scrubber",
+        "prop_aux_capacitor_bank",
+        "prop_manifold_valve",
+        "prop_pressure_cistern",
+        "prop_busbar_junction",
+        "prop_coolant_unit"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_reserve_scrubber": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.14] },
+            { "id": "air_out", "type": "air", "dir": "out", "norm": [0.0, -0.44] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        },
+        "prop_aux_capacitor_bank": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_out", "type": "power", "dir": "out", "norm": [0.40, -0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [-0.36, -0.26] }
+          ]
+        },
+        "prop_manifold_valve": {
+          "footprint_tiles": [2, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.38, -0.38, 0.76, 0.76],
+          "ports": [
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.34, -0.24] }
+          ]
+        },
+        "prop_pressure_cistern": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.20] }
+          ]
+        },
+        "prop_busbar_junction": {
+          "footprint_tiles": [2, 2],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.36, -0.38, 0.72, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [0.0, -0.42] },
+            { "id": "pwr_out_a", "type": "power", "dir": "out", "norm": [-0.34, 0.30] },
+            { "id": "pwr_out_b", "type": "power", "dir": "out", "norm": [0.34, 0.30] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.24] }
+          ]
+        },
+        "prop_coolant_unit": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.38, 0.84, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        }
+      },
+      "prompt_items": "Row 1 left: tall cylindrical cryo-reserve atmospheric air scrubber and condenser unit in weathered riveted dark gunmetal steel with brass intake louvres, vertical copper manifold pipe, frosted steel bands, and glowing phosphor-cyan status indicator; Row 1 center: heavy subterranean auxiliary flywheel-capacitor backup power bank cabinet with twin vertical dark steel energy drums, thick exposed copper busbars, analog load meter, and warm amber indicator lamp; Row 1 right: heavy cast-iron industrial high-pressure pipe manifold assembly with rusted spoked red-iron shutoff handwheel valve, bolted steel flanges, and small brass gauge; Row 2 left: horizontal riveted dark gunmetal pressurized reserve cistern storage tank mounted on bolted steel cradle legs with glass fluid sight-level tube and top relief valve; Row 2 center: compact armored wall-mounted heavy electrical busbar distribution junction box with thick braided copper cable conduits, yellow-black hazard trim, and glowing amber and green pilot LEDs; Row 2 right: compact industrial subterranean thermal coolant chiller skid with ribbed dark steel radiator fins, insulated copper pipes, bolted steel frame, and glowing cyan dial gauge"
+    },
+    {
+      "id": "room_modular_shell",
+      "kind": "room_backdrop",
+      "tier": "shared",
+      "raw_path": "art/raw/room_modular_shell_raw.png",
+      "out_dir": "assets/rooms/shared",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.72,
+      "prompt_subject": "an empty, clean modular subterranean concrete-and-steel utility bay shell ready for custom machinery installation, featuring broad weathered poured-concrete structural arches along the rear wall, flat reinforced steel grated floor slab with bolted anchor rails, exposed overhead utility cable trays and empty mounting brackets, two caged warm sodium-amber overhead work lamps, vertical steel bulkhead piers on left and right, and a wide open unobstructed center floor with NO large machines, NO desks, NO crates, and NO people"
     }
   ]
 }

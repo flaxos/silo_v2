@@ -5,6 +5,8 @@ extends PanelContainer
 
 signal back_requested()
 signal tool_selected(tool_id: String)
+signal blueprint_cycle_requested()
+signal scenario_drawer_toggled()
 signal undo_requested()
 signal redo_requested()
 signal save_requested()
@@ -18,6 +20,7 @@ signal toggle_air_overlay()
 var _title_lbl: Label
 var _edit_row: HBoxContainer
 var _sim_row: HBoxContainer
+var _scenario_btn: Button
 var _test_btn: Button
 var _tool_btns: Dictionary = {}
 
@@ -78,6 +81,14 @@ func setup() -> void:
 	save_btn.pressed.connect(func() -> void: save_requested.emit())
 	_edit_row.add_child(save_btn)
 
+	var bp_btn := SiloUITheme.make_btn("SWITCH BP", SiloUITheme.COL_AMBER_HDR, SiloUITheme.btn_h(36.0), SiloUITheme.FS_META, "Cycle between available blueprints in data/blueprints/ and user://blueprints/.")
+	bp_btn.pressed.connect(func() -> void: blueprint_cycle_requested.emit())
+	_edit_row.add_child(bp_btn)
+
+	_scenario_btn = SiloUITheme.make_btn("SCENARIO", SiloUITheme.COL_INTEL, SiloUITheme.btn_h(36.0), SiloUITheme.FS_META, "Open or close the Scenario Editor drawer (import, edit overrides, validate, save, and test scenarios).")
+	_scenario_btn.pressed.connect(func() -> void: scenario_drawer_toggled.emit())
+	_edit_row.add_child(_scenario_btn)
+
 	_sim_row = HBoxContainer.new()
 	_sim_row.add_theme_constant_override("separation", 4)
 	_sim_row.visible = false
@@ -132,3 +143,8 @@ func set_active_tool_visual(tool_id: String) -> void:
 	for tid in _tool_btns.keys():
 		var b: Button = _tool_btns[tid]
 		b.add_theme_stylebox_override("normal", SiloUITheme.panel_style(Color(0.08, 0.14, 0.18, 0.96), SiloUITheme.COL_OK if tid == tool_id else SiloUITheme.COL_BORDER_STEEL, 1, 3, 10, 6))
+
+
+func set_scenario_drawer_open(is_open: bool) -> void:
+	if _scenario_btn != null:
+		_scenario_btn.add_theme_stylebox_override("normal", SiloUITheme.panel_style(Color(0.08, 0.16, 0.22, 0.96), SiloUITheme.COL_OK if is_open else SiloUITheme.COL_INTEL, 1, 3, 10, 6))

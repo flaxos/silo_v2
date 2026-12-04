@@ -92,3 +92,22 @@ func get_asset_emission_path(def_id: String) -> String:
 	var eq_def := get_def(def_id)
 	var aid := str(eq_def.get("asset_id", ""))
 	return ("res://assets/props/%s_e.png" % aid) if not aid.is_empty() else ""
+
+
+static func get_component_art_path(art_id: String, comp_id: String = "") -> String:
+	var aid := art_id
+	if aid.is_empty():
+		match comp_id:
+			"impeller_seal":
+				aid = "comp_impeller_seal"
+			"motor_winding":
+				aid = "comp_motor_winding"
+			"power_contactor":
+				aid = "comp_power_contactor"
+			"signal_repeater", "optic_feed", "scope_unit":
+				aid = "comp_signal_repeater"
+			"pressure_sensor", "air_sensor", "trip_sensor":
+				aid = "comp_pressure_sensor"
+			"tape_bus", "manifest_scanner":
+				aid = "comp_tape_bus"
+	return ("res://assets/components/%s.png" % aid) if not aid.is_empty() else ""
