@@ -96,6 +96,16 @@ func get_room_available(room_id: String, item_id: String) -> int:
 	return maxi(0, get_room_item_count(room_id, item_id) - get_room_reserved_count(room_id, item_id))
 
 
+func get_room_total_stored(room_id: String) -> int:
+	if not containers.has(room_id):
+		return 0
+	var tot := 0
+	var items: Dictionary = containers[room_id]["items"]
+	for k in items.keys():
+		tot += int(items[k])
+	return tot
+
+
 func get_silo_available(item_id: String) -> int:
 	var tot := 0
 	for rid in room_order:

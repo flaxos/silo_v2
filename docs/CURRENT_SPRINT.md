@@ -1,21 +1,45 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-7 (Phase P6A) — Water Pressure Graph, Thermal Zones & Playable Role #3 Quartermaster Evaluation (AUTOMATED GATES PASSED — PR OPENED, HUMAN FUN GATE QUEUED FOR MORNING REVIEW)
-NEXT SPRINT:   V3-8 (Phase P6B) — Steam Deck / Android Touch Polish, Balance Tuning & v3.0 RC1 Hardening
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 + V3-5 2d90768 + V3-6 2a42dc1 / PR #15)
+ACTIVE SPRINT: V3-8 (Phase P6B) — Multi-Role 50-Year Hardening, Contextual Onboarding & v3.0 Release Readiness (AUTOMATED GATES PASSED — V3.0 ROADMAP COMPLETE, FINAL HUMAN PLAYTEST SIGN-OFF QUEUED)
+NEXT SPRINT:   Owner Review & Optional Signed Release Cuts (`./tools/release_sprint.sh v0.17.0-v3-8 --publish`)
+BRANCH:        feat/v3-8-multi-role-soak-onboarding-rc (stacked on feat/v3-7-fluid-thermal-quartermaster cc1bbd8 / PR #16 -> feat/pivot-v3-systemic-silo 2a42dc1 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-7 spent 1 / 1 AI generation (`props_fluid_thermal_logistics_sheet` 3x2 Style-A water/thermal/workshop sheet; 80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         938 passed, 0 failed across 22 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 + 62 V3-7 Fluid/Thermal/Quartermaster tests; 0 script errors)
-AUTO UAT:      130 passed, 0 failed across S0-S9 + V3-1..V3-7 live-scene UAT suites (`builds/uat_report_latest.txt`)
-ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 0.999 ms (legacy) / 1.470 ms (31-room systemic SILO-09, < 2.500 ms budget)
-SIGN-OFF:      Automated Gates PASSED — V3-7 PR Opened Under Autonomous Overnight Authorization (Human Quartermaster Fun Gate Queued for Owner Morning Review)
+ART QUOTA:     V3-8 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         986 passed, 0 failed across 23 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 + 62 V3-7 + 48 V3-8 Soak/Onboarding/Release tests; 0 script errors)
+AUTO UAT:      134 passed, 0 failed across S0-S9 + V3-1..V3-8 live-scene UAT suites (`builds/uat_report_latest.txt`)
+50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED (10/10 Legacy IT + 10/10 Multi-Role Systemic across Engineer, IT, Quartermaster & Observer; `builds/soak_v3_8_report.txt`)
+ANDROID APK:   Skipped per owner preference until requested (`export_presets.cfg` verified for Android, Linux & Windows Desktop; `./tools/release_sprint.sh v0.17.0-v3-8 --verify-only` PASSED)
+PERF:          1,200-dweller step_fixed(0.20) = 1.091-1.190 ms (legacy) / 1.599-2.044 ms (31R systemic, < 2.500 ms); Live Vulkan: 92.8/99.2 FPS (legacy) & 96.8/95.2 FPS (31R systemic Desktop/Touch 1.4x)
+SIGN-OFF:      All Automated V3-0..V3-8 Gates PASSED — V3-7 (PR #16) & V3-8 PR Ready for Owner Morning Playtest & Final Release Sign-Off
 ```
 
 ---
 
-## Active Sprint: `V3-7` (Phase P6A) — Water Pressure Graph, Thermal Zones & Playable Role #3 Quartermaster Evaluation *(AWAITING OWNER FUN GATE SIGN-OFF)*
+## Completed Sprint: `V3-8` (Phase P6B) — Multi-Role 50-Year Hardening, Contextual Onboarding & v3.0 Release Readiness *(AUTOMATED GATES PASSED — PR OPENED FOR OWNER REVIEW)*
+
+### Completed Deliverables
+- [x] **Multi-Role 50-Year (600-Cycle) 20-Seed Soak & Multi-Decade Simulation Hardening (`tools/soak_50yr.gd`, `src/sim/ops/systemic_campaign.gd`, `standing_policies.gd`, `knowledge_store.gd`, `src/sim/people/dept_ai_controller.gd`, `src/sim/world/equipment_store.gd`, `logistics_sim.gd`, `room_atmosphere_sim.gd`, `src/sim/core/world_state.gd`, `systemic_ops.gd`):**
+  - Expanded `tools/soak_50yr.gd` (`--mode legacy|systemic|all`, `--cycles`, `--report`) to verify 10 Legacy IT seeds + 10 Multi-Role Systemic seeds (Chief Engineer, Head of IT, Quartermaster, Zero-Player Autonomous Observer) across 600 Watch Cycles (50 years) on `SILO-09` (31R), `Cold Reserve` (12R), and `Hydro-Thermal Depot 07` (10R).
+  - Hardened proportional scarcity-first Foundry manufacturing (`LogisticsSim.get_room_total_stored()`), `force_close` automated breaker resets eliminating rare double-toggle open-circuit deadlocks, degraded-overload repair thresholds (`< 59%`), tripped-breaker downstream patrol priority, IT Core Mainframe preventive upkeep, bounded AI/trace archives, and `RoomAtmosphereSim` sub-stepping + high-population ventilation scaling.
+  - Verified **`20 / 20` full 50-year (600-cycle) seeds PASSED** (`builds/soak_v3_8_report.txt`: `99.6%–100.0%` air, `100%` H2O, `0` NaNs, `100%` discrete item conservation across `11,906` physical Spine hauls & `11,049` repairs, strictly bounded archives).
+- [x] **Skippable Cutaway-First Contextual Onboarding Hints (`src/sim/ops/onboarding_hints.gd`, `src/ui/contextual_hint_strip.gd`, `src/game/vertical_slice_stage.gd`, `src/tools_runtime/silo_architect_stage.gd`):**
+  - Built SceneTree-free `OnboardingHints` (`14` plain-English, zero-raw-ID tips across Chief Engineer, Head of IT, Quartermaster, Observer, Silo Architect, and Survival Lab; persistent prefs in `user://silo_onboarding_prefs.json`).
+  - Mounted non-blocking `ContextualHintStrip` (`>= 12px` typography, `>= 48px` Touch buttons, 1-click lens actions, `GOT IT`, `SKIP ALL`, and bottom `HINTS: ON / OFF` toggle) cleanly across both `VerticalSliceStage` and `SiloArchitectStage` with zero overlap at `1600×900`.
+- [x] **Live Vulkan `1,200`-Dweller Systemic Profiler & Multi-Platform Release Readiness (`tools/profile_1200_dwellers.gd`, `export_presets.cfg`, `tools/release_sprint.sh`, `project.godot`):**
+  - Upgraded `tools/profile_1200_dwellers.gd` to profile BOTH Legacy and 31-Room Systemic `SILO-09` at `1,200` dwellers on live Vulkan (`92.8/99.2 FPS` legacy & `96.8/95.2 FPS` 31R systemic Desktop/Touch `1.4×`, `PROFILE_RESULT: PASS`).
+  - Configured Android, Linux, and Windows Desktop presets in `export_presets.cfg` (`0.17.0-v3-8`, `version/code=18`), added `--verify-only` and `--desktop` modes to `tools/release_sprint.sh`, and verified `./tools/release_sprint.sh v0.17.0-v3-8 --verify-only` end-to-end.
+- [x] **Regression Suite, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_8_soak_onboarding_release.gd`, `tools/uat_runner.gd`):**
+  - Added `48` `V3-8` tests (`986/986` across `23` suites, `0` failed, `0` script errors) + `4` live-scene `V3-8` UAT checks (`134/134` PASS) and visually inspected 3 live Vulkan `1600×900` captures (`builds/qa_v3_8/01..03*.png`).
+
+### Verification Split & Known Issues
+- **Automated Regression, 20-Seed 50-Year Soak, Vulkan 1,200-Dweller Profiler, Art/Blueprint Validation, Visual QA, Release Pipeline (`--verify-only`) & Live-Scene UAT:** **PASSED** (`986/986` tests across `23` suites, `134/134` UAT, `20/20` 600-cycle soak seeds, `96.8/95.2 FPS` systemic `1,200` dwellers, `80/80` art `--validate-only`, `20/20` `--sync-catalog-anchors`, all 4 blueprints CLI-validated `0/0`, `0` bare global `rand*`, `0` audio refs, `0` hardcoded SILO-09 IDs, `0 / 0` art quota).
+- **Android APK / Desktop Binaries:** Skipped per owner preference until requested; ready via `./tools/release_sprint.sh v0.17.0-v3-8 [--desktop|--publish]`.
+- **Human Playtest Sign-Off (Desktop + Android Hardware Final Release Gate):** **QUEUED FOR OWNER MORNING REVIEW** alongside `V3-7` PR `#16`.
+
+---
+
+## Completed Sprint: `V3-7` (Phase P6A) — Water Pressure Graph, Thermal Zones & Playable Role #3 Quartermaster Evaluation *(AUTOMATED GATES PASSED — commit `cc1bbd8`, PR `#16`)*
 
 ### Completed Deliverables
 - [x] **Style-A Water, Thermal & Workshop Prop Sheet (`1 / 1` Quota, `assets/props/prop_*`, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`, `data/equipment_catalog.json`):**

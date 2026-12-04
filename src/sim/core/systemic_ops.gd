@@ -171,6 +171,8 @@ static func handle_repair_data_relay(ws: WorldState, p: Dictionary) -> bool:
 	ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
 	ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
 	ws.last_signal_traces.append(ws.data_net.get_signal_trace(eq_id, ws.equipment))
+	if ws.last_signal_traces.size() > 32:
+		ws.last_signal_traces.pop_front()
 	ws.causal_log.emit_event(
 		ws.clock.sim_elapsed_seconds,
 		ws.clock.format_label(),
@@ -257,6 +259,8 @@ static func handle_file_it_disclosure(ws: WorldState, p: Dictionary) -> bool:
 		parent_evt
 	)
 	ws.last_signal_traces.append(ws.data_net.get_signal_trace(eq_id, ws.equipment))
+	if ws.last_signal_traces.size() > 32:
+		ws.last_signal_traces.pop_front()
 	return true
 
 

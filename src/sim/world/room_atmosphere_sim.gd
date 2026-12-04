@@ -156,6 +156,23 @@ func step(
 	var n := room_order.size()
 	if sim_dt <= 0.0 or n == 0:
 		return
+	if sim_dt > 0.50:
+		var sub_steps := int(ceil(sim_dt / 0.50))
+		var sub_dt := sim_dt / float(sub_steps)
+		for _s in range(sub_steps):
+			_step_single(sub_dt, equipment, rooms, room_order, dwellers)
+		return
+	_step_single(sim_dt, equipment, rooms, room_order, dwellers)
+
+
+func _step_single(
+	sim_dt: float,
+	equipment: EquipmentStore,
+	rooms: Dictionary,
+	room_order: Array[String],
+	dwellers: DwellerStore = null
+) -> void:
+	var n := room_order.size()
 	if _air_buf.size() != n:
 		_air_buf.resize(n)
 		_temp_buf.resize(n)
@@ -208,9 +225,10 @@ func step(
 		var occ := occ_counts[i] if has_dw else 6
 		var occ_f := float(occ)
 
-		# Air quality (exact V3-1..V3-6 behavior preserved!)
+		# Air quality (exact V3-1..V3-6 behavior preserved for <=10 occ/room; smooth ventilation scaling for 140-1200 pop!)
 		var air := _air_buf[i]
-		var drain := (occ_f * BREATH_DRAIN_PER_OCC_S + BASE_AMBIENT_STALENESS_S) * sim_dt
+		var eff_occ_drain := (occ_f * BREATH_DRAIN_PER_OCC_S) if occ_f <= 10.0 else (10.0 * BREATH_DRAIN_PER_OCC_S + (occ_f - 10.0) * 0.025)
+		var drain := (eff_occ_drain + BASE_AMBIENT_STALENESS_S) * sim_dt
 		var total_prod := _scrub_buf[i] * scrub_k
 		var local_prod := total_prod if sealed else total_prod * 0.55
 		if not sealed and total_prod > 0.0:

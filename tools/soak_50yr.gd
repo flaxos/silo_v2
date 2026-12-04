@@ -1,13 +1,51 @@
 extends SceneTree
-## Sprint 9 Standalone 50-Year (600 Watch Cycle) 10-Seed Automated Soak Runner.
-## Usage: godot --headless -s tools/soak_50yr.gd
+## Sprint 9 + V3-8 Standalone 50-Year (600 Watch Cycle) Multi-Role Automated Soak Runner.
+## Covers BOTH:
+##   1. 10-seed Legacy IT 50-Year Generational Soak (--mode legacy)
+##   2. 10-seed Multi-Role Systemic 50-Year Soak across Chief Engineer, Head of IT,
+##      Quartermaster & Zero-Player Autonomous Observer (--mode systemic)
+## Usage:
+##   godot --headless -s tools/soak_50yr.gd
+##   godot --headless -s tools/soak_50yr.gd -- --mode systemic --cycles 600 --report builds/soak_v3_8_report.txt
+
+const SC_SILO09 := "res://data/scenarios/silo_09_campaign.json"
+const SC_COLD := "res://data/scenarios/cold_reserve_09.json"
+const SC_HYDRO := "res://data/scenarios/hydro_thermal_07.json"
+
+var _report_lines: Array[String] = []
 
 
 func _init() -> void:
 	call_deferred("_run_soak")
 
 
+func _log(msg: String) -> void:
+	print(msg)
+	_report_lines.append(msg)
+
+
 func _run_soak() -> void:
+	var mode := "all"
+	var target_cycles := 600
+	var report_path := ""
+	var args := OS.get_cmdline_user_args()
+	var ai := 0
+	while ai < args.size():
+		var a := str(args[ai])
+		if a == "--mode" and ai + 1 < args.size():
+			mode = str(args[ai + 1]).to_lower()
+			ai += 2
+			continue
+		if a == "--cycles" and ai + 1 < args.size():
+			target_cycles = maxi(10, int(str(args[ai + 1])))
+			ai += 2
+			continue
+		if a == "--report" and ai + 1 < args.size():
+			report_path = str(args[ai + 1])
+			ai += 2
+			continue
+		ai += 1
+
 	var sim_cfg := _load_json("res://data/sim_config.json")
 	var layout_cfg := _load_json("res://data/silo_layout.json")
 	var bal_cfg := _load_json("res://data/balance_config.json")
@@ -16,6 +54,52 @@ func _run_soak() -> void:
 	var camp_cfg := _load_json("res://data/campaign_config.json")
 	var inc_cfg := _load_json("res://data/it_incidents.json")
 
+	_log("============================================================")
+	_log("SILO v2 V3-8 :: 50-Year (%d Watch Cycle) Multi-Role Soak" % target_cycles)
+	_log("Mode: %s" % mode.to_upper())
+	_log("============================================================")
+
+	var total_passed := 0
+	var total_seeds := 0
+	var t_all := Time.get_ticks_msec()
+
+	if mode in ["all", "legacy"]:
+		var leg_res := _run_legacy_matrix(target_cycles, sim_cfg, layout_cfg, bal_cfg, dept_cfg, chains_cfg, camp_cfg, inc_cfg)
+		total_passed += int(leg_res["passed"])
+		total_seeds += int(leg_res["total"])
+
+	if mode in ["all", "systemic"]:
+		var sys_res := _run_systemic_matrix(target_cycles, sim_cfg, bal_cfg)
+		total_passed += int(sys_res["passed"])
+		total_seeds += int(sys_res["total"])
+
+	var total_s := float(Time.get_ticks_msec() - t_all) / 1000.0
+	_log("------------------------------------------------------------")
+	_log("SOAK_50YR_SUMMARY: %d/%d seeds PASSED in %.1fs (mode=%s, cycles=%d)" % [total_passed, total_seeds, total_s, mode, target_cycles])
+
+	if not report_path.is_empty():
+		var abs_p := report_path if report_path.begins_with("/") else ProjectSettings.globalize_path("res://" + report_path)
+		DirAccess.make_dir_recursive_absolute(abs_p.get_base_dir())
+		var f := FileAccess.open(abs_p, FileAccess.WRITE)
+		if f != null:
+			f.store_string("\n".join(_report_lines) + "\n")
+			f.close()
+			print("REPORT_WRITTEN: %s" % abs_p)
+
+	quit(0 if total_passed == total_seeds else 1)
+
+
+func _run_legacy_matrix(
+	target_cycles: int,
+	sim_cfg: Dictionary,
+	layout_cfg: Dictionary,
+	bal_cfg: Dictionary,
+	dept_cfg: Dictionary,
+	chains_cfg: Dictionary,
+	camp_cfg: Dictionary,
+	inc_cfg: Dictionary
+) -> Dictionary:
+	_log("\n--- LEGACY IT 10-SEED %d-CYCLE GENERATIONAL SOAK ---" % target_cycles)
 	var matrix: Array[Dictionary] = [
 		{"seed": 9001, "pop": 800,  "diff": "archivist",    "groom": true},
 		{"seed": 9002, "pop": 1200, "diff": "archivist",    "groom": false},
@@ -28,14 +112,8 @@ func _run_soak() -> void:
 		{"seed": 9009, "pop": 800,  "diff": "puppetmaster", "groom": false},
 		{"seed": 9010, "pop": 1200, "diff": "director",     "groom": true},
 	]
-
-	print("============================================================")
-	print("SILO v2 Sprint 9 :: 10-Seed 50-Year (600 Watch Cycle) Soak")
-	print("============================================================")
-
 	var passed := 0
-	var t_all := Time.get_ticks_msec()
-
+	var max_steps := int(ceil(float(target_cycles) * 19.0)) + 200
 	for entry in matrix:
 		var seed_val := int(entry["seed"])
 		var pop := int(entry["pop"])
@@ -54,7 +132,7 @@ func _run_soak() -> void:
 		var bounds_ok := true
 		var t_seed := Time.get_ticks_msec()
 
-		while ws.clock.total_cycles < 600 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and step_idx < 11200:
+		while ws.clock.total_cycles < target_cycles and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and step_idx < max_steps:
 			if step_idx % 4 == 0:
 				_drive_caretaker(ws, groom, step_idx / 2)
 			ws.step(6.0)
@@ -74,11 +152,12 @@ func _run_soak() -> void:
 
 		var elapsed_s := float(Time.get_ticks_msec() - t_seed) / 1000.0
 		var gen := int(ws.heads.player_director.get("generation", 1))
-		var seed_ok := (ws.clock.total_cycles >= 600 and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and not nan_seen and bounds_ok and gen >= 2)
+		var min_gen := 2 if target_cycles >= 300 else 1
+		var seed_ok := (ws.clock.total_cycles >= target_cycles and ws.habitat.outcome == HabitatSim.OUTCOME_ACTIVE and not nan_seen and bounds_ok and gen >= min_gen)
 		if seed_ok:
 			passed += 1
 		var status := "PASS" if seed_ok else "FAIL"
-		print("[%s] seed=%d pop=%d diff=%s groom=%s | cyc=%d gen=%d unrest=%.1f%% susp=%.1f%% outcome=%s | caps=%d/%d/%d/%d/%d/%d | %.1fs" % [
+		_log("[%s] LEGACY seed=%d pop=%d diff=%s groom=%s | cyc=%d gen=%d unrest=%.1f%% susp=%.1f%% outcome=%s | caps=%d/%d/%d/%d/%d/%d | %.1fs" % [
 			status, seed_val, pop, diff, str(groom),
 			ws.clock.total_cycles, gen, ws.habitat.civil_unrest, ws.habitat.it_suspicion, ws.habitat.outcome,
 			ws.network.vault_handover_log.size(),
@@ -90,11 +169,176 @@ func _run_soak() -> void:
 			elapsed_s,
 		])
 		ws.dispose()
+	return {"passed": passed, "total": matrix.size()}
 
-	var total_s := float(Time.get_ticks_msec() - t_all) / 1000.0
-	print("------------------------------------------------------------")
-	print("SOAK_50YR_SUMMARY: %d/%d seeds PASSED in %.1fs" % [passed, matrix.size(), total_s])
-	quit(0 if passed == matrix.size() else 1)
+
+func _run_systemic_matrix(
+	target_cycles: int,
+	sim_cfg: Dictionary,
+	bal_cfg: Dictionary
+) -> Dictionary:
+	_log("\n--- MULTI-ROLE SYSTEMIC 10-SEED %d-CYCLE SOAK (ENG / IT / QM / OBSERVER) ---" % target_cycles)
+	var matrix: Array[Dictionary] = [
+		{"seed": 8001, "role": KnowledgeStore.ROLE_ENG,      "sc": SC_SILO09, "tag": "SILO-09-31R"},
+		{"seed": 8002, "role": KnowledgeStore.ROLE_ENG,      "sc": SC_COLD,   "tag": "COLD-RES-12R"},
+		{"seed": 8003, "role": KnowledgeStore.ROLE_ENG,      "sc": SC_HYDRO,  "tag": "HYDRO-TH-10R"},
+		{"seed": 8004, "role": KnowledgeStore.ROLE_IT,       "sc": SC_SILO09, "tag": "SILO-09-31R"},
+		{"seed": 8005, "role": KnowledgeStore.ROLE_IT,       "sc": SC_COLD,   "tag": "COLD-RES-12R"},
+		{"seed": 8006, "role": KnowledgeStore.ROLE_IT,       "sc": SC_HYDRO,  "tag": "HYDRO-TH-10R"},
+		{"seed": 8007, "role": KnowledgeStore.ROLE_QM,       "sc": SC_HYDRO,  "tag": "HYDRO-TH-10R"},
+		{"seed": 8008, "role": KnowledgeStore.ROLE_QM,       "sc": SC_SILO09, "tag": "SILO-09-31R"},
+		{"seed": 8009, "role": KnowledgeStore.ROLE_OBSERVER, "sc": SC_SILO09, "tag": "SILO-09-31R"},
+		{"seed": 8010, "role": KnowledgeStore.ROLE_OBSERVER, "sc": SC_HYDRO,  "tag": "HYDRO-TH-10R"},
+	]
+	var passed := 0
+	var step_dt := 2.0
+	var max_steps := int(ceil(float(target_cycles) * (96.0 / step_dt))) + 800
+	for entry in matrix:
+		var seed_val := int(entry["seed"])
+		var role_id := str(entry["role"])
+		var sc_path := str(entry["sc"])
+		var tag := str(entry["tag"])
+
+		var ws := WorldState.new(seed_val)
+		var lres := ws.load_scenario(sc_path, role_id, seed_val, sim_cfg, bal_cfg)
+		if not bool(lres.get("ok", false)):
+			_log("[FAIL] SYSTEMIC seed=%d role=%s (%s) :: load_scenario failed: %s" % [seed_val, role_id, tag, str(lres.get("error", ""))])
+			ws.dispose()
+			continue
+		ws.sys_campaign.enable_endless_soak()
+		ws.auto_pause.enabled = false
+
+		# Enable Chief Engineer opt-in Standing Policies for multi-decade Engineering caretaker soak
+		if role_id == KnowledgeStore.ROLE_ENG:
+			ws.enqueue_command(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": StandingPolicies.POLICY_AUTO_HAUL, "enabled": true})
+			ws.enqueue_command(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": StandingPolicies.POLICY_AUTO_REPAIR, "enabled": true})
+			ws.enqueue_command(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": StandingPolicies.POLICY_AUTO_RESET, "enabled": true})
+		elif role_id == KnowledgeStore.ROLE_QM:
+			ws.enqueue_command(WorldState.CMD_QM_SET_PRIORITY_LANE, {"lane_id": QuartermasterState.LANE_PARTS_EXPRESS})
+
+		var step_idx := 0
+		var nan_seen := false
+		var bounds_ok := true
+		var conserved_ok := true
+		var fluid_pwr_ok := true
+		var t_seed := Time.get_ticks_msec()
+
+		while ws.clock.total_cycles < target_cycles and ws.sys_campaign.outcome == SystemicCampaign.OUTCOME_ACTIVE and step_idx < max_steps:
+			if step_idx % 4 == 0:
+				_drive_systemic_role(ws, role_id, step_idx)
+			ws.step(step_dt)
+			ws.clock.set_paused(false)
+			step_idx += 1
+
+			if _has_systemic_nan(ws):
+				nan_seen = true
+				break
+			if ws.power_net.total_allocated_mw > ws.power_net.total_supply_mw + 0.01:
+				fluid_pwr_ok = false
+				break
+			if ws.fluid_net.has_water_network and ws.fluid_net.total_allocated_lpm > ws.fluid_net.total_supply_lpm + 0.01:
+				fluid_pwr_ok = false
+				break
+			if step_idx % 20 == 0:
+				if not bool(ws.logistics.verify_conservation(ws.dwellers)["ok"]):
+					conserved_ok = false
+					break
+				if ws.causal_log.events.size() > CausalEventLog.MAX_EVENTS \
+				or ws.knowledge.signed_reports.size() > KnowledgeStore.MAX_SIGNED_REPORTS \
+				or ws.logistics.jobs.size() > LogisticsSim.MAX_JOB_HISTORY + 16 \
+				or ws.quartermaster.craft_queue.size() > QuartermasterState.MAX_CRAFT_QUEUE \
+				or ws.dept_ai._acted_report_ids.size() > DeptAIController.MAX_AI_MEMORY:
+					bounds_ok = false
+					break
+
+		if not bool(ws.logistics.verify_conservation(ws.dwellers)["ok"]):
+			conserved_ok = false
+		var elapsed_s := float(Time.get_ticks_msec() - t_seed) / 1000.0
+		var seed_ok := (
+			ws.clock.total_cycles >= target_cycles
+			and ws.sys_campaign.outcome == SystemicCampaign.OUTCOME_ACTIVE
+			and not nan_seen
+			and bounds_ok
+			and conserved_ok
+			and fluid_pwr_ok
+			and ws.atmosphere.avg_air_quality_pct >= 50.0
+		)
+		if seed_ok:
+			passed += 1
+		var status := "PASS" if seed_ok else "FAIL"
+		_log("[%s] SYSTEMIC seed=%d role=%-13s bp=%-12s | cyc=%d air=%.1f%% h2o=%.0f%% peakT=%.1fC | hauls=%d rep=%d craft=%d | caps=%d/%d/%d/%d | cons=%s | %.1fs" % [
+			status, seed_val, role_id, tag,
+			ws.clock.total_cycles,
+			ws.atmosphere.avg_air_quality_pct,
+			ws.fluid_net.avg_water_pressure_pct,
+			ws.atmosphere.max_temp_c,
+			ws.logistics.completed_hauls,
+			ws.logistics.completed_repairs,
+			ws.quartermaster.completed_crafts,
+			ws.causal_log.events.size(),
+			ws.knowledge.signed_reports.size(),
+			ws.logistics.jobs.size(),
+			ws.dept_ai._acted_report_ids.size(),
+			"OK" if conserved_ok else "FAIL",
+			elapsed_s,
+		])
+		ws.dispose()
+	return {"passed": passed, "total": matrix.size()}
+
+
+func _drive_systemic_role(ws: WorldState, role_id: String, step_idx: int) -> void:
+	if role_id == KnowledgeStore.ROLE_OBSERVER:
+		return # Zero player input! 100% autonomous AI cooperation!
+
+	if role_id == KnowledgeStore.ROLE_IT:
+		var off_relays := ws.data_net.get_offline_relays(ws.equipment)
+		if not off_relays.is_empty() and ws.habitat.it_compute >= SystemicOps.RELAY_REPAIR_COMPUTE_COST:
+			ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": off_relays[0]})
+			return
+		if ws.habitat.it_compute >= SystemicOps.RELAY_REPAIR_COMPUTE_COST:
+			for iid in ws.equipment.order:
+				var inst_it: Dictionary = ws.equipment.instances[iid]
+				if str(inst_it.get("data_role", "none")) in ["root", "bus", "leaf"] and float(inst_it.get("powered_ratio", 0.0)) >= 0.45 and ws.equipment.get_worst_component_health(iid) < 48.0:
+					ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": iid})
+					return
+		var primary_eq := ws.get_primary_fault_target()
+		if not primary_eq.is_empty() and not ws.knowledge.has_filed_report_for(primary_eq):
+			var view := ws.get_role_view(KnowledgeStore.ROLE_IT, primary_eq)
+			if str(view.get("signal_status", "")) in [KnowledgeStore.SIG_LIVE, KnowledgeStore.SIG_INFORMANT]:
+				ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {
+					"eq_id": primary_eq,
+					"choice": KnowledgeStore.CHOICE_VERIFIED,
+				})
+		return
+
+	if role_id == KnowledgeStore.ROLE_QM:
+		# Craft depleted parts from Reclaimed Scrap on powered lathe & periodically dispatch Ration Relief
+		if ws.quartermaster.craft_queue.is_empty() and ws.logistics.get_silo_available("scrap_stock") >= 1:
+			for part_id in ["part_seal", "part_relay"]:
+				if ws.logistics.get_silo_stored(part_id) < int(ws.quartermaster.reserve_quotas.get(part_id, 2)):
+					ws.enqueue_command(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": part_id})
+					return
+		if (step_idx % 80 == 0) and ws.logistics.get_silo_available("crate_rations") >= 2:
+			ws.enqueue_command(WorldState.CMD_QM_DISPATCH_RATIONS, {"item_id": "crate_rations"})
+		return
+
+	# ROLE_ENG caretaker relies primarily on Standing Policies; also re-opens shut valves when leak-free
+	if role_id == KnowledgeStore.ROLE_ENG and ws.fluid_net.has_water_network and ws.fluid_net.active_leak_count == 0:
+		for iid in ws.equipment.order:
+			var inst: Dictionary = ws.equipment.instances[iid]
+			if str(inst.get("water_role", "none")) == "valve" and not bool(inst.get("valve_open", true)):
+				ws.enqueue_command(WorldState.CMD_TOGGLE_FLUID_VALVE, {"eq_id": iid})
+				return
+
+
+func _has_systemic_nan(ws: WorldState) -> bool:
+	if _has_nan(ws):
+		return true
+	return is_nan(ws.atmosphere.avg_air_quality_pct) or is_nan(ws.atmosphere.avg_temp_c) \
+		or is_nan(ws.atmosphere.max_temp_c) or is_nan(ws.atmosphere.avg_o2_pct) or is_nan(ws.atmosphere.max_co2_ppm) \
+		or is_nan(ws.fluid_net.avg_water_pressure_pct) or is_nan(ws.fluid_net.avg_water_purity_pct) \
+		or is_nan(ws.power_net.total_supply_mw) or is_nan(ws.power_net.total_demand_mw) \
+		or is_nan(ws.eng_standing) or is_nan(ws.quartermaster.qm_standing)
 
 
 func _drive_caretaker(ws: WorldState, groom: bool, step_idx: int) -> void:

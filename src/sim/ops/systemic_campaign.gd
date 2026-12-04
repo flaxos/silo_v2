@@ -79,6 +79,14 @@ func continue_endless() -> bool:
 	return true
 
 
+func enable_endless_soak() -> void:
+	## Allows multi-decade (600-cycle / 50-year) systemic continuity past Act III Cycle 30.
+	endless_continued = true
+	if outcome == OUTCOME_VICTORY:
+		outcome = OUTCOME_ACTIVE
+		outcome_reason = ""
+
+
 func step(ws: WorldState, sim_dt: float) -> void:
 	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0:
 		return
@@ -112,13 +120,30 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		var foundry := ws.resolve_room_tag("foundry")
 		var foundry_powered := foundry.is_empty() or ws.get_room_power_state(foundry) == WorldState.POWER_POWERED
 		if not wh.is_empty() and foundry_powered:
+			var wh_max := int((ws.logistics.containers.get(wh, {}) as Dictionary).get("max_slots", 24))
+			var coil_cap := maxi(3, int(wh_max / 8))
+			var seal_cap := maxi(5, int(wh_max / 4))
+			var relay_cap := maxi(5, int(wh_max / 4))
+			var scrap_cap := maxi(3, int(wh_max / 8))
 			for _c in range(cycles_passed):
-				if ws.logistics.produce_item(wh, "part_seal", 1):
+				# Proportional scarcity-first Foundry manufacturing so small or large warehouses never deadlock coils!
+				var seal_n := ws.logistics.get_silo_stored("part_seal")
+				var relay_n := ws.logistics.get_silo_stored("part_relay")
+				var coil_n := ws.logistics.get_silo_stored("part_coil")
+				if coil_n < coil_cap and ((cur_cycle % 2) == 0 or coil_n < 2):
+					if ws.logistics.produce_item(wh, "part_coil", 1):
+						foundry_parts_crafted += 1
+						coil_n += 1
+				var wh_free := wh_max - ws.logistics.get_room_total_stored(wh)
+				var reserve_ok := wh_free >= 2 or coil_n >= 2
+				if reserve_ok and seal_n < seal_cap and ws.logistics.produce_item(wh, "part_seal", 1):
 					foundry_parts_crafted += 1
-				if ws.logistics.produce_item(wh, "part_relay", 1):
+				wh_free = wh_max - ws.logistics.get_room_total_stored(wh)
+				reserve_ok = wh_free >= 2 or coil_n >= 2
+				if reserve_ok and relay_n < relay_cap and ws.logistics.produce_item(wh, "part_relay", 1):
 					foundry_parts_crafted += 1
-				if (cur_cycle % 2) == 0 and ws.logistics.produce_item(wh, "part_coil", 1):
-					foundry_parts_crafted += 1
+				if (cur_cycle % 2) == 1 and ws.logistics.get_silo_stored("scrap_stock") < scrap_cap and (wh_max - ws.logistics.get_room_total_stored(wh)) >= 2:
+					ws.logistics.produce_item(wh, "scrap_stock", 1)
 			ws.systemic_inventory = ws.logistics.get_inventory_summary()
 
 	if not enabled or outcome != OUTCOME_ACTIVE:

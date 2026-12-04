@@ -6,6 +6,7 @@ extends RefCounted
 ## Supports single-counterpart mode (player is IT or Engineering) AND dual-AI Observer mode!
 
 const CADENCE_S := 1.0
+const MAX_AI_MEMORY := 64
 
 var ai_role_id: String = "engineering"
 var dual_observer_mode: bool = false
@@ -59,7 +60,13 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	_accum_s += sim_dt
 	if _accum_s < CADENCE_S:
 		return
-	_accum_s -= CADENCE_S
+	_accum_s = fmod(_accum_s, CADENCE_S)
+
+	# Keep long-run AI memory bounded across 600-cycle (50-year) soaks
+	while _acted_report_ids.size() > MAX_AI_MEMORY:
+		_acted_report_ids.erase(_acted_report_ids.keys()[0])
+	while _queued_divert_inspections.size() > MAX_AI_MEMORY:
+		_queued_divert_inspections.erase(_queued_divert_inspections.keys()[0])
 
 	if dual_observer_mode:
 		_decide_it(ws)
@@ -91,11 +98,14 @@ func _sync_logistics_completions(ws: WorldState) -> void:
 			inspections_completed.append(rid)
 		var faulted: Array = res.get("faulted_eq_ids", [])
 		if not faulted.is_empty():
-			var feq := str(faulted[0])
-			var comp := _find_bad_component(ws, feq)
-			if not comp.is_empty():
-				ws.logistics.enqueue_repair_job(ws, feq, comp, "lockout")
-				eng_status_text = "Walkthrough confirmed fault on %s -> Porter hauling spare part" % str(ws.equipment.instances[feq]["name"])
+			for f_raw in faulted:
+				var feq := str(f_raw)
+				var comp := _find_bad_component(ws, feq)
+				if not comp.is_empty():
+					var rr := ws.logistics.enqueue_repair_job(ws, feq, comp, "lockout")
+					if bool(rr.get("ok", false)):
+						eng_status_text = "Walkthrough confirmed fault on %s -> Porter hauling spare part" % str(ws.equipment.instances[feq]["name"])
+						break
 		else:
 			eng_status_text = "Walkthrough of %s found equipment nominal" % str(ws.rooms.get(rid, {}).get("name", rid))
 			# If a breaker is STILL tripped after inspecting diverted room, escalate quickly to real life-support check!
@@ -166,22 +176,24 @@ func _decide_engineering(ws: WorldState) -> void:
 		var view := ws.get_role_view(KnowledgeStore.ROLE_ENG, iid)
 		if str(view.get("channel", "")) == KnowledgeStore.CH_VISUAL:
 			var h := float(view.get("worst_health_est", 100.0))
-			if h >= 0.0 and h < 50.0:
+			if h >= 0.0 and h < 58.0:
 				var bad_c := _find_bad_component(ws, iid)
 				if not bad_c.is_empty():
-					ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
-					eng_status_text = "Confirmed local fault on %s -> dispatching Spine haul & repair" % str(ws.equipment.instances[iid]["name"])
-					return
+					var rres := ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
+					if bool(rres.get("ok", false)):
+						eng_status_text = "Confirmed local fault on %s -> dispatching Spine haul & repair" % str(ws.equipment.instances[iid]["name"])
+						return
 
-	# 3. Check if a breaker is tripped or air is dropping without an active verified guide
+	# 3. Check if a breaker is tripped, air is dropping, or water is leaking without an active verified guide
 	var has_tripped := not ws.power_net.tripped_breakers.is_empty()
 	var low_air := ws.atmosphere.avg_air_quality_pct < 86.0
-	if has_tripped or low_air:
+	var has_water_fault := ws.fluid_net.has_water_network and (ws.fluid_net.active_leak_count > 0 or ws.fluid_net.avg_water_pressure_pct < 78.0 or ws.fluid_net.avg_water_purity_pct < 75.0)
+	if has_tripped or low_air or has_water_fault:
 		var now_t := ws.clock.sim_elapsed_seconds
 		var check_rid := _pick_uninspected_diagnostic_room(ws, has_tripped, now_t)
 		if not check_rid.is_empty():
 			_blind_wait_s += CADENCE_S
-			var wait_target := 5.0 if ws.sys_campaign.ticket_01_resolved else 13.0
+			var wait_target := 1.0 if ws.sys_campaign.ticket_01_resolved else 13.0
 			if _blind_wait_s >= wait_target:
 				_blind_wait_s = 0.0
 				ws.logistics.enqueue_inspect_job(check_rid, "inspect:walkthrough:%s" % check_rid)
@@ -190,25 +202,39 @@ func _decide_engineering(ws: WorldState) -> void:
 			eng_status_text = "Breaker/air alert active — awaiting IT telemetry verification (%.0fs)" % maxf(0.0, wait_target - _blind_wait_s)
 			return
 
-	# 4. If all known faults repaired (or all downstream bays inspected clean) and a breaker is still tripped, reset it!
+	# 4. If all known faults repaired (or all downstream bays inspected clean) and a breaker is tripped or open, close it!
 	for bid in ws.power_net.tripped_breakers:
-		ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
+		ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid, "force_close": true}, meta)
 		eng_status_text = "Resetting cleared %s" % str(ws.equipment.instances[bid]["name"])
 		return
+	for iid_b in ws.equipment.order:
+		var inst_b: Dictionary = ws.equipment.instances[iid_b]
+		if str(inst_b.get("power_role", "none")) == "breaker" and not bool(inst_b.get("breaker_closed", true)) and not bool(inst_b.get("isolated", false)):
+			ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": iid_b, "force_close": true}, meta)
+			eng_status_text = "Closing open %s" % str(inst_b["name"])
+			return
+
+	# 4b. Re-energize any healthy Engineering machine left isolated with no active repair job
+	for iid_iso in ws.equipment.order:
+		var inst_iso: Dictionary = ws.equipment.instances[iid_iso]
+		if str(inst_iso.get("owner_dept", "engineering")) == "engineering" and bool(inst_iso.get("isolated", false)) and ws.equipment.get_worst_component_health(iid_iso) >= 75.0:
+			ws.command_bus.enqueue(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": iid_iso, "isolated": false}, meta)
+			eng_status_text = "Re-energizing serviced %s" % str(inst_iso["name"])
+			return
 
 	eng_status_text = "Switchboard & life support nominal"
 
 
 func _pick_uninspected_diagnostic_room(ws: WorldState, has_tripped: bool, now_t: float) -> String:
 	## Pure epistemic-clean wiring trace: Engineering knows which local switchboard breaker tripped
-	## and walks uninspected rooms downstream of it (skipping rooms checked within the last 45s).
-	var candidates: Array[String] = []
+	## and walks uninspected rooms downstream of it FIRST (never wandering to healthy branches!).
+	var urgent: Array[String] = []
 	if not ws.sys_campaign.ticket_01_resolved:
 		var t01_eq := str(ws.sys_campaign.ticket_01.get("target_eq_id", ""))
 		if not t01_eq.is_empty() and ws.equipment.instances.has(t01_eq):
 			var t01_rid := str(ws.equipment.instances[t01_eq]["room_id"])
 			if not t01_rid.is_empty():
-				candidates.append(t01_rid)
+				urgent.append(t01_rid)
 
 	if has_tripped:
 		for bid in ws.power_net.tripped_breakers:
@@ -217,22 +243,34 @@ func _pick_uninspected_diagnostic_room(ws: WorldState, has_tripped: bool, now_t:
 					var inst: Dictionary = ws.equipment.instances[deq]
 					if str(inst.get("owner_dept", "engineering")) == "engineering":
 						var drid := str(inst["room_id"])
-						if not drid.is_empty() and drid not in candidates:
-							candidates.append(drid)
+						if not drid.is_empty() and drid not in urgent:
+							urgent.append(drid)
+	if not urgent.is_empty():
+		var pick_u := _oldest_stale_room(ws, urgent, now_t, 25.0)
+		if not pick_u.is_empty():
+			return pick_u
 
-	# Also include life-support rooms (scrubbers & pumps) whenever air is dropping
-	for iid in ws.equipment.order:
-		var inst: Dictionary = ws.equipment.instances[iid]
-		if str(inst.get("category", "")) == "life_support":
-			var lrid := str(inst["room_id"])
-			if not lrid.is_empty() and lrid not in candidates:
-				candidates.append(lrid)
+	var secondary: Array[String] = []
+	for cat in ["life_support", "power_gen", "water_infra", "thermal", "power_control"]:
+		for iid in ws.equipment.order:
+			var inst: Dictionary = ws.equipment.instances[iid]
+			if str(inst.get("category", "")) == cat:
+				var lrid := str(inst["room_id"])
+				if not lrid.is_empty() and lrid not in secondary:
+					secondary.append(lrid)
+		var pick_s := _oldest_stale_room(ws, secondary, now_t, 45.0)
+		if not pick_s.is_empty():
+			return pick_s
+		secondary.clear()
+	return ""
 
+
+static func _oldest_stale_room(ws: WorldState, rooms_list: Array[String], now_t: float, cooldown_s: float) -> String:
 	var best_rid := ""
 	var oldest_t := 1e18
-	for rid in candidates:
+	for rid in rooms_list:
 		var last_insp := float(ws.knowledge.eng_inspected_rooms.get(rid, -999.0))
-		if (now_t - last_insp) >= 45.0 and last_insp < oldest_t:
+		if (now_t - last_insp) >= cooldown_s and last_insp < oldest_t:
 			oldest_t = last_insp
 			best_rid = rid
 	return best_rid
@@ -259,6 +297,16 @@ func _decide_it(ws: WorldState) -> void:
 			return
 		it_status_text = "%s unpowered — requesting Engineering breaker power" % str(inst["name"])
 		return
+
+	# 1b. Preventive IT Core Mainframe & relay upkeep across multi-decade watches
+	if ws.habitat.it_compute >= SystemicOps.RELAY_REPAIR_COMPUTE_COST:
+		for iid in ws.equipment.order:
+			var inst_it: Dictionary = ws.equipment.instances[iid]
+			if str(inst_it.get("data_role", "none")) in ["root", "bus", "leaf"] and float(inst_it.get("powered_ratio", 0.0)) >= 0.45:
+				if ws.equipment.get_worst_component_health(iid) < 48.0:
+					ws.command_bus.enqueue(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": iid}, meta)
+					it_status_text = "Serviced worn %s link" % str(inst_it["name"])
+					return
 
 	# 2. Once telemetry is live, if IT sees a faulted machine and hasn't sent an advisory yet, send one!
 	if not it_advisory_sent:
@@ -289,12 +337,17 @@ func _decide_quartermaster(ws: WorldState) -> void:
 			clampf(float(cur_c["elapsed_s"]) / maxf(float(cur_c["duration_s"]), 1.0) * 100.0, 0.0, 100.0),
 		]
 		return
-	# Auto-replenish critically depleted seals/relays from scrap_stock when a powered lathe/workshop exists!
-	if ws.logistics.get_silo_available("scrap_stock") >= 1:
-		for item_id in ["part_seal", "part_relay"]:
-			if ws.logistics.get_silo_stored(item_id) == 0:
-				var st := ws.quartermaster.find_crafting_station(ws)
-				if not st.is_empty() and bool(st.get("powered", false)):
+	# Auto-replenish critically depleted coils/seals/relays from scrap_stock when a powered lathe/workshop exists!
+	var scrap_avail := ws.logistics.get_silo_available("scrap_stock")
+	if scrap_avail >= 1:
+		var st := ws.quartermaster.find_crafting_station(ws)
+		if not st.is_empty() and bool(st.get("powered", false)):
+			if scrap_avail >= 2 and ws.logistics.get_silo_stored("part_coil") < 1:
+				ws.command_bus.enqueue(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": "part_coil"}, meta)
+				qm_status_text = "Crafting emergency Motor Coil from Scrap Stock"
+				return
+			for item_id in ["part_seal", "part_relay"]:
+				if ws.logistics.get_silo_stored(item_id) < 1:
 					ws.command_bus.enqueue(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": item_id}, meta)
 					qm_status_text = "Crafting emergency %s from Scrap Stock" % DwellerStore.item_display_name(item_id)
 					return

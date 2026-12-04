@@ -372,13 +372,19 @@ func get_worst_component_health(iid: String) -> float:
 	return worst
 
 
-func toggle_breaker(iid: String) -> bool:
+func toggle_breaker(iid: String, force_close: bool = false) -> bool:
 	if not instances.has(iid):
 		return false
 	var inst: Dictionary = instances[iid]
 	if str(inst["power_role"]) != "breaker":
 		return false
-	if bool(inst["breaker_tripped"]):
+	if force_close:
+		if bool(inst["breaker_closed"]) and not bool(inst["breaker_tripped"]):
+			return false
+		inst["breaker_tripped"] = false
+		inst["breaker_closed"] = true
+		inst["overload_timer_s"] = 0.0
+	elif bool(inst["breaker_tripped"]):
 		inst["breaker_tripped"] = false
 		inst["breaker_closed"] = true
 		inst["overload_timer_s"] = 0.0
