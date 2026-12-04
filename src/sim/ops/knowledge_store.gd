@@ -610,7 +610,7 @@ func record_visual_inspection(role_id: String, room_id: String, ws: WorldState) 
 		if str(inst["room_id"]) != room_id:
 			continue
 		var worst := ws.equipment.get_worst_component_health(iid)
-		if worst < 50.0:
+		if worst < 59.0:
 			faulted.append(iid)
 		if role_id == ROLE_ENG:
 			for rep in signed_reports:

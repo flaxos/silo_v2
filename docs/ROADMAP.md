@@ -18,14 +18,14 @@ LEGACY IT FOUNDATION (COMPLETED & LOCKED AT v0.9.0-sprint9 / baseline/pre-pivot-
   PHASE VI  — Sprint 9: Determinism Hardening, 50-Year 10-Seed Soak & 1,200-Dweller Profiling (LOCKED)
               (Original IT-only Sprint 10 superseded by v3.0 Pivot Roadmap below — ADR-028..038)
 
-APPROVED V3.0 SYSTEMIC CUTAWAY PIVOT (ACTIVE ON feat/pivot-v3-systemic-silo)
+APPROVED V3.0 SYSTEMIC CUTAWAY PIVOT (COMPLETE V3-0..V3-8 ON feat/pivot-v3-systemic-silo -> PR #16/#17)
   PHASE P0  — V3-0: Baseline Lock-In (v0.9.0-sprint9 + recovery tag) & Canonical Doc Reconciliation (DONE)
-  PHASE P1  — V3-1: Blueprint Schema, Runtime SiloWorkbench & Live Power/Air Graph Prototype (NEXT)
-  PHASE P2  — V3-2: Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer) -> FUN GATE #1
-  PHASE P3  — V3-3: Discrete Parts Logistics, Spine Hauls, Belief-Driven AI & SaveManager v2
-  PHASE P4  — V3-4–V3-5: Canonical SILO-09 Systemic Migration, Component Art QA & Full Agent CLI
-  PHASE P5  — V3-6: Silo Architect Mode & Observer Survival Lab (Snapshot Role Forking) -> FUN GATE #2
-  PHASE P6  — V3-7–V3-8: Water/Thermal Networks, Optional Role #3 Eval, 50-Yr Multi-Role Soak & Release
+  PHASE P1  — V3-1: Blueprint Schema, Runtime SiloWorkbench & Live Power/Air Graph Prototype (DONE, PR #14)
+  PHASE P2  — V3-2: Asymmetric Two-Role Vertical Slice (IT World-Trace + Chief Engineer) -> FUN GATE #1 (DONE, PR #15)
+  PHASE P3  — V3-3: Discrete Parts Logistics, Spine Hauls, Belief-Driven AI & SaveManager v2 (DONE, PR #15)
+  PHASE P4  — V3-4–V3-5: Canonical SILO-09 Systemic Migration, Component Art QA & Full Agent CLI (DONE, PR #15)
+  PHASE P5  — V3-6: Silo Architect Mode & Observer Survival Lab (Snapshot Role Forking) -> FUN GATE #2 (DONE, PR #15)
+  PHASE P6  — V3-7–V3-8: Water/Thermal Networks, Quartermaster Role #3, 50-Yr Multi-Role Soak & Release (DONE, PR #16 + V3-8 PR)
 ```
 
 ---

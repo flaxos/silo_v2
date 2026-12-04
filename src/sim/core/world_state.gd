@@ -1308,7 +1308,7 @@ func _handle_toggle_equip_breaker(p: Dictionary) -> bool:
 	if not blueprint_mode:
 		return false
 	var eq_id := str(p.get("eq_id", ""))
-	var ok := equipment.toggle_breaker(eq_id)
+	var ok := equipment.toggle_breaker(eq_id, bool(p.get("force_close", false)))
 	if ok:
 		if not bool(equipment.instances[eq_id]["breaker_tripped"]):
 			causal_log.resolve_dedup("breaker_tripped:%s" % eq_id)

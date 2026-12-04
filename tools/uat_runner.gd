@@ -77,6 +77,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_6()
 	# V3-7 UAT suite exercises FluidNetworkSim Water Pressure Graph, RoomAtmosphere Thermal/O2 Zones & Playable Role #3 Quartermaster on Hydro-Thermal Depot 07!
 	await _run_uat_v3_7()
+	# V3-8 UAT suite verifies Cutaway-First Contextual Onboarding Hints (Desktop & Touch >=48px, GOT IT / SKIP ALL / Re-enable) on Live Stage & Silo Architect!
+	await _run_uat_v3_8()
 	_finish(report_path)
 
 
@@ -1906,6 +1908,107 @@ func _run_uat_v3_7() -> void:
 	)
 	root.remove_child(sl_t)
 	sl_t.free()
+
+
+func _run_uat_v3_8() -> void:
+	_log("\n--- UAT SUITE V3-8: Contextual Cutaway Onboarding Hints & Release Readiness ---")
+	# Preserve & restore user onboarding prefs cleanly after headless UAT
+	var prefs_backup := ""
+	if FileAccess.file_exists(OnboardingHints.DEFAULT_PREFS_PATH):
+		var fb := FileAccess.open(OnboardingHints.DEFAULT_PREFS_PATH, FileAccess.READ)
+		if fb != null:
+			prefs_backup = fb.get_as_text()
+			fb.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(OnboardingHints.DEFAULT_PREFS_PATH))
+
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	VerticalSliceStage.pending_scenario_path = "res://data/scenarios/hydro_thermal_07.json"
+	VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_QM
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	await process_frame
+
+	var vp_w := maxf(sl.get_viewport_rect().size.x, 1600.0)
+	var strip_vis := sl._hint_strip != null and sl._hint_strip.visible and sl._hint_strip.current_hint_id == "qm_priority_lane"
+	var strip_rect := sl._hint_strip.get_global_rect() if sl._hint_strip != null else Rect2()
+	var strip_fits := strip_rect.end.x <= vp_w + 1.0 and strip_rect.end.x <= sl._role_panel.get_global_rect().position.x + 2.0
+	var no_raw := not _has_ui_text(sl._hint_strip, "ht_") and not _has_ui_text(sl._hint_strip, "eq_") and not _has_ui_text(sl._hint_strip, "CMD_")
+	_check(
+		strip_vis and strip_fits and no_raw,
+		"V3-8-LiveHintStrip",
+		"Cutaway-first contextual hint strip renders plain English on Quartermaster stage without overlapping Right Console"
+	)
+
+	# 2. Test GOT IT dismissal advances hint, SKIP ALL disables cleanly, and HINTS toggle re-enables!
+	var b_got := _find_button_by_text(sl._hint_strip, "GOT IT")
+	if b_got != null:
+		b_got.pressed.emit()
+	await process_frame
+	var advanced_ok := sl._hint_strip.visible and sl._hint_strip.current_hint_id == "qm_lathe_craft"
+	var b_skip := _find_button_by_text(sl._hint_strip, "SKIP ALL")
+	if b_skip != null:
+		b_skip.pressed.emit()
+	await process_frame
+	var skipped_ok := (not sl._hint_strip.visible) and sl._hints_toggle_btn.text == "HINTS: OFF"
+	sl._hints_toggle_btn.pressed.emit()
+	await process_frame
+	var reenabled_ok := sl._hint_strip.visible and sl._hints_toggle_btn.text == "HINTS: ON"
+	_check(
+		advanced_ok and skipped_ok and reenabled_ok,
+		"V3-8-DismissSkipToggle",
+		"GOT IT advances hint, SKIP ALL disables cleanly, and HINTS toggle restores contextual tips"
+	)
+
+	# 3. Verify Touch (>=48px) & Typography (>=12px) on ContextualHintStrip
+	SiloUITheme.touch_mode = true
+	sl._hint_strip.apply_touch_metrics()
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._hint_strip, fstats)
+	var touch_h_ok := b_got != null and b_got.custom_minimum_size.y >= 48.0 and b_skip != null and b_skip.custom_minimum_size.y >= 48.0
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_h_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-8-HintTouchFonts",
+		"ContextualHintStrip enforces >=48px Touch buttons & min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+	# 4. Silo Architect & Observer Lab Contextual Hints Verification
+	var arch_packed: PackedScene = load("res://src/tools_runtime/silo_architect_stage.tscn")
+	SiloArchitectStage.pending_blueprint_path = "res://data/blueprints/hydro_thermal_07.json"
+	var arch: SiloArchitectStage = arch_packed.instantiate() as SiloArchitectStage
+	root.add_child(arch)
+	await process_frame
+	await process_frame
+	var arch_hint_ok := arch._hint_strip != null and arch._hint_strip.visible and arch._hint_strip.current_hint_id == "arch_build_wire"
+	arch.enter_observer_lab()
+	await process_frame
+	var lab_hint_ok := arch._hint_strip != null and arch._hint_strip.visible and arch._hint_strip.current_hint_id == "arch_survival_lab"
+	var arch_skip := _find_button_by_text(arch._hint_strip, "SKIP ALL")
+	if arch_skip != null:
+		arch_skip.pressed.emit()
+	await process_frame
+	var arch_hidden_ok := not arch._hint_strip.visible
+	_check(
+		arch_hint_ok and lab_hint_ok and arch_hidden_ok,
+		"V3-8-ArchitectLabHints",
+		"Silo Architect & Observer Survival Lab surface mode-specific contextual hints and dismiss cleanly"
+	)
+	root.remove_child(arch)
+	arch.free()
+
+	# Restore user prefs cleanliness
+	if not prefs_backup.is_empty():
+		var fr := FileAccess.open(OnboardingHints.DEFAULT_PREFS_PATH, FileAccess.WRITE)
+		if fr != null:
+			fr.store_string(prefs_backup)
+			fr.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(OnboardingHints.DEFAULT_PREFS_PATH))
 
 
 func _count_textured_rects(node: Node) -> int:

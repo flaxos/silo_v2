@@ -10,8 +10,8 @@ const POLICY_AUTO_REPAIR := "auto_routine_repairs"
 const POLICY_AUTO_RESET := "auto_reset_cleared_breakers"
 
 const CADENCE_S := 1.5
-const HAUL_HEALTH_THRESHOLD := 45.0
-const REPAIR_HEALTH_THRESHOLD := 40.0
+const HAUL_HEALTH_THRESHOLD := 59.0
+const REPAIR_HEALTH_THRESHOLD := 57.0
 
 var auto_dispatch_hauls: bool = false
 var auto_routine_repairs: bool = false
@@ -75,7 +75,7 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	_accum_s += sim_dt
 	if _accum_s < CADENCE_S:
 		return
-	_accum_s -= CADENCE_S
+	_accum_s = fmod(_accum_s, CADENCE_S)
 
 	# 1. Auto-dispatch Porters to haul spare parts to rooms with worn Engineering machinery
 	if auto_dispatch_hauls:
@@ -123,7 +123,7 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		var meta := {"role_id": KnowledgeStore.ROLE_ENG, "authority": "role"}
 		for bid in ws.power_net.tripped_breakers:
 			if _is_breaker_subtree_clear(ws, bid):
-				ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
+				ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid, "force_close": true}, meta)
 				actions_taken += 1
 				last_action_text = "Auto-Reset: Re-energized cleared %s" % str(ws.equipment.get_instance(bid).get("name", bid))
 				return
@@ -153,7 +153,7 @@ func _is_breaker_subtree_clear(ws: WorldState, breaker_id: String) -> bool:
 						for cid in inst["component_order"]:
 							var c: Dictionary = comps[cid]
 							var sym: Dictionary = c.get("symptom", {})
-							if str(c["fault_state"]) == EquipmentStore.COMP_FAILED and float(sym.get("power_draw_mult_failed", 1.0)) > 1.0:
+							if str(c["fault_state"]) in [EquipmentStore.COMP_FAILED, EquipmentStore.COMP_DEGRADED] and float(sym.get("power_draw_mult_failed", 1.0)) > 1.0:
 								return false
 	return true
 

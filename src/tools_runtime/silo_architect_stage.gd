@@ -64,6 +64,9 @@ var _tool_btns: Dictionary = {}
 var _speed_btns: Dictionary = {}
 var _arch_panel: ArchitectPanel
 var _lab_panel: ObserverLabPanel
+var onboarding_hints: OnboardingHints
+var _hint_strip: ContextualHintStrip
+var _hints_toggle_btn: Button
 
 var _elapsed: float = 0.0
 var _visual_accum: float = 0.0
@@ -77,6 +80,8 @@ func _ready() -> void:
 	_bal_cfg = _load_json(BALANCE_CONFIG_PATH)
 	catalog = EquipmentCatalog.load_from_file()
 	service = BlueprintService.new(catalog)
+	onboarding_hints = OnboardingHints.new()
+	onboarding_hints.load_prefs()
 
 	var init_bp := pending_blueprint_path if not pending_blueprint_path.is_empty() else DEFAULT_START_BP
 	pending_blueprint_path = ""
@@ -268,6 +273,45 @@ func _build_ui() -> void:
 	_lab_panel.enter_role_requested.connect(enter_role_from_lab)
 	_lab_panel.back_to_architect_requested.connect(exit_observer_lab)
 
+	# Bottom-Left Skippable Contextual Onboarding Strip + Toggle (V3-8)
+	_hint_strip = ContextualHintStrip.new()
+	_hint_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hint_strip.offset_left = 14.0
+	_hint_strip.offset_right = 694.0
+	_hint_strip.offset_bottom = -14.0
+	_hint_strip.offset_top = -(SiloUITheme.btn_h(40.0) + 74.0)
+	_hint_strip.hint_dismissed.connect(func(hid: String) -> void:
+		if onboarding_hints != null:
+			onboarding_hints.dismiss(hid)
+			onboarding_hints.save_prefs()
+			_refresh_contextual_hints()
+	)
+	_hint_strip.skip_all_requested.connect(func() -> void:
+		if onboarding_hints != null:
+			onboarding_hints.skip_all()
+			onboarding_hints.save_prefs()
+			_refresh_contextual_hints()
+	)
+	root.add_child(_hint_strip)
+
+	_hints_toggle_btn = SiloUITheme.make_btn("HINTS: ON", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Toggle or reset skippable Silo Architect & Survival Lab tips.")
+	_hints_toggle_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hints_toggle_btn.offset_left = 706.0
+	_hints_toggle_btn.offset_right = 824.0
+	_hints_toggle_btn.offset_bottom = -14.0
+	_hints_toggle_btn.offset_top = -(SiloUITheme.btn_h(36.0) + 14.0)
+	_hints_toggle_btn.pressed.connect(func() -> void:
+		if onboarding_hints == null:
+			return
+		if onboarding_hints.enabled:
+			onboarding_hints.set_enabled(false)
+		else:
+			onboarding_hints.reset_progress()
+		onboarding_hints.save_prefs()
+		_refresh_contextual_hints()
+	)
+	root.add_child(_hints_toggle_btn)
+
 
 func create_starter_blueprint(kind: String) -> Dictionary:
 	if observer_lab_active:
@@ -411,6 +455,7 @@ func enter_observer_lab(seed_val: int = -1, pop_target: int = -1) -> Dictionary:
 	_update_title()
 	set_observer_speed(4.0)
 	_refresh_lab_visuals(0.0)
+	_refresh_contextual_hints()
 	return {"ok": true, "seed": use_seed, "dwellers": world_state.dwellers.count}
 
 
@@ -431,10 +476,11 @@ func exit_observer_lab() -> void:
 	_top_bar.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 0, 8, 6))
 	_clock_lbl.text = ""
 	_grid_overlay.active = true
-	_net_overlay.show_ports = (active_tool == TOOL_WIRE_POWER or active_tool == TOOL_WIRE_DATA)
+	_net_overlay.show_ports = (active_tool == TOOL_WIRE_POWER or active_tool == TOOL_WIRE_DATA or active_tool == TOOL_WIRE_WATER)
 	_rebuild_cutaway(false)
 	_arch_panel.invalidate_cache()
 	_refresh_architect_ui()
+	_refresh_contextual_hints()
 
 
 func set_observer_speed(speed_val: float) -> void:
@@ -826,6 +872,19 @@ func _focus_target(room_id: String, entity_id: String) -> void:
 func _refresh_architect_ui() -> void:
 	if _arch_panel != null and not observer_lab_active:
 		_arch_panel.refresh(active_tool, service, service.validate(true), selected_room_id, selected_eq_id)
+	_refresh_contextual_hints()
+
+
+func _refresh_contextual_hints() -> void:
+	if _hint_strip == null or onboarding_hints == null:
+		return
+	if _hints_toggle_btn != null:
+		_hints_toggle_btn.text = "HINTS: ON" if onboarding_hints.enabled else "HINTS: OFF"
+		_hints_toggle_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.20) if onboarding_hints.enabled else Color(0.68, 0.72, 0.76, 1.0)
+	_hint_strip.show_hint(onboarding_hints.evaluate_architect(observer_lab_active))
+	if _hints_toggle_btn != null:
+		_hints_toggle_btn.offset_left = 706.0 if _hint_strip.visible else 14.0
+		_hints_toggle_btn.offset_right = 824.0 if _hint_strip.visible else 132.0
 
 
 func _sync_selection_visuals() -> void:

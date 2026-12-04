@@ -70,6 +70,9 @@ var _guide_dismissed: bool = false
 var _level_rail: VBoxContainer
 var _role_panel: RoleSlicePanel
 var _workbench_modal: EquipmentWorkbenchModal
+var onboarding_hints: OnboardingHints
+var _hint_strip: ContextualHintStrip
+var _hints_toggle_btn: Button
 
 var _elapsed: float = 0.0
 var _ui_accum: float = 0.0
@@ -83,6 +86,8 @@ func _ready() -> void:
 	_sim_cfg = _load_json(SIM_CONFIG_PATH)
 	_bal_cfg = _load_json(BALANCE_CONFIG_PATH)
 	catalog = EquipmentCatalog.load_from_file()
+	onboarding_hints = OnboardingHints.new()
+	onboarding_hints.load_prefs()
 	_light_tex = CutawayLayoutBuilder.create_radial_light_texture()
 	_unshaded_add_mat = CutawayLayoutBuilder.create_unshaded_add_material()
 
@@ -538,7 +543,7 @@ func _build_ui() -> void:
 	lens_panel.offset_left = 14.0
 	lens_panel.offset_bottom = -14.0
 	lens_panel.offset_top = -(SiloUITheme.btn_h(40.0) + 28.0)
-	lens_panel.offset_right = 820.0
+	lens_panel.offset_right = 920.0
 	lens_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 4, 8, 6))
 	root.add_child(lens_panel)
 
@@ -562,6 +567,22 @@ func _build_ui() -> void:
 	var b_fit := SiloUITheme.make_btn("FULL VIEW", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Zoom out to see the entire Silo cutaway.")
 	b_fit.pressed.connect(fly_to_overview)
 	lh.add_child(b_fit)
+
+	_hints_toggle_btn = SiloUITheme.make_btn("HINTS: ON", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_META, "Toggle or reset skippable contextual cutaway tips.")
+	_hints_toggle_btn.pressed.connect(_on_hints_toggle_pressed)
+	lh.add_child(_hints_toggle_btn)
+
+	# Skippable Cutaway-First Contextual Hint Strip (V3-8, positioned cleanly above bottom Lens Bar!)
+	_hint_strip = ContextualHintStrip.new()
+	_hint_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hint_strip.offset_left = 14.0
+	_hint_strip.offset_right = 768.0
+	_hint_strip.offset_bottom = -(SiloUITheme.btn_h(40.0) + 38.0)
+	_hint_strip.offset_top = -(SiloUITheme.btn_h(40.0) + 132.0)
+	_hint_strip.hint_dismissed.connect(_on_hint_dismissed)
+	_hint_strip.skip_all_requested.connect(_on_hints_skip_all)
+	_hint_strip.action_requested.connect(_on_hint_action)
+	root.add_child(_hint_strip)
 
 	# Right-Side Role Console Drawer
 	_role_panel = RoleSlicePanel.new()
@@ -602,6 +623,9 @@ func _rebuild_level_rail() -> void:
 	_level_rail.visible = lvls >= 6
 	_guide_panel.offset_left = 74.0 if _level_rail.visible else 14.0
 	_guide_panel.offset_right = 650.0 if _level_rail.visible else 590.0
+	if _hint_strip != null:
+		_hint_strip.offset_left = 74.0 if _level_rail.visible else 14.0
+		_hint_strip.offset_right = 828.0 if _level_rail.visible else 768.0
 	if not _level_rail.visible:
 		return
 	var b_all := SiloUITheme.make_btn("ALL", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META, "Overview of all %d levels." % lvls)
@@ -619,6 +643,7 @@ func _refresh_guide_banner() -> void:
 		return
 	if _guide_dismissed:
 		_guide_panel.visible = false
+		_refresh_contextual_hints()
 		return
 	var g := world_state.sys_campaign.get_guided_objective(world_state)
 	var head := str(g.get("headline", ""))
@@ -634,6 +659,58 @@ func _refresh_guide_banner() -> void:
 	var col := SiloUITheme.COL_CRIT if sev == "crit" else (SiloUITheme.COL_AMBER_HDR if sev == "warn" else (SiloUITheme.COL_INTEL if sev == "intel" else SiloUITheme.COL_OK))
 	_guide_title_lbl.add_theme_color_override("font_color", col)
 	_guide_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(Color(0.05, 0.07, 0.09, 0.94), col, 2, 4, 12, 8))
+	_refresh_contextual_hints()
+
+
+func _refresh_contextual_hints() -> void:
+	if _hint_strip == null or onboarding_hints == null:
+		return
+	if _hints_toggle_btn != null:
+		_hints_toggle_btn.text = "HINTS: ON" if onboarding_hints.enabled else "HINTS: OFF"
+		_hints_toggle_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.20) if onboarding_hints.enabled else Color(0.68, 0.72, 0.76, 1.0)
+	if world_state == null or (_workbench_modal != null and _workbench_modal.visible):
+		_hint_strip.visible = false
+		return
+	_hint_strip.show_hint(onboarding_hints.evaluate_live(world_state))
+
+
+func _on_hint_dismissed(hint_id: String) -> void:
+	if onboarding_hints == null:
+		return
+	onboarding_hints.dismiss(hint_id)
+	onboarding_hints.save_prefs()
+	_refresh_contextual_hints()
+
+
+func _on_hints_skip_all() -> void:
+	if onboarding_hints == null:
+		return
+	onboarding_hints.skip_all()
+	onboarding_hints.save_prefs()
+	_refresh_contextual_hints()
+
+
+func _on_hints_toggle_pressed() -> void:
+	if onboarding_hints == null:
+		return
+	if onboarding_hints.enabled:
+		onboarding_hints.set_enabled(false)
+	else:
+		onboarding_hints.reset_progress()
+	onboarding_hints.save_prefs()
+	_refresh_contextual_hints()
+
+
+func _on_hint_action(action_id: String) -> void:
+	match action_id:
+		"lens_power":
+			_apply_lens("power")
+		"lens_water":
+			_apply_lens("water")
+		"lens_data":
+			_apply_lens("data")
+		"lens_heat":
+			_apply_lens("heat")
 
 
 func _rebuild_cutaway(reset_camera: bool = false) -> void:
