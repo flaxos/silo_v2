@@ -1,8 +1,9 @@
 class_name RoleSlicePanel
 extends PanelContainer
-## Role-contextual right console for Systemic Silo play (Sub-Sector 06 & full 31-room SILO-09, ADR-034/042).
-## Strictly reads gameplay state through WorldState.get_role_view(ws.active_role_id, entity_id),
-## zero hardcoded room/equipment IDs, plain everyday English labels, and >= 48px Touch ergonomics.
+## Tabbed Role-Contextual Console Drawer for Systemic Silo Play (V3-9, ADR-034/042/047).
+## Organizes department operations into 3 clean tabs — OPS (urgent actions + selection),
+## SYSTEMS (full switchboard, policies, fabrication & warehouse), and LOG (causal chain & campaign) —
+## strictly reading gameplay state through WorldState.get_role_view(ws.active_role_id, entity_id).
 
 signal command_requested(cmd_type: String, payload: Dictionary)
 signal open_workbench_requested(eq_id: String)
@@ -12,16 +13,34 @@ signal focus_room_requested(room_id: String)
 signal focus_haul_route_requested(src_room_id: String, dst_room_id: String)
 signal close_drawer_requested()
 
+const TAB_OPS := "ops"
+const TAB_SYSTEMS := "systems"
+const TAB_LOG := "log"
+
+var active_tab: String = TAB_OPS
+var urgent_action_count: int = 0
+
 var _hdr_lbl: Label
 var _role_banner: Label
 var _metrics_rt: RichTextLabel
-var _disclosure_box: VBoxContainer
-var _policy_box: VBoxContainer
+var _close_btn: Button
+
+var _tab_btns: Dictionary = {} # tab_id -> Button
+var _tab_scrolls: Dictionary = {} # tab_id -> ScrollContainer
+
+var _ops_urgent_box: VBoxContainer
+var _ops_secondary_box: VBoxContainer
 var _selection_box: VBoxContainer
+var _sys_controls_box: VBoxContainer
+var _policy_box: VBoxContainer
 var _logistics_rt: RichTextLabel
+var _partner_card: PanelContainer
 var _partner_rt: RichTextLabel
 var _causal_rt: RichTextLabel
-var _close_btn: Button
+var _campaign_rt: RichTextLabel
+var _obs_partner_slot: VBoxContainer
+var _sys_partner_slot: VBoxContainer
+
 var _built: bool = false
 var _last_refresh_key: String = ""
 
@@ -39,10 +58,11 @@ func setup() -> void:
 
 	var root_v := VBoxContainer.new()
 	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_v.add_theme_constant_override("separation", 8)
 	add_child(root_v)
 
-	# Drawer Header
+	# Pinned Header
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 6)
 	root_v.add_child(hdr)
@@ -50,6 +70,7 @@ func setup() -> void:
 	_hdr_lbl = Label.new()
 	_hdr_lbl.text = "DEPARTMENT CONSOLE"
 	_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hdr_lbl.clip_text = true
 	_hdr_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
 	_hdr_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_H2)
 	_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
@@ -65,62 +86,124 @@ func setup() -> void:
 	_role_banner.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
 	root_v.add_child(_role_banner)
 
+	# Pinned Compact Vitals Card
 	var m_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
 	root_v.add_child(m_card)
 	_metrics_rt = SiloUITheme.make_rich(SiloUITheme.FS_BODY)
 	m_card.add_child(_metrics_rt)
 
+	# Clean 3-Tab Navigation Bar: OPS | SYSTEMS | LOG
+	var tab_bar := HBoxContainer.new()
+	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_bar.add_theme_constant_override("separation", 6)
+	root_v.add_child(tab_bar)
+
+	for tspec in [
+		[TAB_OPS, "OPS", "Active crises, dispatches, disclosures & selected bay inspector."],
+		[TAB_SYSTEMS, "SYSTEMS", "Full switchboard, water valves, Auto-Crew policies, workshop crafting & stock."],
+		[TAB_LOG, "LOG", "Plain-English causal incident timeline & campaign milestones."],
+	]:
+		var tid := str(tspec[0])
+		var tb := SiloUITheme.make_btn(str(tspec[1]), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, str(tspec[2]))
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cap_t := tid
+		tb.pressed.connect(func() -> void: set_active_tab(cap_t))
+		tab_bar.add_child(tb)
+		_tab_btns[tid] = tb
+
+	# Tab 1: OPS Scroll Container
+	var ops_body := _make_tab_scroll(root_v, TAB_OPS)
+	_ops_urgent_box = _make_vbox(ops_body, 6)
+	_obs_partner_slot = _make_vbox(ops_body, 6)
+	_ops_secondary_box = _make_vbox(ops_body, 6)
+	_selection_box = _make_vbox(ops_body, 6)
+
+	# Tab 2: SYSTEMS Scroll Container
+	var sys_body := _make_tab_scroll(root_v, TAB_SYSTEMS)
+	_sys_controls_box = _make_vbox(sys_body, 6)
+	_policy_box = _make_vbox(sys_body, 6)
+
+	var l_card := SiloUITheme.make_card(SiloUITheme.COL_OK)
+	sys_body.add_child(l_card)
+	var lv := _make_vbox(l_card, 4)
+	lv.add_child(SiloUITheme.make_section_header("▣", "SPINE LOGISTICS & WAREHOUSE", SiloUITheme.COL_OK, "item_part_seal"))
+	_logistics_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	lv.add_child(_logistics_rt)
+
+	_sys_partner_slot = _make_vbox(sys_body, 6)
+	_partner_card = SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
+	_sys_partner_slot.add_child(_partner_card)
+	var pv := _make_vbox(_partner_card, 4)
+	pv.add_child(SiloUITheme.make_section_header("◈", "COUNTERPART DEPARTMENT (AI)", SiloUITheme.COL_INTEL))
+	_partner_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	pv.add_child(_partner_rt)
+
+	# Tab 3: LOG Scroll Container
+	var log_body := _make_tab_scroll(root_v, TAB_LOG)
+	var camp_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
+	log_body.add_child(camp_card)
+	var camv := _make_vbox(camp_card, 4)
+	camv.add_child(SiloUITheme.make_section_header("★", "SCENARIO & CAMPAIGN STATUS", SiloUITheme.COL_INTEL))
+	_campaign_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	camv.add_child(_campaign_rt)
+
+	var c_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
+	log_body.add_child(c_card)
+	var cv := _make_vbox(c_card, 4)
+	cv.add_child(SiloUITheme.make_section_header("▲", "CAUSAL INCIDENT CHAIN", SiloUITheme.COL_AMBER_HDR, "monitor"))
+	_causal_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
+	cv.add_child(_causal_rt)
+
+	set_active_tab(TAB_OPS)
+
+
+func set_active_tab(tab_id: String) -> void:
+	if not _tab_scrolls.has(tab_id):
+		return
+	active_tab = tab_id
+	for tid in _tab_scrolls.keys():
+		(_tab_scrolls[tid] as Control).visible = (str(tid) == active_tab)
+	_sync_tab_styles()
+
+
+func get_urgent_count() -> int:
+	return urgent_action_count
+
+
+func _make_tab_scroll(parent: Control, tab_id: String) -> VBoxContainer:
 	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_v.add_child(sc)
+	parent.add_child(sc)
+	_tab_scrolls[tab_id] = sc
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)
 	sc.add_child(body)
+	return body
 
-	_disclosure_box = VBoxContainer.new()
-	_disclosure_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_disclosure_box.add_theme_constant_override("separation", 6)
-	body.add_child(_disclosure_box)
 
-	_policy_box = VBoxContainer.new()
-	_policy_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_policy_box.add_theme_constant_override("separation", 6)
-	body.add_child(_policy_box)
+static func _make_vbox(parent: Control, sep: int) -> VBoxContainer:
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", sep)
+	parent.add_child(vb)
+	return vb
 
-	_selection_box = VBoxContainer.new()
-	_selection_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_selection_box.add_theme_constant_override("separation", 6)
-	body.add_child(_selection_box)
 
-	var l_card := SiloUITheme.make_card(SiloUITheme.COL_OK)
-	body.add_child(l_card)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
-	l_card.add_child(lv)
-	lv.add_child(SiloUITheme.make_section_header("▣", "SPINE LOGISTICS & WAREHOUSE", SiloUITheme.COL_OK, "item_part_seal"))
-	_logistics_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
-	lv.add_child(_logistics_rt)
-
-	var p_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
-	body.add_child(p_card)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 4)
-	p_card.add_child(pv)
-	pv.add_child(SiloUITheme.make_section_header("◈", "COUNTERPART DEPARTMENT (AI)", SiloUITheme.COL_INTEL))
-	_partner_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
-	pv.add_child(_partner_rt)
-
-	var c_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
-	body.add_child(c_card)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 4)
-	c_card.add_child(cv)
-	cv.add_child(SiloUITheme.make_section_header("▲", "CAUSAL INCIDENT CHAIN", SiloUITheme.COL_AMBER_HDR, "monitor"))
-	_causal_rt = SiloUITheme.make_rich(SiloUITheme.FS_META)
-	cv.add_child(_causal_rt)
+func _sync_tab_styles() -> void:
+	for tid in _tab_btns.keys():
+		var b: Button = _tab_btns[tid]
+		var is_act := (str(tid) == active_tab)
+		var col := SiloUITheme.COL_AMBER_HDR if (str(tid) == TAB_OPS and urgent_action_count > 0) else SiloUITheme.COL_INTEL
+		b.add_theme_stylebox_override("normal", SiloUITheme.panel_style(
+			Color(0.11, 0.16, 0.21, 0.98) if is_act else SiloUITheme.COL_BG_CARD,
+			col if is_act else (SiloUITheme.COL_WARN if str(tid) == TAB_OPS and urgent_action_count > 0 else SiloUITheme.COL_BORDER_STEEL),
+			2 if is_act else 1, 4, 8, 5
+		))
+		b.modulate = Color(1.0, 1.0, 1.0, 1.0) if is_act else Color(0.84, 0.88, 0.92, 1.0)
 
 
 func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, force_rebuild: bool = false) -> void:
@@ -129,6 +212,14 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 	var is_it := ws.active_role_id == KnowledgeStore.ROLE_IT
 	var is_qm := ws.active_role_id == KnowledgeStore.ROLE_QM
 	var is_obs := ws.active_role_id == KnowledgeStore.ROLE_OBSERVER
+
+	# Move Counterpart AI card into OPS for Observer AI (so zero-player mode shows AI activity immediately!)
+	if _partner_card != null:
+		var want_parent: Node = _obs_partner_slot if is_obs else _sys_partner_slot
+		if _partner_card.get_parent() != want_parent:
+			_partner_card.get_parent().remove_child(_partner_card)
+			want_parent.add_child(_partner_card)
+
 	var camp_line := ""
 	if ws.sys_campaign.enabled:
 		var t01_tag := " · TICKET #01 RESOLVED" if ws.sys_campaign.ticket_01_resolved else (" · TICKET #01 ACTIVE" if not ws.sys_campaign.ticket_01.is_empty() else "")
@@ -141,26 +232,26 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		]
 
 	if is_obs:
-		_hdr_lbl.text = "OBSERVER AI // AUTONOMOUS BASELINE"
+		_hdr_lbl.text = "OBSERVER AI // AUTONOMOUS"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_OK)
-		_role_banner.text = "Zero-player autonomous simulation: watch Head of IT AI and Chief Engineer AI trace links, haul spare parts down the Spine, and keep %s alive." % ws.silo_name
+		_role_banner.text = "Hands-off baseline: IT, Engineering & Quartermaster AI manage %s." % ws.silo_name
 		var online_e := ws.data_net.get_online_edge_count()
 		var total_e := ws.data_net.edges.size()
 		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s%s" % [
 			SiloUITheme.bb_icon("power", 15, SiloUITheme.HEX_AMBER_HDR),
 			SiloUITheme.bb_kv("Power", "%.0f/%.0f MW" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw], SiloUITheme.HEX_OK if ws.power_net.tripped_breakers.is_empty() else SiloUITheme.HEX_CRIT),
 			SiloUITheme.bb_icon("habitat", 15, SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
-			SiloUITheme.bb_kv("Avg Air", "%d%%" % int(round(ws.atmosphere.avg_air_quality_pct)), SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
+			SiloUITheme.bb_kv("Air", "%d%%" % int(round(ws.atmosphere.avg_air_quality_pct)), SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
 			SiloUITheme.bb_icon("monitor", 15, SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
-			SiloUITheme.bb_kv("Data Links", "%d/%d" % [online_e, total_e], SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_kv("Links", "%d/%d" % [online_e, total_e], SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
 			SiloUITheme.bb_icon("item_part_seal", 15, SiloUITheme.HEX_PROSE),
-			SiloUITheme.bb_kv("Spine Hauls", "%d done" % ws.logistics.completed_hauls, SiloUITheme.HEX_OK),
+			SiloUITheme.bb_kv("Hauls", "%d" % ws.logistics.completed_hauls, SiloUITheme.HEX_OK),
 			camp_line,
 		]
 	elif is_it:
-		_hdr_lbl.text = "HEAD OF IT // TELEMETRY & DISCLOSURE"
+		_hdr_lbl.text = "HEAD OF IT // TELEMETRY"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
-		_role_banner.text = "Your Job: Restore blind-spot Data Relays, read real sensors, and decide what to tell Engineering. You cannot flip breakers or swap parts."
+		_role_banner.text = "Restore dead Data Relays, read sensors & decide what to file to Engineering."
 		var online_e := ws.data_net.get_online_edge_count()
 		var total_e := ws.data_net.edges.size()
 		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s%s" % [
@@ -169,15 +260,15 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			SiloUITheme.bb_icon("suspicion", 15, SiloUITheme.metric_hex(ws.habitat.it_suspicion, false)),
 			SiloUITheme.bb_kv("Suspicion", "%d%%" % int(round(ws.habitat.it_suspicion)), SiloUITheme.metric_hex(ws.habitat.it_suspicion, false)),
 			SiloUITheme.bb_icon("monitor", 15, SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
-			SiloUITheme.bb_kv("Data Links", "%d/%d" % [online_e, total_e], SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_kv("Links", "%d/%d" % [online_e, total_e], SiloUITheme.HEX_OK if online_e == total_e else SiloUITheme.HEX_CRIT),
 			SiloUITheme.bb_icon("informant", 15, SiloUITheme.metric_hex(ws.knowledge.eng_trust_in_it, true)),
 			SiloUITheme.bb_kv("Eng Trust", "%d%%" % int(round(ws.knowledge.eng_trust_in_it)), SiloUITheme.metric_hex(ws.knowledge.eng_trust_in_it, true)),
 			camp_line,
 		]
 	elif is_qm:
-		_hdr_lbl.text = "QUARTERMASTER // SUPPLY & LOGISTICS"
+		_hdr_lbl.text = "QUARTERMASTER // SUPPLY"
 		_hdr_lbl.add_theme_color_override("font_color", QuartermasterPanelBuilder.COL_QM_GOLD)
-		_role_banner.text = "Your Job: Keep Spine Porter squads moving, fabricate spare parts from Scrap Stock, fulfill Engineering requisitions, and prevent shortages."
+		_role_banner.text = "Command Spine Porter squads, craft spare parts & prevent shortages."
 		var qseals := ws.logistics.get_silo_stored("part_seal")
 		var qrelays := ws.logistics.get_silo_stored("part_relay")
 		var qcoils := ws.logistics.get_silo_stored("part_coil")
@@ -194,9 +285,9 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			camp_line,
 		]
 	else:
-		_hdr_lbl.text = "CHIEF ENGINEER // GRID & MACHINERY"
+		_hdr_lbl.text = "CHIEF ENGINEER // GRID"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
-		_role_banner.text = "Your Job: Send Porters down the Spine with spare parts, fix broken machines in the Workbench, reset tripped breakers, or isolate leaking water valves."
+		_role_banner.text = "Haul spares down the Spine, repair in Safe Lockout & balance power/valves."
 		var seals := ws.logistics.get_silo_stored("part_seal")
 		var relays := ws.logistics.get_silo_stored("part_relay")
 		var coils := ws.logistics.get_silo_stored("part_coil")
@@ -213,7 +304,7 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			camp_line,
 		]
 
-	# Dynamic Warehouse & Focal Bay Logistics Readout (zero hardcoded room IDs!)
+	# Warehouse & Focal Bay Logistics Readout (SYSTEMS tab)
 	var wh_rid := ws.get_primary_warehouse_room()
 	var wh_name := str(ws.rooms.get(wh_rid, {}).get("name", "Supply Warehouse"))
 	var sup_seals := ws.logistics.get_room_item_count(wh_rid, "part_seal")
@@ -252,22 +343,14 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			if str(aj["kind"]) == LogisticsSim.JOB_HAUL_PART:
 				var iname := DwellerStore.item_display_name(str(aj["item_id"]))
 				if wid < 0 or str(aj["state"]) == LogisticsSim.ST_PENDING:
-					log_lines.append("[color=%s][b]HAUL:[/b] Assigning Porter for %s -> %s[/color]" % [
-						SiloUITheme.HEX_AMBER_HDR, iname, dst_n,
-					])
+					log_lines.append("[color=%s][b]HAUL:[/b] Assigning Porter for %s → %s[/color]" % [SiloUITheme.HEX_AMBER_HDR, iname, dst_n])
 				else:
 					var verb := "fetching" if str(aj["state"]) == LogisticsSim.ST_FETCHING_PART else "carrying"
-					log_lines.append("[color=%s][b]HAUL:[/b] %s %s %s -> %s (%d%%)[/color]" % [
-						SiloUITheme.HEX_AMBER_HDR, wn, verb, iname, dst_n, prog_pct,
-					])
+					log_lines.append("[color=%s][b]HAUL:[/b] %s %s %s → %s (%d%%)[/color]" % [SiloUITheme.HEX_AMBER_HDR, wn, verb, iname, dst_n, prog_pct])
 			elif str(aj["kind"]) == LogisticsSim.JOB_REPAIR_COMPONENT:
-				log_lines.append("[color=%s][b]REPAIR:[/b] %s @ %s (%s)[/color]" % [
-					SiloUITheme.HEX_OK, wn, dst_n, str(aj["state"]).replace("_", " "),
-				])
+				log_lines.append("[color=%s][b]REPAIR:[/b] %s @ %s (%s)[/color]" % [SiloUITheme.HEX_OK, wn, dst_n, str(aj["state"]).replace("_", " ")])
 			else:
-				log_lines.append("[color=%s][b]WALKTHROUGH:[/b] %s -> %s (%d%%)[/color]" % [
-					SiloUITheme.HEX_INTEL, wn, dst_n, prog_pct,
-				])
+				log_lines.append("[color=%s][b]WALKTHROUGH:[/b] %s → %s (%d%%)[/color]" % [SiloUITheme.HEX_INTEL, wn, dst_n, prog_pct])
 	_logistics_rt.text = "\n".join(log_lines)
 
 	# Counterpart AI department status
@@ -298,8 +381,23 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			rep_line,
 		]
 
-	# Linked Causal Event Chain (epistemically filtered so Head of IT never sees hidden faults behind dead links!)
-	var recent := ws.causal_log.get_recent(8)
+	# Campaign & Scenario Summary (LOG tab)
+	if ws.sys_campaign.enabled:
+		_campaign_rt.text = "%s\n%s  ·  %s\n%s" % [
+			SiloUITheme.bb_kv("Campaign", "%s · Cycle %d / %d (%s)" % [ws.silo_name, mini(ws.clock.total_cycles + 1, ws.sys_campaign.target_cycles), ws.sys_campaign.target_cycles, ws.sys_campaign.get_act_label(ws)], SiloUITheme.HEX_AMBER_HDR),
+			SiloUITheme.bb_kv("Population", "%d dwellers" % ws.dwellers.count, SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_kv("Ticket #01", "RESOLVED" if ws.sys_campaign.ticket_01_resolved else "ACTIVE", SiloUITheme.HEX_OK if ws.sys_campaign.ticket_01_resolved else SiloUITheme.HEX_WARN),
+			SiloUITheme.bb_kv("Outcome", ws.sys_campaign.outcome.to_upper() if not ws.sys_campaign.outcome.is_empty() else "IN PROGRESS", SiloUITheme.HEX_INTEL),
+		]
+	else:
+		_campaign_rt.text = "%s  ·  %s\n%s" % [
+			SiloUITheme.bb_kv("Silo", ws.silo_name, SiloUITheme.HEX_AMBER_HDR),
+			SiloUITheme.bb_kv("Seed", "#%d" % ws.scenario_seed, SiloUITheme.HEX_INTEL),
+			SiloUITheme.bb_kv("Population", "%d dwellers · %d rooms" % [ws.dwellers.count, ws.room_order.size()], SiloUITheme.HEX_PROSE),
+		]
+
+	# Linked Causal Event Chain (epistemically filtered — expanded in dedicated LOG tab!)
+	var recent := ws.causal_log.get_recent(14)
 	var lines: Array[String] = []
 	for ev in recent:
 		var ev_eq := str(ev.get("eq_id", ""))
@@ -312,14 +410,21 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 					continue
 		var sev := str(ev.get("severity", "info"))
 		var hex := SiloUITheme.HEX_CRIT if sev == "crit" else (SiloUITheme.HEX_WARN if sev == "warn" else SiloUITheme.HEX_OK)
-		var link := " <- %s" % str(ev["parent_id"]) if not str(ev.get("parent_id", "")).is_empty() else ""
+		var link := " ← %s" % str(ev["parent_id"]) if not str(ev.get("parent_id", "")).is_empty() else ""
 		lines.append("[color=%s][b]%s%s[/b][/color] %s" % [hex, str(ev["id"]), link, str(ev["title"])])
-		if lines.size() >= 6:
+		if lines.size() >= 12:
 			break
 	if lines.is_empty():
 		_causal_rt.text = "[color=%s]No verified causal telemetry alerts on active trunks.[/color]" % SiloUITheme.HEX_MUTED
 	else:
 		_causal_rt.text = "\n".join(lines)
+
+	# Compute urgent badge counts for tab pills
+	urgent_action_count = _compute_urgent_count(ws, fault_eq)
+	(_tab_btns[TAB_OPS] as Button).text = "OPS (%d)" % urgent_action_count if urgent_action_count > 0 else "OPS"
+	(_tab_btns[TAB_SYSTEMS] as Button).text = "SYSTEMS"
+	(_tab_btns[TAB_LOG] as Button).text = "LOG (%d)" % lines.size() if not lines.is_empty() else "LOG"
+	_sync_tab_styles()
 
 	var iso_mask := 0
 	var valve_mask := 0
@@ -363,8 +468,31 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		_rebuild_role_actions(ws, selected_eq_id, selected_room_id)
 
 
+func _compute_urgent_count(ws: WorldState, fault_eq: String) -> int:
+	var n := 0
+	if ws.active_role_id == KnowledgeStore.ROLE_ENG:
+		n += ws.power_net.tripped_breakers.size()
+		for iid in ws.equipment.order:
+			var inst: Dictionary = ws.equipment.instances[iid]
+			if str(inst.get("owner_dept", "engineering")) == "engineering" and bool(inst.get("isolated", false)):
+				n += 1
+		if not fault_eq.is_empty() and ws.equipment.get_worst_component_health(fault_eq) < 55.0:
+			n += 1
+		if ws.fluid_net.active_leak_count > 0:
+			n += 1
+	elif ws.active_role_id == KnowledgeStore.ROLE_IT:
+		if not fault_eq.is_empty():
+			var tv := ws.get_role_view(KnowledgeStore.ROLE_IT, fault_eq)
+			var sig := str(tv.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
+			if sig == KnowledgeStore.SIG_NO_SIGNAL or not ws.knowledge.has_filed_report_for(fault_eq):
+				n += 1
+	elif ws.active_role_id == KnowledgeStore.ROLE_QM:
+		n += ws.quartermaster.get_open_requisitions(ws).size()
+	return n
+
+
 func _rebuild_role_actions(ws: WorldState, selected_eq_id: String, selected_room_id: String) -> void:
-	for box in [_disclosure_box, _policy_box, _selection_box]:
+	for box in [_ops_urgent_box, _ops_secondary_box, _selection_box, _sys_controls_box, _policy_box]:
 		for c in (box as Control).get_children():
 			(box as Control).remove_child(c)
 			c.queue_free()
@@ -375,7 +503,7 @@ func _rebuild_role_actions(ws: WorldState, selected_eq_id: String, selected_room
 		_build_it_cards(ws, selected_eq_id, selected_room_id)
 	elif ws.active_role_id == KnowledgeStore.ROLE_QM:
 		QuartermasterPanelBuilder.build_cards(
-			ws, _disclosure_box, _policy_box, _selection_box,
+			ws, _ops_urgent_box, _ops_secondary_box, _sys_controls_box,
 			selected_eq_id, selected_room_id,
 			func(c: String, p: Dictionary) -> void: command_requested.emit(c, p),
 			func(s: String, d: String) -> void: focus_haul_route_requested.emit(s, d),
@@ -404,15 +532,12 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 
 		if tknown and not already_filed:
 			var dcard := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR, Color(0.08, 0.07, 0.05, 0.98))
-			_disclosure_box.add_child(dcard)
-			var dv := VBoxContainer.new()
-			dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			dv.add_theme_constant_override("separation", 6)
-			dcard.add_child(dv)
+			_ops_urgent_box.add_child(dcard)
+			var dv := _make_vbox(dcard, 6)
 			var hdr_txt := "TICKET #01 DISCLOSURE" if not ws.sys_campaign.ticket_01.is_empty() else "CONTEXTUAL DISCLOSURE"
 			dv.add_child(SiloUITheme.make_section_header("◆", hdr_txt, SiloUITheme.COL_AMBER_HDR))
 			var rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-			rt.text = "Source: [b]%s[/b]. Detected failing [color=%s]%s[/color] on [b]%s[/b] (%s). Engineering awaits your official telemetry filing:" % [
+			rt.text = "Source: [b]%s[/b]. Detected failing [color=%s]%s[/color] on [b]%s[/b] (%s). Choose your telemetry filing:" % [
 				"LIVE DATA TRUNK" if tsig == KnowledgeStore.SIG_LIVE else "HUMAN INFORMANT EYES",
 				SiloUITheme.HEX_CRIT,
 				str(tview.get("failed_comp_hint", "Primary Seal")),
@@ -429,7 +554,7 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 			)
 			dv.add_child(b_ver)
 
-			var b_alt := _fit_btn(SiloUITheme.make_btn("ALTER REPORT (BLAME %s)" % divert_name.to_upper(), SiloUITheme.COL_WARN, 40.0, SiloUITheme.FS_META, "Claim %s is healthy and divert AI Engineering to inspect %s (+6%% Suspicion; +22%% if caught in walkthrough!)." % [target_name, divert_name]))
+			var b_alt := _fit_btn(SiloUITheme.make_btn("ALTER REPORT (BLAME %s)" % divert_name.to_upper(), SiloUITheme.COL_WARN, 40.0, SiloUITheme.FS_META, "Claim %s is healthy and divert AI Engineering to inspect %s (+6%% Suspicion; +22%% if caught!)." % [target_name, divert_name]))
 			b_alt.pressed.connect(func() -> void:
 				command_requested.emit(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": cap_teq, "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": cap_div})
 			)
@@ -442,20 +567,17 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 			dv.add_child(b_sup)
 		elif not tknown:
 			var bcard := SiloUITheme.make_card(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG)
-			_disclosure_box.add_child(bcard)
-			var bv := VBoxContainer.new()
-			bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bv.add_theme_constant_override("separation", 6)
-			bcard.add_child(bv)
+			_ops_urgent_box.add_child(bcard)
+			var bv := _make_vbox(bcard, 6)
 			bv.add_child(SiloUITheme.make_section_header("!", "BLIND SPOT: %s" % _short_name(target_rname, 26).to_upper(), SiloUITheme.COL_CRIT))
 			var bl := Label.new()
-			bl.text = "%s reads [NO SIGNAL]. Restore %s or ask an Informant to uncover the real fault before Engineering acts." % [target_rname, relay_name]
+			bl.text = "%s reads [NO SIGNAL]. Restore %s or ask an Informant to uncover the real fault." % [target_rname, relay_name]
 			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			bl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 			bv.add_child(bl)
 
 			var cap_teq2 := target_eq
-			var b_tr := _fit_btn(SiloUITheme.make_btn("TRACE SIGNAL TO FAULT BAY", SiloUITheme.COL_INTEL, 40.0, SiloUITheme.FS_META, "Fire a live diagnostic pulse along the data cable to %s to pinpoint the broken relay." % target_rname))
+			var b_tr := _fit_btn(SiloUITheme.make_btn("TRACE SIGNAL TO FAULT BAY", SiloUITheme.COL_INTEL, 40.0, SiloUITheme.FS_META, "Fire a live diagnostic pulse along the data cable to %s." % target_rname))
 			b_tr.pressed.connect(func() -> void:
 				trace_signal_requested.emit(cap_teq2)
 				focus_room_requested.emit(target_room)
@@ -480,18 +602,16 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 				)
 				bv.add_child(b_inf)
 
-	# 2. Selected Equipment / Room Epistemic Inspector (strictly get_role_view("it", ...))
+	# Selected Equipment / Room Epistemic Inspector (OPS tab — strictly get_role_view("it", ...))
 	var scard := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
 	_selection_box.add_child(scard)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
-	scard.add_child(sv)
+	var sv := _make_vbox(scard, 6)
 	sv.add_child(SiloUITheme.make_section_header("◈", "IT TELEMETRY INSPECTOR", SiloUITheme.COL_INTEL))
 
 	var target := selected_eq_id if not selected_eq_id.is_empty() else selected_room_id
 	if target.is_empty():
 		var hl := Label.new()
-		hl.text = "Tap any room, relay, or machine on the cutaway to trace its data link."
+		hl.text = "Click any room, relay, or cutaway pin to trace its data link."
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		sv.add_child(hl)
@@ -540,15 +660,13 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 
 
 func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_room_id: String) -> void:
-	# 1. Dynamic Switchboard & Focal Repair Dispatch
-	var qcard := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
-	_disclosure_box.add_child(qcard)
-	var qv := VBoxContainer.new()
-	qv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	qv.add_theme_constant_override("separation", 6)
-	qcard.add_child(qv)
-	qv.add_child(SiloUITheme.make_section_header("⚡", "QUICK SWITCHBOARD & SPINE HAUL", SiloUITheme.COL_AMBER_HDR, "power"))
+	# === OPS TAB: ONLY URGENT ACTIONS (Tripped/Open Breakers, Isolated Machines, Leaking Valves, Focal Haul & Workbench) ===
+	var ops_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
+	_ops_urgent_box.add_child(ops_card)
+	var ov := _make_vbox(ops_card, 6)
+	ov.add_child(SiloUITheme.make_section_header("⚡", "ACTIVE ENGINEERING OPS", SiloUITheme.COL_AMBER_HDR, "power"))
 
+	var any_ops := false
 	for iid in ws.equipment.order:
 		var inst: Dictionary = ws.equipment.instances[iid]
 		if str(inst.get("power_role", "")) != "breaker":
@@ -556,44 +674,25 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 		var bv := ws.get_role_view(KnowledgeStore.ROLE_ENG, iid)
 		var tripped := bool(bv.get("breaker_tripped", false))
 		var closed := bool(bv.get("breaker_closed", true))
-		var load_mw := float(bv.get("load_mw", 0.0))
-		var raw_bn := str(inst["name"])
-		var b_short := raw_bn.replace(" Breaker", "").replace(" Switchboard", "") if raw_bn.length() > 24 else raw_bn
-		var tag := "TRIPPED! (RESET)" if tripped else ("OPEN (CLOSE)" if not closed else "ON (%.0f MW)" % load_mw)
-		var col := SiloUITheme.COL_CRIT_BORDER if tripped else (SiloUITheme.COL_WARN if not closed else SiloUITheme.COL_OK)
-		var b_br := _fit_btn(SiloUITheme.make_btn("%s: %s" % [b_short.to_upper(), tag], col, 38.0, SiloUITheme.FS_META, "%s — flip or reset this physical switchboard breaker." % str(inst["name"]), "power"))
-		var cap_b := iid
-		b_br.pressed.connect(func() -> void:
-			command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": cap_b})
-		)
-		qv.add_child(b_br)
+		if tripped or not closed:
+			any_ops = true
+			ov.add_child(_make_breaker_btn(iid, inst, bv))
 
-	# Water Isolation Valves (V3-7 FluidNetworkSim shutoff controls for Chief Engineer!)
 	for iid_v in ws.equipment.order:
 		var inst_v: Dictionary = ws.equipment.instances[iid_v]
 		if str(inst_v.get("water_role", "none")) != "valve":
 			continue
 		var v_open := bool(inst_v.get("valve_open", true))
-		var v_short := _short_name(str(inst_v["name"]), 28)
-		var b_val := _fit_btn(SiloUITheme.make_btn(
-			"%s: %s" % [v_short.to_upper(), "OPEN" if v_open else "SHUT (ISOLATED)"],
-			SiloUITheme.COL_INTEL if v_open else SiloUITheme.COL_WARN,
-			36.0, SiloUITheme.FS_META,
-			"Toggle this water shutoff valve to isolate downstream pipe leaks or redirect cistern pressure.",
-			"water"
-		))
-		var cap_v := iid_v
-		b_val.pressed.connect(func() -> void:
-			command_requested.emit(WorldState.CMD_TOGGLE_FLUID_VALVE, {"eq_id": cap_v})
-		)
-		qv.add_child(b_val)
+		if (not v_open) or ws.fluid_net.active_leak_count > 0:
+			any_ops = true
+			ov.add_child(_make_valve_btn(iid_v, inst_v))
 
-	# Prominent 1-click Re-Energize button for any Locked-Out Engineering machine so players never leave a fixed pump OFF!
 	for iid_l in ws.equipment.order:
 		var inst_l: Dictionary = ws.equipment.instances[iid_l]
 		if str(inst_l.get("owner_dept", "engineering")) != "engineering":
 			continue
 		if bool(inst_l.get("isolated", false)):
+			any_ops = true
 			var cap_leq := iid_l
 			var is_fixed := ws.equipment.get_worst_component_health(iid_l) >= 55.0
 			var b_re := _fit_btn(SiloUITheme.make_btn(
@@ -606,10 +705,11 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			b_re.pressed.connect(func() -> void:
 				command_requested.emit(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": cap_leq, "isolated": false})
 			)
-			qv.add_child(b_re)
+			ov.add_child(b_re)
 
 	var fault_eq := ws.get_primary_fault_target()
 	if not fault_eq.is_empty() and ws.equipment.instances.has(fault_eq):
+		any_ops = true
 		var finst: Dictionary = ws.equipment.instances[fault_eq]
 		var frid := str(finst["room_id"])
 		var frname := str(ws.rooms.get(frid, {}).get("name", "Equipment Bay"))
@@ -635,20 +735,68 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			command_requested.emit(WorldState.CMD_DISPATCH_HAUL_PART, {"item_id": cap_part, "to_room_id": cap_rid})
 			focus_haul_route_requested.emit(cap_src, cap_rid)
 		)
-		qv.add_child(b_haul)
+		ov.add_child(b_haul)
 
 		var cap_feq := fault_eq
 		var b_wb := _fit_btn(SiloUITheme.make_btn("OPEN %s WORKBENCH" % fname.to_upper(), SiloUITheme.COL_AMBER_HDR, 44.0, SiloUITheme.FS_BODY, "Inspect symptoms (0.25x Focus), engage Safe Lockout, and swap failing parts on %s." % fname, "parts"))
 		b_wb.pressed.connect(func() -> void: open_workbench_requested.emit(cap_feq))
-		qv.add_child(b_wb)
+		ov.add_child(b_wb)
 
-	# 2. Chief Engineer Standing Maintenance Policies (Anti-Chore Delegation, V3-4!)
+	if not any_ops:
+		var calm := Label.new()
+		calm.text = "All switchboard breakers are online and machinery is nominal. Manage grid breakers & Auto-Crew in the SYSTEMS tab."
+		calm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		calm.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+		calm.add_theme_color_override("font_color", SiloUITheme.COL_OK)
+		ov.add_child(calm)
+
+	# === OPS TAB: SELECTED MACHINERY & BAY INSPECTOR ===
+	var scard := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
+	_selection_box.add_child(scard)
+	var sv := _make_vbox(scard, 6)
+	sv.add_child(SiloUITheme.make_section_header("⚙", "SELECTED MACHINERY & BAY", SiloUITheme.COL_OK, "parts"))
+
+	if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
+		var ev := ws.get_role_view(KnowledgeStore.ROLE_ENG, selected_eq_id)
+		var ert := SiloUITheme.make_rich(SiloUITheme.FS_META)
+		ert.text = "[b]%s[/b]\n%s\n%s" % [
+			str(ev.get("name", selected_eq_id)),
+			SiloUITheme.bb_kv("State", str(ev.get("operational_state", "")).to_upper(), SiloUITheme.HEX_AMBER_HDR),
+			SiloUITheme.bb_kv("Power Ratio", "%d%%" % int(round(float(ev.get("powered_ratio", 0.0)) * 100.0)), SiloUITheme.HEX_OK if float(ev.get("powered_ratio", 0.0)) >= 0.9 else SiloUITheme.HEX_CRIT),
+		]
+		sv.add_child(ert)
+		if str(ws.equipment.instances[selected_eq_id]["power_role"]) != "breaker":
+			var cap_sel := selected_eq_id
+			var b_open := _fit_btn(SiloUITheme.make_btn("INSPECT IN WORKBENCH", SiloUITheme.COL_AMBER_HDR, 38.0, SiloUITheme.FS_META))
+			b_open.pressed.connect(func() -> void: open_workbench_requested.emit(cap_sel))
+			sv.add_child(b_open)
+	else:
+		var hl := Label.new()
+		hl.text = "Click any machine or glowing Alert Pin on the cutaway to inspect or open its Workbench."
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+		sv.add_child(hl)
+
+	# === SYSTEMS TAB: FULL SWITCHBOARD & WATER VALVES ===
+	var full_sw := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
+	_sys_controls_box.add_child(full_sw)
+	var swv := _make_vbox(full_sw, 6)
+	swv.add_child(SiloUITheme.make_section_header("⚡", "FULL SWITCHBOARD & WATER VALVES", SiloUITheme.COL_AMBER_HDR, "power"))
+
+	for iid in ws.equipment.order:
+		var inst: Dictionary = ws.equipment.instances[iid]
+		if str(inst.get("power_role", "")) == "breaker":
+			var bv := ws.get_role_view(KnowledgeStore.ROLE_ENG, iid)
+			swv.add_child(_make_breaker_btn(iid, inst, bv))
+	for iid_v in ws.equipment.order:
+		var inst_v: Dictionary = ws.equipment.instances[iid_v]
+		if str(inst_v.get("water_role", "none")) == "valve":
+			swv.add_child(_make_valve_btn(iid_v, inst_v))
+
+	# === SYSTEMS TAB: STANDING POLICIES (AUTO-CREW) ===
 	var pcard := SiloUITheme.make_card(SiloUITheme.COL_OK)
 	_policy_box.add_child(pcard)
-	var pv := VBoxContainer.new()
-	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pv.add_theme_constant_override("separation", 5)
-	pcard.add_child(pv)
+	var pv := _make_vbox(pcard, 5)
 	pv.add_child(SiloUITheme.make_section_header("✓", "STANDING POLICIES (AUTO-CREW)", SiloUITheme.COL_OK, "parts"))
 	var pl_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
 	pl_rt.text = "[color=%s]%s[/color]  ([b]%d[/b] auto actions)" % [SiloUITheme.HEX_PROSE, ws.standing_policies.last_action_text, ws.standing_policies.actions_taken]
@@ -673,35 +821,38 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 		)
 		pv.add_child(b_pol)
 
-	# 3. Selected Equipment / Room Controls
-	var scard := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
-	_selection_box.add_child(scard)
-	var sv := VBoxContainer.new()
-	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sv.add_theme_constant_override("separation", 6)
-	scard.add_child(sv)
-	sv.add_child(SiloUITheme.make_section_header("⚙", "SELECTED MACHINERY & BAY", SiloUITheme.COL_OK, "parts"))
 
-	if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
-		var ev := ws.get_role_view(KnowledgeStore.ROLE_ENG, selected_eq_id)
-		var ert := SiloUITheme.make_rich(SiloUITheme.FS_META)
-		ert.text = "[b]%s[/b]\n%s\n%s" % [
-			str(ev.get("name", selected_eq_id)),
-			SiloUITheme.bb_kv("State", str(ev.get("operational_state", "")).to_upper(), SiloUITheme.HEX_AMBER_HDR),
-			SiloUITheme.bb_kv("Power Ratio", "%d%%" % int(round(float(ev.get("powered_ratio", 0.0)) * 100.0)), SiloUITheme.HEX_OK if float(ev.get("powered_ratio", 0.0)) >= 0.9 else SiloUITheme.HEX_CRIT),
-		]
-		sv.add_child(ert)
-		if str(ws.equipment.instances[selected_eq_id]["power_role"]) != "breaker":
-			var cap_sel := selected_eq_id
-			var b_open := _fit_btn(SiloUITheme.make_btn("INSPECT IN WORKBENCH", SiloUITheme.COL_AMBER_HDR, 38.0, SiloUITheme.FS_META))
-			b_open.pressed.connect(func() -> void: open_workbench_requested.emit(cap_sel))
-			sv.add_child(b_open)
-	else:
-		var hl := Label.new()
-		hl.text = "Tap any machine on the cutaway to open its Diagnostic Workbench, or click a breaker above."
-		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
-		sv.add_child(hl)
+func _make_breaker_btn(iid: String, inst: Dictionary, bv: Dictionary) -> Button:
+	var tripped := bool(bv.get("breaker_tripped", false))
+	var closed := bool(bv.get("breaker_closed", true))
+	var load_mw := float(bv.get("load_mw", 0.0))
+	var raw_bn := str(inst["name"])
+	var b_short := raw_bn.replace(" Breaker", "").replace(" Switchboard", "") if raw_bn.length() > 24 else raw_bn
+	var tag := "TRIPPED! (RESET)" if tripped else ("OPEN (CLOSE)" if not closed else "ON (%.0f MW)" % load_mw)
+	var col := SiloUITheme.COL_CRIT_BORDER if tripped else (SiloUITheme.COL_WARN if not closed else SiloUITheme.COL_OK)
+	var b_br := _fit_btn(SiloUITheme.make_btn("%s: %s" % [b_short.to_upper(), tag], col, 38.0, SiloUITheme.FS_META, "%s — flip or reset this physical switchboard breaker." % str(inst["name"]), "power"))
+	var cap_b := iid
+	b_br.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": cap_b})
+	)
+	return b_br
+
+
+func _make_valve_btn(iid_v: String, inst_v: Dictionary) -> Button:
+	var v_open := bool(inst_v.get("valve_open", true))
+	var v_short := _short_name(str(inst_v["name"]), 28)
+	var b_val := _fit_btn(SiloUITheme.make_btn(
+		"%s: %s" % [v_short.to_upper(), "OPEN" if v_open else "SHUT (ISOLATED)"],
+		SiloUITheme.COL_INTEL if v_open else SiloUITheme.COL_WARN,
+		36.0, SiloUITheme.FS_META,
+		"Toggle this water shutoff valve to isolate downstream pipe leaks or redirect cistern pressure.",
+		"water"
+	))
+	var cap_v := iid_v
+	b_val.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_TOGGLE_FLUID_VALVE, {"eq_id": cap_v})
+	)
+	return b_val
 
 
 static func _fit_btn(b: Button) -> Button:

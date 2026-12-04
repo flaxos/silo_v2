@@ -147,10 +147,10 @@ func _build_ui() -> void:
 	tb.add_theme_constant_override("separation", 5)
 	_top_bar.add_child(tb)
 
-	var b_menu := SiloUITheme.make_btn("← MENU", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Return to SILO-09 main stage.")
+	var b_menu := SiloUITheme.make_btn("← TITLE", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Return to the SILO v2 Title Screen.")
 	b_menu.pressed.connect(func() -> void:
 		if get_tree() != null:
-			get_tree().change_scene_to_file("res://src/game/silo_stage.tscn")
+			get_tree().change_scene_to_file("res://src/game/title_stage.tscn")
 	)
 	tb.add_child(b_menu)
 
@@ -186,6 +186,13 @@ func _build_ui() -> void:
 	var b_redo := SiloUITheme.make_btn("REDO", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META)
 	b_redo.pressed.connect(_do_redo)
 	_edit_row.add_child(b_redo)
+
+	var b_dev := SiloUITheme.make_btn("DEV LAB", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Open Developer Blueprint Workbench & Fault-Injection Sim Lab.")
+	b_dev.pressed.connect(func() -> void:
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/tools_runtime/silo_workbench.tscn")
+	)
+	_edit_row.add_child(b_dev)
 
 	# Observer Survival Lab Transport Row (1x / 2x / 4x / 10x / 20x!)
 	_lab_row = HBoxContainer.new()

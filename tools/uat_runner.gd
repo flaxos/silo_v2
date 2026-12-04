@@ -79,6 +79,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_7()
 	# V3-8 UAT suite verifies Cutaway-First Contextual Onboarding Hints (Desktop & Touch >=48px, GOT IT / SKIP ALL / Re-enable) on Live Stage & Silo Architect!
 	await _run_uat_v3_8()
+	# V3-9 UAT suite verifies Live-Cutaway TitleStage, pure diegetic Top Bar, Pause Menu, Unified DirectiveCard, Tabbed Console & Epistemic Cutaway Pins!
+	await _run_uat_v3_9()
 	_finish(report_path)
 
 
@@ -1612,7 +1614,7 @@ func _run_uat_v3_4() -> void:
 	sl_t.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
 	sl_t.open_equipment_workbench("eq_pump_l06")
 	await process_frame
-	var touch_ok := sl_t._eng_role_btn.custom_minimum_size.y >= 48.0 and sl_t._workbench_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	var touch_ok := sl_t._menu_btn.custom_minimum_size.y >= 48.0 and sl_t._workbench_modal._lockout_btn.custom_minimum_size.y >= 48.0
 	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
 	_audit_ui_fonts(sl_t._ui_layer, fstats)
 	var no_raw_ids := not _has_ui_text(sl_t._role_panel, "eq_breaker_life_l06") and not _has_ui_text(sl_t._role_panel, "eq_pump_l06")
@@ -1791,10 +1793,10 @@ func _run_uat_v3_6() -> void:
 	await process_frame
 	var loaded_eng := sl.enter_from_fork_snapshot(entry_path, cp_path)
 	await process_frame
-	var custom_lbl_ok := sl._scenario_opt.get_item_text(sl._scenario_opt.selected).find("UAT CUSTOM SILO") != -1
+	var custom_lbl_ok := sl._scenario_badge_lbl.text.find("UAT CUSTOM SILO") != -1
 	var eng_fork_ok := loaded_eng and custom_lbl_ok and sl.world_state.active_role_id == KnowledgeStore.ROLE_ENG and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
 	# Fork exact same Observer checkpoint as Head of IT!
-	sl._on_role_button_pressed(KnowledgeStore.ROLE_IT)
+	sl.switch_role_preserving_fork(KnowledgeStore.ROLE_IT)
 	await process_frame
 	var it_fork_ok := sl.world_state.active_role_id == KnowledgeStore.ROLE_IT and sl._room_views.size() == 7 and not sl.world_state.dev_lab_enabled
 	_check(
@@ -1898,7 +1900,7 @@ func _run_uat_v3_7() -> void:
 	await process_frame
 	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
 	_audit_ui_fonts(sl_t._ui_layer, fstats)
-	var touch_ok := sl_t._qm_role_btn.custom_minimum_size.y >= 48.0
+	var touch_ok := sl_t._menu_btn.custom_minimum_size.y >= 48.0 and sl_t._drawer_toggle_btn.custom_minimum_size.y >= 48.0
 	var no_raw_ids := not _has_ui_text(sl_t._role_panel, "ht_pump") and not _has_ui_text(sl_t._role_panel, "ht_lathe")
 	SiloUITheme.touch_mode = false
 	_check(
@@ -1930,48 +1932,48 @@ func _run_uat_v3_8() -> void:
 	await process_frame
 
 	var vp_w := maxf(sl.get_viewport_rect().size.x, 1600.0)
-	var strip_vis := sl._hint_strip != null and sl._hint_strip.visible and sl._hint_strip.current_hint_id == "qm_priority_lane"
-	var strip_rect := sl._hint_strip.get_global_rect() if sl._hint_strip != null else Rect2()
+	var strip_vis := sl._directive_card != null and sl._directive_card.visible and sl._directive_card.tip_visible and sl._directive_card.current_hint_id == "qm_priority_lane"
+	var strip_rect := sl._directive_card.get_global_rect() if sl._directive_card != null else Rect2()
 	var strip_fits := strip_rect.end.x <= vp_w + 1.0 and strip_rect.end.x <= sl._role_panel.get_global_rect().position.x + 2.0
-	var no_raw := not _has_ui_text(sl._hint_strip, "ht_") and not _has_ui_text(sl._hint_strip, "eq_") and not _has_ui_text(sl._hint_strip, "CMD_")
+	var no_raw := not _has_ui_text(sl._directive_card, "ht_") and not _has_ui_text(sl._directive_card, "eq_") and not _has_ui_text(sl._directive_card, "CMD_")
 	_check(
 		strip_vis and strip_fits and no_raw,
 		"V3-8-LiveHintStrip",
-		"Cutaway-first contextual hint strip renders plain English on Quartermaster stage without overlapping Right Console"
+		"Unified DirectiveCard surfaces plain-English contextual tip on Quartermaster stage without overlapping Right Console"
 	)
 
-	# 2. Test GOT IT dismissal advances hint, SKIP ALL disables cleanly, and HINTS toggle re-enables!
-	var b_got := _find_button_by_text(sl._hint_strip, "GOT IT")
+	# 2. Test GOT IT dismissal advances hint, SKIP ALL disables cleanly, and TIPS toggle re-enables!
+	var b_got := _find_button_by_text(sl._directive_card, "GOT IT")
 	if b_got != null:
 		b_got.pressed.emit()
 	await process_frame
-	var advanced_ok := sl._hint_strip.visible and sl._hint_strip.current_hint_id == "qm_lathe_craft"
-	var b_skip := _find_button_by_text(sl._hint_strip, "SKIP ALL")
+	var advanced_ok := sl._directive_card.tip_visible and sl._directive_card.current_hint_id == "qm_lathe_craft"
+	var b_skip := _find_button_by_text(sl._directive_card, "SKIP ALL")
 	if b_skip != null:
 		b_skip.pressed.emit()
 	await process_frame
-	var skipped_ok := (not sl._hint_strip.visible) and sl._hints_toggle_btn.text == "HINTS: OFF"
+	var skipped_ok := (not sl._directive_card.tip_visible) and sl._hints_toggle_btn.text == "TIPS: OFF"
 	sl._hints_toggle_btn.pressed.emit()
 	await process_frame
-	var reenabled_ok := sl._hint_strip.visible and sl._hints_toggle_btn.text == "HINTS: ON"
+	var reenabled_ok := sl._directive_card.tip_visible and sl._hints_toggle_btn.text == "TIPS: ON"
 	_check(
 		advanced_ok and skipped_ok and reenabled_ok,
 		"V3-8-DismissSkipToggle",
-		"GOT IT advances hint, SKIP ALL disables cleanly, and HINTS toggle restores contextual tips"
+		"GOT IT advances inline tip, SKIP ALL disables cleanly, and TIPS toggle restores contextual tips"
 	)
 
-	# 3. Verify Touch (>=48px) & Typography (>=12px) on ContextualHintStrip
+	# 3. Verify Touch (>=48px) & Typography (>=12px) on Unified DirectiveCard
 	SiloUITheme.touch_mode = true
-	sl._hint_strip.apply_touch_metrics()
+	sl._directive_card.apply_touch_metrics()
 	await process_frame
 	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
-	_audit_ui_fonts(sl._hint_strip, fstats)
+	_audit_ui_fonts(sl._directive_card, fstats)
 	var touch_h_ok := b_got != null and b_got.custom_minimum_size.y >= 48.0 and b_skip != null and b_skip.custom_minimum_size.y >= 48.0
 	SiloUITheme.touch_mode = false
 	_check(
 		touch_h_ok and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
 		"V3-8-HintTouchFonts",
-		"ContextualHintStrip enforces >=48px Touch buttons & min_font=%dpx" % int(fstats["min_font"])
+		"Unified DirectiveCard enforces >=48px Touch buttons & min_font=%dpx" % int(fstats["min_font"])
 	)
 
 	root.remove_child(sl)
@@ -2009,6 +2011,108 @@ func _run_uat_v3_8() -> void:
 			fr.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(OnboardingHints.DEFAULT_PREFS_PATH))
+
+
+func _run_uat_v3_9() -> void:
+	_log("\n--- UAT SUITE V3-9: Live-Cutaway Title Screen, Diegetic Top Bar, Pause Menu, Tabbed Console & Epistemic Cutaway Pins ---")
+
+	# 1. Boot atmospheric TitleStage over live animated SILO-09 cutaway + Scenario & Role Picker
+	var title_packed: PackedScene = load("res://src/game/title_stage.tscn")
+	_check(title_packed != null, "V3-9-TitleSceneLoad", "title_stage.tscn loads cleanly")
+	if title_packed != null:
+		var ts: TitleStage = title_packed.instantiate() as TitleStage
+		root.add_child(ts)
+		await process_frame
+		await process_frame
+		var live_bg := ts.world_state != null and ts._room_views.size() == 31 and ts._crowd_renderer != null
+		var title_btns_ok := ts._play_btn != null and ts._scenarios_btn != null and ts._architect_btn != null and ts._classic_btn != null
+		ts.open_scenarios_picker()
+		await process_frame
+		var picker_ok := ts.scenario_picker != null and ts.scenario_picker.visible and ts.scenario_picker.discovered_scenarios.size() >= 4
+		var tstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+		_audit_ui_fonts(ts._ui_layer, tstats)
+		ts.scenario_picker.close_picker()
+		_check(
+			live_bg and title_btns_ok and picker_ok and int(tstats["min_font"]) >= 12 and (tstats["bad"] as Array).is_empty(),
+			"V3-9-TitleAndPicker",
+			"TitleStage renders live 31R SILO-09 cutaway behind Start Menu & ScenarioRolePicker (min_font=%dpx)" % int(tstats["min_font"])
+		)
+		root.remove_child(ts)
+		ts.free()
+
+	# 2. Pure Diegetic Top Bar (zero dev EDITOR or role-reset clutter) + Pause Menu + Tabbed Role Console
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	VerticalSliceStage.pending_scenario_path = VerticalSliceStage.SCENARIO_SILO_09
+	VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_ENG
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	await process_frame
+
+	var vp_w := maxf(sl.get_viewport_rect().size.x, 1600.0)
+	var no_dev_editor := not _has_ui_text(sl._top_bar, "EDITOR") and not _has_ui_text(sl._top_bar, "ARCHITECT") and not _has_ui_text(sl._top_bar, "OBSERVER")
+	var top_has_menu := _has_ui_text(sl._top_bar, "MENU [ESC]") and _has_ui_text(sl._top_bar, "CONSOLE")
+	var top_fits := _all_buttons_within_x(sl._top_bar, vp_w + 1.0)
+	_check(
+		no_dev_editor and top_has_menu and top_fits,
+		"V3-9-PureDiegeticTopBar",
+		"Gameplay Top Bar strips dev EDITOR / sandbox switches and fits cleanly within viewport"
+	)
+
+	# 3. Pause Menu opens cleanly, pauses sim, and restores running state on Resume
+	var was_paused := sl.world_state.clock.paused
+	sl.open_pause_menu()
+	await process_frame
+	var pause_open_ok := sl._pause_menu != null and sl._pause_menu.visible and sl.world_state.clock.paused and _has_ui_text(sl._pause_menu, "SWITCH SCENARIO / ROLE")
+	sl.close_pause_menu()
+	await process_frame
+	var pause_close_ok := (not sl._pause_menu.visible) and (sl.world_state.clock.paused == was_paused)
+	_check(
+		pause_open_ok and pause_close_ok,
+		"V3-9-PauseMenuLifecycle",
+		"PauseMenuOverlay pauses cleanly on open, exposes Save/Load/Role Switch/Title, and restores pause state on Resume"
+	)
+
+	# 4. Tabbed Role Console (OPS / SYSTEMS / LOG) + Collapsible DirectiveCard
+	var tabs_ok := sl._role_panel.active_tab == RoleSlicePanel.TAB_OPS and sl._role_panel.get_urgent_count() >= 1
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_SYSTEMS)
+	await process_frame
+	var sys_ok := sl._role_panel.active_tab == RoleSlicePanel.TAB_SYSTEMS and _has_ui_text(sl._role_panel, "FULL SWITCHBOARD") and _has_ui_text(sl._role_panel, "STANDING POLICIES")
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_LOG)
+	await process_frame
+	var log_ok := sl._role_panel.active_tab == RoleSlicePanel.TAB_LOG and _has_ui_text(sl._role_panel, "CAUSAL INCIDENT CHAIN")
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_OPS)
+	sl._directive_card.set_collapsed(true)
+	await process_frame
+	var col_ok := sl._directive_card.collapsed and sl._directive_card.visible
+	sl._directive_card.set_collapsed(false)
+	_check(
+		tabs_ok and sys_ok and log_ok and col_ok,
+		"V3-9-TabbedConsoleAndDirective",
+		"RoleSlicePanel switches cleanly across OPS/SYSTEMS/LOG with urgent badges and collapsible DirectiveCard"
+	)
+
+	# 5. Screen-Space Cutaway Alert Pins + Epistemic Blind-Spot Enforcement for Head of IT
+	sl._process(0.20)
+	await process_frame
+	var eng_pins_ok := sl._cutaway_hud != null and not sl._cutaway_hud.active_pins.is_empty()
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 9001, VerticalSliceStage.SCENARIO_SILO_09)
+	await process_frame
+	sl._process(0.20)
+	await process_frame
+	var it_pins := sl._cutaway_hud.active_pins
+	var it_no_leak := not it_pins.is_empty()
+	for p in it_pins:
+		if str(p.get("label", "")).find("FAULT:") != -1:
+			it_no_leak = false
+	_check(
+		eng_pins_ok and it_no_leak,
+		"V3-9-EpistemicCutawayPins",
+		"CutawayHudOverlay projects live screen-space pins for Engineer and strictly preserves IT blind spots (zero fault leaks)"
+	)
+
+	root.remove_child(sl)
+	sl.free()
 
 
 func _count_textured_rects(node: Node) -> int:
