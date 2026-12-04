@@ -11,6 +11,10 @@ var peak_load_pct: float = 0.0
 var lowest_air_pct: float = 100.0
 var worst_air_room_id: String = ""
 var worst_air_room_name: String = ""
+var lowest_water_pct: float = 100.0
+var peak_temp_c: float = 21.0
+var hottest_room_id: String = ""
+var hottest_room_name: String = ""
 var breaker_trips_total: int = 0
 var breaker_trip_counts: Dictionary = {} # eq_id -> int
 var part_stockouts_total: int = 0
@@ -30,6 +34,10 @@ func reset() -> void:
 	lowest_air_pct = 100.0
 	worst_air_room_id = ""
 	worst_air_room_name = ""
+	lowest_water_pct = 100.0
+	peak_temp_c = 21.0
+	hottest_room_id = ""
+	hottest_room_name = ""
 	breaker_trips_total = 0
 	breaker_trip_counts.clear()
 	part_stockouts_total = 0
@@ -55,6 +63,15 @@ func sample(ws: WorldState, sim_dt: float) -> void:
 			lowest_air_pct = air
 			worst_air_room_id = rid
 			worst_air_room_name = str(ws.rooms.get(rid, {}).get("name", rid))
+		var tc := ws.atmosphere.get_room_temp(rid)
+		if tc > peak_temp_c:
+			peak_temp_c = tc
+			hottest_room_id = rid
+			hottest_room_name = str(ws.rooms.get(rid, {}).get("name", rid))
+		if ws.fluid_net.has_water_network:
+			var wp := ws.fluid_net.get_room_pressure(rid)
+			if wp < lowest_water_pct:
+				lowest_water_pct = wp
 	if any_blackout:
 		blackout_ticks += 1
 
@@ -166,6 +183,20 @@ func build_bottleneck_hints(ws: WorldState) -> Array[Dictionary]:
 			"eq_id": "",
 			"text": "Peak grid demand reached %.0f%% of generator capacity (%.1f MW) — add a reserve generator or capacitor bank." % [peak_load_pct, peak_load_mw],
 		})
+	if lowest_water_pct < 65.0 and ws.fluid_net.has_water_network:
+		hints.append({
+			"severity": "warn" if lowest_water_pct >= 35.0 else "crit",
+			"room_id": "",
+			"eq_id": "",
+			"text": "Water pressure dropped to %.0f%% — add a Reserve Cistern buffer or verify pump power and filtration." % lowest_water_pct,
+		})
+	if peak_temp_c >= RoomAtmosphereSim.HEAT_WARN_C and not hottest_room_id.is_empty():
+		hints.append({
+			"severity": "warn" if peak_temp_c < RoomAtmosphereSim.HEAT_CRIT_C else "crit",
+			"room_id": hottest_room_id,
+			"eq_id": "",
+			"text": "Peak bay temperature hit %.1f°C in %s — install a Coolant Chiller or Heat Exchanger." % [peak_temp_c, hottest_room_name],
+		})
 	if part_stockouts_total > 0:
 		var wh := ws.get_primary_warehouse_room()
 		hints.append({
@@ -195,6 +226,9 @@ func get_summary(ws: WorldState) -> Dictionary:
 		"lowest_air_pct": snappedf(lowest_air_pct, 0.1),
 		"worst_air_room_id": worst_air_room_id,
 		"worst_air_room_name": worst_air_room_name,
+		"lowest_water_pct": snappedf(lowest_water_pct, 0.1),
+		"peak_temp_c": snappedf(peak_temp_c, 0.1),
+		"hottest_room_name": hottest_room_name,
 		"breaker_trips": breaker_trips_total,
 		"completed_hauls": ws.logistics.completed_hauls if ws != null else 0,
 		"completed_repairs": ws.logistics.completed_repairs if ws != null else 0,
@@ -245,6 +279,10 @@ func to_dict() -> Dictionary:
 		"lowest_air_pct": lowest_air_pct,
 		"worst_air_room_id": worst_air_room_id,
 		"worst_air_room_name": worst_air_room_name,
+		"lowest_water_pct": lowest_water_pct,
+		"peak_temp_c": peak_temp_c,
+		"hottest_room_id": hottest_room_id,
+		"hottest_room_name": hottest_room_name,
 		"breaker_trips_total": breaker_trips_total,
 		"breaker_trip_counts": breaker_trip_counts.duplicate(true),
 		"part_stockouts_total": part_stockouts_total,
@@ -267,6 +305,10 @@ func from_dict(data: Dictionary) -> void:
 	lowest_air_pct = float(data.get("lowest_air_pct", 100.0))
 	worst_air_room_id = str(data.get("worst_air_room_id", ""))
 	worst_air_room_name = str(data.get("worst_air_room_name", ""))
+	lowest_water_pct = float(data.get("lowest_water_pct", 100.0))
+	peak_temp_c = float(data.get("peak_temp_c", 21.0))
+	hottest_room_id = str(data.get("hottest_room_id", ""))
+	hottest_room_name = str(data.get("hottest_room_name", ""))
 	breaker_trips_total = int(data.get("breaker_trips_total", 0))
 	breaker_trip_counts = (data.get("breaker_trip_counts", {}) as Dictionary).duplicate(true)
 	part_stockouts_total = int(data.get("part_stockouts_total", 0))

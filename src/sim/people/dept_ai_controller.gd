@@ -12,6 +12,7 @@ var dual_observer_mode: bool = false
 var status_text: String = "Standing by"
 var eng_status_text: String = "Monitoring switchboard & life support"
 var it_status_text: String = "Monitoring IT data trunks"
+var qm_status_text: String = "Managing Spine Porters & spare-parts stock"
 var _accum_s: float = 0.0
 var _blind_wait_s: float = 0.0
 var _it_relay_delay_s: float = 0.0
@@ -24,9 +25,17 @@ var it_advisory_sent: bool = false
 
 func configure(player_role_id: String) -> void:
 	dual_observer_mode = (player_role_id == KnowledgeStore.ROLE_OBSERVER)
-	ai_role_id = "observer_dual" if dual_observer_mode else ("engineering" if player_role_id == KnowledgeStore.ROLE_IT else "it")
+	if dual_observer_mode:
+		ai_role_id = "observer_all"
+	elif player_role_id == KnowledgeStore.ROLE_QM:
+		ai_role_id = "it_and_eng"
+	elif player_role_id == KnowledgeStore.ROLE_IT:
+		ai_role_id = KnowledgeStore.ROLE_ENG
+	else:
+		ai_role_id = KnowledgeStore.ROLE_IT
 	eng_status_text = "Monitoring switchboard & life support"
 	it_status_text = "Monitoring IT data trunks"
+	qm_status_text = "Managing Spine Porters & spare-parts stock"
 	status_text = eng_status_text if ai_role_id == KnowledgeStore.ROLE_ENG else (it_status_text if ai_role_id == KnowledgeStore.ROLE_IT else "Autonomous IT & Engineering AI running")
 	_accum_s = 0.0
 	_blind_wait_s = 0.0
@@ -55,12 +64,19 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	if dual_observer_mode:
 		_decide_it(ws)
 		_decide_engineering(ws)
+		_decide_quartermaster(ws)
+		status_text = "IT: %s | Eng: %s | QM: %s" % [it_status_text, eng_status_text, qm_status_text]
+	elif ai_role_id == "it_and_eng":
+		_decide_it(ws)
+		_decide_engineering(ws)
 		status_text = "IT: %s | Eng: %s" % [it_status_text, eng_status_text]
 	elif ai_role_id == KnowledgeStore.ROLE_ENG:
 		_decide_engineering(ws)
+		_decide_quartermaster(ws)
 		status_text = eng_status_text
 	else:
 		_decide_it(ws)
+		_decide_quartermaster(ws)
 		status_text = it_status_text
 
 
@@ -260,6 +276,33 @@ func _decide_it(ws: WorldState) -> void:
 					return
 
 	it_status_text = "Data trunks online (%d/%d links)" % [ws.data_net.get_online_edge_count(), ws.data_net.edges.size()]
+
+
+func _decide_quartermaster(ws: WorldState) -> void:
+	if ws.quartermaster == null:
+		return
+	var meta := {"role_id": KnowledgeStore.ROLE_QM, "authority": "ai_dept"}
+	if not ws.quartermaster.craft_queue.is_empty():
+		var cur_c: Dictionary = ws.quartermaster.craft_queue[0]
+		qm_status_text = "Fabricating %s (%.0f%%)" % [
+			DwellerStore.item_display_name(str(cur_c["output_item"])),
+			clampf(float(cur_c["elapsed_s"]) / maxf(float(cur_c["duration_s"]), 1.0) * 100.0, 0.0, 100.0),
+		]
+		return
+	# Auto-replenish critically depleted seals/relays from scrap_stock when a powered lathe/workshop exists!
+	if ws.logistics.get_silo_available("scrap_stock") >= 1:
+		for item_id in ["part_seal", "part_relay"]:
+			if ws.logistics.get_silo_stored(item_id) == 0:
+				var st := ws.quartermaster.find_crafting_station(ws)
+				if not st.is_empty() and bool(st.get("powered", false)):
+					ws.command_bus.enqueue(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": item_id}, meta)
+					qm_status_text = "Crafting emergency %s from Scrap Stock" % DwellerStore.item_display_name(item_id)
+					return
+	qm_status_text = "Warehouse stocked (%d Seals, %d Relays, %d Scrap)" % [
+		ws.logistics.get_silo_stored("part_seal"),
+		ws.logistics.get_silo_stored("part_relay"),
+		ws.logistics.get_silo_stored("scrap_stock"),
+	]
 
 
 static func _find_bad_component(ws: WorldState, eq_id: String) -> String:

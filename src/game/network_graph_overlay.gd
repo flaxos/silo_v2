@@ -8,13 +8,22 @@ const COL_PWR_WARN := Color(0.96, 0.72, 0.24, 0.96)
 const COL_PWR_CRIT := Color(0.98, 0.28, 0.24, 0.98)
 const COL_PWR_DEAD := Color(0.34, 0.39, 0.44, 0.72)
 const COL_DATA_LINE := Color(0.30, 0.80, 0.88, 0.82)
+const COL_WATER_OK := Color(0.28, 0.66, 0.98, 0.94)
+const COL_WATER_LOW := Color(0.95, 0.72, 0.24, 0.96)
+const COL_WATER_DRY := Color(0.36, 0.42, 0.48, 0.70)
+const COL_HEAT_COOL := Color(0.30, 0.84, 0.92, 0.92)
+const COL_HEAT_WARM := Color(0.96, 0.64, 0.22, 0.95)
+const COL_HEAT_HOT := Color(0.98, 0.28, 0.20, 0.98)
 const COL_PORT_POWER := Color(0.95, 0.70, 0.28, 1.0)
 const COL_PORT_DATA := Color(0.30, 0.82, 0.90, 1.0)
 const COL_PORT_AIR := Color(0.28, 0.86, 0.56, 1.0)
+const COL_PORT_WATER := Color(0.30, 0.68, 0.98, 1.0)
 
 var show_power_graph: bool = true
 var show_data_graph: bool = false
 var show_air_overlay: bool = true
+var show_water_graph: bool = false
+var show_thermal_overlay: bool = false
 var show_ports: bool = false
 var view_role_id: String = "dev_lab" # Enforces KnowledgeStore blind spots for gameplay roles (ADR-034)
 
@@ -22,7 +31,14 @@ var _equipment_views: Dictionary = {} # instance_id -> EquipmentNodeView
 var _room_rects: Dictionary = {} # room_id -> Rect2
 var _power_edges: Array[Dictionary] = []
 var _data_edges: Array[Dictionary] = []
+var _water_edges: Array[Dictionary] = []
 var _room_air: Dictionary = {} # room_id -> float
+var _room_temp: Dictionary = {} # room_id -> float
+var _room_o2: Dictionary = {} # room_id -> float
+var _room_co2: Dictionary = {} # room_id -> float
+var _room_water_p: Dictionary = {} # room_id -> float
+var _room_water_pur: Dictionary = {} # room_id -> float
+var _room_water_leak: Dictionary = {} # room_id -> bool
 var _room_sealed: Dictionary = {} # room_id -> bool
 var _room_signal_status: Dictionary = {} # room_id -> String ("live"|"informant"|"no_signal"|"stale"|"ground_truth")
 var _spine_half_w: float = 384.0
@@ -66,6 +82,14 @@ func set_blueprint_edges(blueprint: Dictionary) -> void:
 	for e in nets.get("data", []):
 		if e is Dictionary:
 			_data_edges.append((e as Dictionary).duplicate(true))
+	_water_edges.clear()
+	for e in nets.get("water", []):
+		if e is Dictionary:
+			var wcp := (e as Dictionary).duplicate(true)
+			wcp["pressurized"] = true
+			wcp["flow_lpm"] = -1.0
+			wcp["purity_pct"] = 98.0
+			_water_edges.append(wcp)
 	queue_redraw()
 
 
@@ -75,7 +99,14 @@ func update_from_world(ws: WorldState, elapsed: float) -> void:
 		return
 	_power_edges = ws.power_net.edges
 	_data_edges = ws.data_net.edges
+	_water_edges = ws.fluid_net.edges
 	_room_air.clear()
+	_room_temp.clear()
+	_room_o2.clear()
+	_room_co2.clear()
+	_room_water_p.clear()
+	_room_water_pur.clear()
+	_room_water_leak.clear()
 	_room_sealed.clear()
 	_room_signal_status.clear()
 	for rid in ws.room_order:
@@ -87,6 +118,18 @@ func update_from_world(ws: WorldState, elapsed: float) -> void:
 			var air_v := float(view.get("air_quality_pct", -1.0))
 			if air_v >= 0.0:
 				_room_air[rid] = air_v
+			if view.has("temp_c"):
+				_room_temp[rid] = float(view["temp_c"])
+			if view.has("o2_pct"):
+				_room_o2[rid] = float(view["o2_pct"])
+			if view.has("co2_ppm"):
+				_room_co2[rid] = float(view["co2_ppm"])
+			if view.has("water_pressure_pct"):
+				_room_water_p[rid] = float(view["water_pressure_pct"])
+			if view.has("water_purity_pct"):
+				_room_water_pur[rid] = float(view["water_purity_pct"])
+			if view.has("water_leak"):
+				_room_water_leak[rid] = bool(view["water_leak"])
 	queue_redraw()
 
 
@@ -182,6 +225,97 @@ func _draw() -> void:
 				var ty := pr.position.y + (ph + font.get_ascent(fs) - font.get_descent(fs)) * 0.5
 				draw_string(font, Vector2(pr.position.x + 14.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, pw - 20.0, fs, bcol.lightened(0.25))
 
+	# 1b. Room-zone Thermal (deg C) & O2/CO2 Overlay (strictly epistemic-filtered!)
+	if show_thermal_overlay:
+		for rid in _room_rects.keys():
+			if not _room_temp.has(rid):
+				continue
+			var rect_t: Rect2 = _room_rects[rid]
+			var tc := float(_room_temp[rid])
+			var o2v := float(_room_o2.get(rid, RoomAtmosphereSim.INITIAL_O2_PCT))
+			var co2v := float(_room_co2.get(rid, RoomAtmosphereSim.INITIAL_CO2_PPM))
+			var sealed_t := bool(_room_sealed.get(rid, false))
+			var tcol := COL_HEAT_COOL
+			var ta := 0.06
+			if tc >= RoomAtmosphereSim.HEAT_CRIT_C:
+				tcol = COL_HEAT_HOT
+				ta = 0.28
+			elif tc >= RoomAtmosphereSim.HEAT_WARN_C:
+				tcol = COL_HEAT_WARM
+				ta = 0.20
+			elif tc >= 27.5:
+				tcol = COL_HEAT_WARM
+				ta = 0.11
+			draw_rect(rect_t.grow(-8.0), Color(tcol.r, tcol.g, tcol.b, ta), true)
+			draw_rect(rect_t.grow(-6.0), Color(tcol.r, tcol.g, tcol.b, 0.72), false, 2.5)
+			if font != null:
+				var ttxt := "%.0f°C · O2 %.1f%% · CO2 %.0f%s" % [tc, o2v, co2v, " · SEALED" if sealed_t else ""]
+				var tfs := 24
+				var tmw := font.get_string_size(ttxt, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
+				var tpw := maxf(tmw + 26.0, 220.0)
+				var tph := 38.0
+				var tx := (rect_t.end.x - tpw - 20.0) if (show_air_overlay or show_water_graph) else (rect_t.position.x + 20.0)
+				var tpr := Rect2(tx, rect_t.end.y - tph - 18.0, tpw, tph)
+				draw_rect(tpr, Color(0.05, 0.04, 0.05, 0.94), true)
+				draw_rect(tpr, tcol, false, 3.0)
+				var tty := tpr.position.y + (tph + font.get_ascent(tfs) - font.get_descent(tfs)) * 0.5
+				draw_string(font, Vector2(tpr.position.x + 13.0, tty), ttxt, HORIZONTAL_ALIGNMENT_LEFT, tpw - 18.0, tfs, tcol.lightened(0.25))
+
+	# 1c. Water Pressure & Leak Pipe Graph (V3-7!)
+	if show_water_graph:
+		for rid in _room_rects.keys():
+			if not _room_water_p.has(rid):
+				continue
+			var rect_w: Rect2 = _room_rects[rid]
+			var wp := float(_room_water_p[rid])
+			var wpur := float(_room_water_pur.get(rid, 100.0))
+			var wleak := bool(_room_water_leak.get(rid, false))
+			var wcol := COL_PWR_CRIT if (wleak or wp < 35.0) else (COL_WATER_LOW if (wp < 75.0 or wpur < 75.0) else COL_WATER_OK)
+			if wleak or wp < 65.0:
+				draw_rect(rect_w.grow(-8.0), Color(wcol.r, wcol.g, wcol.b, 0.22 if wleak else 0.14), true)
+				draw_rect(rect_w.grow(-6.0), Color(wcol.r, wcol.g, wcol.b, 0.78), false, 2.5)
+			if font != null:
+				var wtxt := "H2O %d%% · PUR %d%%%s" % [int(round(wp)), int(round(wpur)), " · LEAK!" if wleak else ""]
+				var wfs := 24
+				var wmw := font.get_string_size(wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x
+				var wpw := maxf(wmw + 26.0, 200.0)
+				var wph := 38.0
+				var wy := (rect_w.end.y - wph - 64.0) if show_air_overlay else (rect_w.end.y - wph - 18.0)
+				var wpr := Rect2(rect_w.position.x + 20.0, wy, wpw, wph)
+				draw_rect(wpr, Color(0.02, 0.05, 0.08, 0.94), true)
+				draw_rect(wpr, wcol, false, 3.0)
+				var wty := wpr.position.y + (wph + font.get_ascent(wfs) - font.get_descent(wfs)) * 0.5
+				draw_string(font, Vector2(wpr.position.x + 13.0, wty), wtxt, HORIZONTAL_ALIGNMENT_LEFT, wpw - 18.0, wfs, wcol.lightened(0.25))
+
+		for we in _water_edges:
+			var wp0 := _resolve_port(str(we.get("from_eq", "")), str(we.get("from_port", "")))
+			var wp1 := _resolve_port(str(we.get("to_eq", "")), str(we.get("to_port", "")))
+			if wp0 == Vector2.ZERO and wp1 == Vector2.ZERO:
+				continue
+			var press := bool(we.get("pressurized", false))
+			var flpm := float(we.get("flow_lpm", -1.0))
+			var pur := float(we.get("purity_pct", 98.0))
+			var we_col := COL_WATER_DRY
+			if press:
+				we_col = COL_PORT_WATER if flpm < 0.0 else (COL_WATER_LOW if pur < 75.0 else COL_WATER_OK)
+			var wpts := _route_orthogonal(wp0, wp1, -18.0)
+			draw_polyline(wpts, Color(0.02, 0.04, 0.06, 0.85), 11.0, true)
+			draw_polyline(wpts, we_col, 6.0, true)
+			draw_circle(wp0, 8.0, we_col)
+			draw_circle(wp1, 8.0, we_col)
+			if press and flpm > 0.1:
+				_draw_flow_beads(wpts, we_col, 0.78)
+			if font != null and flpm >= 0.0:
+				var wmid := _sample_polyline(wpts, 0.5)
+				var wlbl := "%.0f L/m" % flpm if press else "DRY"
+				var wf := 22
+				var wlw := font.get_string_size(wlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, wf).x + 22.0
+				var wlr := Rect2(wmid - Vector2(wlw * 0.5, 16.0), Vector2(wlw, 32.0))
+				draw_rect(wlr, Color(0.02, 0.05, 0.09, 0.94), true)
+				draw_rect(wlr, we_col, false, 2.5)
+				var wty2 := wlr.position.y + (32.0 + font.get_ascent(wf) - font.get_descent(wf)) * 0.5
+				draw_string(font, Vector2(wlr.position.x + 11.0, wty2), wlbl, HORIZONTAL_ALIGNMENT_LEFT, wlw - 14.0, wf, we_col.lightened(0.28))
+
 	# 2. Data edges (live cyan telemetry links vs crimson LINK DOWN severed trunks!)
 	if show_data_graph:
 		for e in _data_edges:
@@ -257,7 +391,7 @@ func _draw() -> void:
 			for p in ev.get_all_port_world_positions():
 				var ptype := str(p["type"])
 				var pos: Vector2 = p["world_pos"]
-				var col := COL_PORT_POWER if ptype == "power" else (COL_PORT_DATA if ptype == "data" else COL_PORT_AIR)
+				var col := COL_PORT_POWER if ptype == "power" else (COL_PORT_DATA if ptype == "data" else (COL_PORT_WATER if ptype == "water" else COL_PORT_AIR))
 				var rad := 10.0
 				if not wire_hover_port.is_empty() and str(wire_hover_port.get("eq_id", "")) == str(p["eq_id"]) and str(wire_hover_port.get("port_id", "")) == str(p["port_id"]):
 					rad = 14.0
@@ -272,7 +406,8 @@ func _draw() -> void:
 	if wire_active and not wire_from_port.is_empty():
 		var p_start: Vector2 = wire_from_port["world_pos"]
 		var p_end: Vector2 = wire_hover_port["world_pos"] if not wire_hover_port.is_empty() else wire_cursor_world
-		var preview_col := COL_PWR_OK if (not wire_hover_port.is_empty() and wire_hover_compat) else (COL_PWR_CRIT if not wire_hover_port.is_empty() else (COL_PORT_POWER if wire_network == "power" else COL_PORT_DATA))
+		var fallback_col := COL_PORT_POWER if wire_network == "power" else (COL_PORT_WATER if wire_network == "water" else COL_PORT_DATA)
+		var preview_col := COL_PWR_OK if (not wire_hover_port.is_empty() and wire_hover_compat) else (COL_PWR_CRIT if not wire_hover_port.is_empty() else fallback_col)
 		var pts := _route_orthogonal(p_start, p_end, 0.0)
 		draw_polyline(pts, Color(0.02, 0.03, 0.05, 0.8), 8.0, true)
 		draw_polyline(pts, preview_col, 4.0, true)

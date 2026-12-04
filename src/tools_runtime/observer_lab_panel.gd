@@ -166,6 +166,13 @@ func setup() -> void:
 	_enter_it_btn.pressed.connect(func() -> void: enter_role_requested.emit(KnowledgeStore.ROLE_IT))
 	ent_row.add_child(_enter_it_btn)
 
+	var b_enter_qm := SiloUITheme.make_btn("ENTER AS QUARTERMASTER (SUPPLY & CRAFTING)", QuartermasterPanelBuilder.COL_QM_GOLD, SiloUITheme.btn_h(42.0), SiloUITheme.FS_META, "Auto-save checkpoint and step in as Quartermaster managing Porter squads, quotas & Workshop crafting.")
+	b_enter_qm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_enter_qm.clip_text = true
+	b_enter_qm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b_enter_qm.pressed.connect(func() -> void: enter_role_requested.emit(KnowledgeStore.ROLE_QM))
+	_root_vb.add_child(b_enter_qm)
+
 	var b_back := SiloUITheme.make_btn("◀ BACK TO ARCHITECT (FIX & RE-RUN)", SiloUITheme.COL_BORDER_STEEL, SiloUITheme.btn_h(40.0), SiloUITheme.FS_META)
 	b_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_back.clip_text = true
@@ -216,12 +223,14 @@ func refresh(ws: WorldState) -> void:
 
 	var air_hex := SiloUITheme.HEX_OK if float(summ["lowest_air_pct"]) >= 75.0 else (SiloUITheme.HEX_WARN if float(summ["lowest_air_pct"]) >= 45.0 else SiloUITheme.HEX_CRIT)
 	var up_hex := SiloUITheme.HEX_OK if float(summ["uptime_pct"]) >= 95.0 else (SiloUITheme.HEX_WARN if float(summ["uptime_pct"]) >= 75.0 else SiloUITheme.HEX_CRIT)
-	_metrics_rt.text = "%s\n%s\n%s\n%s\n%s\n%s" % [
+	var env_line := SiloUITheme.bb_kv("Water & Thermal", "Min H2O %.0f%% · Peak %.1f°C" % [float(summ.get("lowest_water_pct", 100.0)), float(summ.get("peak_temp_c", 21.0))], SiloUITheme.HEX_OK if float(summ.get("peak_temp_c", 21.0)) < RoomAtmosphereSim.HEAT_WARN_C else SiloUITheme.HEX_WARN)
+	_metrics_rt.text = "%s\n%s\n%s\n%s\n%s\n%s\n%s" % [
 		SiloUITheme.bb_kv("Elapsed Survival", "Year %d · Cycle %02d (%.1f yrs)" % [ws.clock.year, ws.clock.cycle_in_year, float(summ["years_survived"])], SiloUITheme.HEX_INTEL),
 		SiloUITheme.bb_kv("Grid Power Uptime", "%.1f%% (Peak %.0f%% · %.1f MW)" % [float(summ["uptime_pct"]), float(summ["peak_load_pct"]), float(summ["peak_load_mw"])], up_hex),
 		SiloUITheme.bb_kv("Lowest Room Air", "%.0f%% (%s)" % [float(summ["lowest_air_pct"]), str(summ["worst_air_room_name"]) if not str(summ["worst_air_room_name"]).is_empty() else "All Bays"], air_hex),
+		env_line,
 		SiloUITheme.bb_kv("Breaker Trips", "%d trip(s)" % int(summ["breaker_trips"]), SiloUITheme.HEX_OK if int(summ["breaker_trips"]) == 0 else SiloUITheme.HEX_CRIT),
-		SiloUITheme.bb_kv("Autonomous Upkeep", "%d hauls · %d repairs" % [int(summ["completed_hauls"]), int(summ["completed_repairs"])], SiloUITheme.HEX_OK),
+		SiloUITheme.bb_kv("Autonomous Upkeep", "%d hauls · %d repairs · %d crafted" % [int(summ["completed_hauls"]), int(summ["completed_repairs"]), ws.quartermaster.completed_crafts], SiloUITheme.HEX_OK),
 		SiloUITheme.bb_kv("Active Population", "%d dwellers · Seed #%d" % [ws.dwellers.count, ws.scenario_seed], SiloUITheme.HEX_PROSE),
 	]
 

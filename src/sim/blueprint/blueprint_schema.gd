@@ -182,6 +182,8 @@ static func normalize_blueprint(raw: Dictionary) -> Dictionary:
 		nets["power"] = []
 	if not nets.has("data") or not (nets["data"] is Array):
 		nets["data"] = []
+	if nets.has("water") and not (nets["water"] is Array):
+		nets["water"] = []
 	bp["networks"] = nets
 	if not bp.has("initial_inventories") or not (bp["initial_inventories"] is Dictionary):
 		bp["initial_inventories"] = {}

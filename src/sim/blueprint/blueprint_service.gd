@@ -295,7 +295,7 @@ func update_equipment_state(instance_id: String, patch: Dictionary) -> Dictionar
 	if not (eq.get("initial_state") is Dictionary):
 		eq["initial_state"] = {}
 	var st: Dictionary = eq["initial_state"]
-	for k in ["trip_rating_mw", "rated_supply_mw", "power_demand_mw", "air_scrub_output", "closed", "isolated"]:
+	for k in ["trip_rating_mw", "rated_supply_mw", "power_demand_mw", "air_scrub_output", "rated_water_lpm", "valve_open", "closed", "isolated"]:
 		if patch.has(k):
 			st[k] = patch[k]
 	return {"ok": true, "instance_id": instance_id}
@@ -311,8 +311,8 @@ func delete_equipment(instance_id: String) -> Dictionary:
 	return {"ok": true, "instance_id": instance_id}
 
 
-func connect_ports(network: String, from_eq: String, from_port: String, to_eq: String, to_port: String, rated_mw: float = 24.0, edge_id: String = "") -> Dictionary:
-	if network not in ["power", "data"]:
+func connect_ports(network: String, from_eq: String, from_port: String, to_eq: String, to_port: String, rated_val: float = 24.0, edge_id: String = "") -> Dictionary:
+	if network not in ["power", "data", "water"]:
 		return {"ok": false, "error": "Unsupported network '%s'." % network}
 	if from_eq == to_eq:
 		return {"ok": false, "error": "Cannot connect equipment '%s' to itself." % from_eq}
@@ -326,6 +326,8 @@ func connect_ports(network: String, from_eq: String, from_port: String, to_eq: S
 	if not bool(compat.get("ok", false)):
 		return {"ok": false, "error": str(compat.get("reason", "Incompatible ports."))}
 
+	if not blueprint["networks"].has(network) or not (blueprint["networks"][network] is Array):
+		blueprint["networks"][network] = []
 	var edges: Array = blueprint["networks"][network]
 	for e in edges:
 		if e is Dictionary and str(e.get("from_eq", "")) == from_eq and str(e.get("from_port", "")) == from_port and str(e.get("to_eq", "")) == to_eq and str(e.get("to_port", "")) == to_port:
@@ -344,13 +346,17 @@ func connect_ports(network: String, from_eq: String, from_port: String, to_eq: S
 		"to_port": to_port,
 	}
 	if network == "power":
-		new_edge["rated_mw"] = maxf(rated_mw, 1.0)
+		new_edge["rated_mw"] = maxf(rated_val, 1.0)
+	elif network == "water":
+		new_edge["rated_lpm"] = maxf(rated_val, 1.0)
 	edges.append(new_edge)
 	return {"ok": true, "edge_id": eid}
 
 
 func disconnect_edge(edge_id: String) -> Dictionary:
-	for net_name in ["power", "data"]:
+	for net_name in ["power", "data", "water"]:
+		if not blueprint["networks"].has(net_name):
+			continue
 		var edges: Array = blueprint["networks"][net_name]
 		for i in range(edges.size()):
 			if edges[i] is Dictionary and str(edges[i].get("edge_id", "")) == edge_id:
@@ -391,7 +397,9 @@ func apply_ops_batch(ops: Array, validate_after: bool = true) -> Dictionary:
 			"delete_equipment":
 				res = delete_equipment(str(op.get("instance_id", "")))
 			"connect_ports":
-				res = connect_ports(str(op.get("network", "power")), str(op.get("from_eq", "")), str(op.get("from_port", "")), str(op.get("to_eq", "")), str(op.get("to_port", "")), float(op.get("rated_mw", 24.0)), str(op.get("edge_id", "")))
+				var cnet := str(op.get("network", "power"))
+				var rval := float(op.get("rated_lpm", 48.0)) if cnet == "water" else float(op.get("rated_mw", 24.0))
+				res = connect_ports(cnet, str(op.get("from_eq", "")), str(op.get("from_port", "")), str(op.get("to_eq", "")), str(op.get("to_port", "")), rval, str(op.get("edge_id", "")))
 			"disconnect_edge":
 				res = disconnect_edge(str(op.get("edge_id", "")))
 			"set_metadata":
@@ -453,7 +461,9 @@ func _find_eq_index(instance_id: String) -> int:
 
 
 func _edge_exists(edge_id: String) -> bool:
-	for net_name in ["power", "data"]:
+	for net_name in ["power", "data", "water"]:
+		if not blueprint["networks"].has(net_name):
+			continue
 		for e in blueprint["networks"][net_name]:
 			if e is Dictionary and str(e.get("edge_id", "")) == edge_id:
 				return true
@@ -461,7 +471,7 @@ func _edge_exists(edge_id: String) -> bool:
 
 
 func _generate_edge_id(network: String) -> String:
-	var pfx := "pe_" if network == "power" else "de_"
+	var pfx := "pe_" if network == "power" else ("we_" if network == "water" else "de_")
 	var n := 1
 	while _edge_exists("%s%03d" % [pfx, n]):
 		n += 1
@@ -496,7 +506,9 @@ func _is_cell_occupied(level: int, wing: String, slot: int, col_span: int, row_s
 func _prune_edges_for_removed_equipment(removed_eq: Dictionary) -> void:
 	if removed_eq.is_empty():
 		return
-	for net_name in ["power", "data"]:
+	for net_name in ["power", "data", "water"]:
+		if not blueprint["networks"].has(net_name):
+			continue
 		var kept: Array = []
 		for e in blueprint["networks"][net_name]:
 			if e is Dictionary:

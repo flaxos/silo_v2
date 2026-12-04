@@ -276,6 +276,16 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_silo09_sys)
 
+	var b_hydro := SiloUITheme.make_btn("PLAY HYDRO-THERMAL DEPOT 07 (WATER, HEAT & QUARTERMASTER)", QuartermasterPanelBuilder.COL_QM_GOLD, 38.0, SiloUITheme.FS_BODY, "Play 10-room Hydro-Thermal Depot 07 as Quartermaster (Porter Squads & Workshop Crafting), Chief Engineer (Water Pressure, Valves & Thermal Cooling), or Head of IT!")
+	b_hydro.pressed.connect(func() -> void:
+		mode_overlay.visible = false
+		VerticalSliceStage.pending_scenario_path = "res://data/scenarios/hydro_thermal_07.json"
+		VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_QM
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
+	)
+	mv.add_child(b_hydro)
+
 	var b_slice := SiloUITheme.make_btn("PLAY QUICK TUTORIAL SLICE · SUB-SECTOR 06 (7 ROOMS · SEED 6001)", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_BODY, "Play compact 7-room Sub-Sector 06 Seed 6001 as Chief Engineer, Head of IT, or Autonomous Observer AI!")
 	b_slice.pressed.connect(func() -> void:
 		mode_overlay.visible = false

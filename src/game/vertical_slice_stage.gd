@@ -54,6 +54,7 @@ var _scenario_opt: OptionButton
 var _discovered_scenarios: Array[String] = []
 var _eng_role_btn: Button
 var _it_role_btn: Button
+var _qm_role_btn: Button
 var _obs_role_btn: Button
 var _clock_lbl: Label
 var _save_status_lbl: Label
@@ -135,7 +136,7 @@ func enter_from_fork_snapshot(save_path: String, observer_cp_path: String = "", 
 	if not ok:
 		start_role_scenario(KnowledgeStore.ROLE_ENG, -1, SCENARIO_SUBSECTOR_06)
 		return false
-	if not role_override.is_empty() and role_override in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT]:
+	if not role_override.is_empty() and role_override in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT, KnowledgeStore.ROLE_QM]:
 		world_state.enter_role_from_observer(role_override, observer_cp_path if not observer_cp_path.is_empty() else "")
 	world_state.dev_lab_enabled = false
 	world_state.command_bus.enforce_authority = true
@@ -153,7 +154,10 @@ func enter_from_fork_snapshot(save_path: String, observer_cp_path: String = "", 
 
 	var fault_eq := world_state.get_primary_fault_target()
 	var relay_eq := world_state.get_primary_relay_target()
-	if world_state.active_role_id == KnowledgeStore.ROLE_ENG or world_state.active_role_id == KnowledgeStore.ROLE_OBSERVER:
+	if world_state.active_role_id == KnowledgeStore.ROLE_QM:
+		selected_room_id = world_state.get_primary_warehouse_room()
+		selected_eq_id = ""
+	elif world_state.active_role_id == KnowledgeStore.ROLE_ENG or world_state.active_role_id == KnowledgeStore.ROLE_OBSERVER:
 		selected_eq_id = fault_eq
 		selected_room_id = str(world_state.equipment.get_instance(fault_eq).get("room_id", ""))
 	else:
@@ -203,7 +207,10 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 
 	var fault_eq := world_state.get_primary_fault_target()
 	var relay_eq := world_state.get_primary_relay_target()
-	if role_id == KnowledgeStore.ROLE_ENG or role_id == KnowledgeStore.ROLE_OBSERVER:
+	if role_id == KnowledgeStore.ROLE_QM:
+		selected_room_id = world_state.get_primary_warehouse_room()
+		selected_eq_id = ""
+	elif role_id == KnowledgeStore.ROLE_ENG or role_id == KnowledgeStore.ROLE_OBSERVER:
 		selected_eq_id = fault_eq
 		selected_room_id = str(world_state.equipment.get_instance(fault_eq).get("room_id", ""))
 	else:
@@ -374,7 +381,7 @@ func _build_ui() -> void:
 	tb.add_child(b_back)
 
 	_scenario_opt = OptionButton.new()
-	_scenario_opt.custom_minimum_size = Vector2(210.0, SiloUITheme.btn_h(34.0))
+	_scenario_opt.custom_minimum_size = Vector2(180.0, SiloUITheme.btn_h(34.0))
 	_scenario_opt.clip_text = true
 	_scenario_opt.tooltip_text = "Switch between any data-driven Silo scenario (including custom scenarios authored in SiloWorkbench)."
 	_scenario_opt.add_theme_font_override("font", SiloUITheme.sans_bold())
@@ -390,7 +397,7 @@ func _build_ui() -> void:
 	tb.add_child(_scenario_opt)
 	_refresh_scenario_picker()
 
-	_eng_role_btn = SiloUITheme.make_btn("ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play as Chief Engineer (Breakers, Standing Policies, Porter Spine Hauls & Workbench).", "parts")
+	_eng_role_btn = SiloUITheme.make_btn("ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play as Chief Engineer (Breakers, Water Valves, Standing Policies & Workbench).", "parts")
 	_eng_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_ENG))
 	tb.add_child(_eng_role_btn)
 
@@ -398,7 +405,11 @@ func _build_ui() -> void:
 	_it_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_IT))
 	tb.add_child(_it_role_btn)
 
-	_obs_role_btn = SiloUITheme.make_btn("OBSERVER AI", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering AI solve this silo live.", "population")
+	_qm_role_btn = SiloUITheme.make_btn("QUARTERMASTER", QuartermasterPanelBuilder.COL_QM_GOLD, 36.0, SiloUITheme.FS_META, "Play as Quartermaster (Supply & Logistics: Porter Spine Squads, Workshop Crafting & Reserve Quotas).", "item_part_seal")
+	_qm_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_QM))
+	tb.add_child(_qm_role_btn)
+
+	_obs_role_btn = SiloUITheme.make_btn("OBSERVER", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering + Quartermaster AI solve this silo live.", "population")
 	_obs_role_btn.pressed.connect(func() -> void: _on_role_button_pressed(KnowledgeStore.ROLE_OBSERVER))
 	tb.add_child(_obs_role_btn)
 
@@ -521,13 +532,13 @@ func _build_ui() -> void:
 	_level_rail.add_theme_constant_override("separation", 4)
 	root.add_child(_level_rail)
 
-	# Bottom Strategic Lens Bar (F1 Normal, F2 Power, F3 Air, F5 Data)
+	# Bottom Strategic Lens Bar (F1 Normal, F2 Power, F3 Air, F4 Water, F5 Data, F6 Heat)
 	var lens_panel := PanelContainer.new()
 	lens_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	lens_panel.offset_left = 14.0
 	lens_panel.offset_bottom = -14.0
 	lens_panel.offset_top = -(SiloUITheme.btn_h(40.0) + 28.0)
-	lens_panel.offset_right = 590.0
+	lens_panel.offset_right = 820.0
 	lens_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 4, 8, 6))
 	root.add_child(lens_panel)
 
@@ -538,7 +549,9 @@ func _build_ui() -> void:
 		["normal", "F1 NORMAL", ""],
 		["power", "F2 POWER", "power"],
 		["air", "F3 AIR", "habitat"],
+		["water", "F4 WATER", "water"],
 		["data", "F5 DATA", "monitor"],
+		["heat", "F6 HEAT", "unrest"],
 	]:
 		var lid := str(spec[0])
 		var lb := SiloUITheme.make_btn(str(spec[1]), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "", str(spec[2]))
@@ -670,31 +683,55 @@ func _rebuild_cutaway(reset_camera: bool = false) -> void:
 func _apply_lens(lens_id: String) -> void:
 	active_lens = lens_id
 	var is_it := world_state != null and world_state.active_role_id == KnowledgeStore.ROLE_IT
+	var is_qm := world_state != null and world_state.active_role_id == KnowledgeStore.ROLE_QM
+	var has_h2o := world_state != null and world_state.fluid_net.has_water_network
 	match lens_id:
 		"normal":
 			_net_overlay.show_power_graph = false
 			_net_overlay.show_data_graph = false
 			_net_overlay.show_air_overlay = false
+			_net_overlay.show_water_graph = false
+			_net_overlay.show_thermal_overlay = false
 		"power":
 			_net_overlay.show_power_graph = true
 			_net_overlay.show_data_graph = false
 			_net_overlay.show_air_overlay = true
+			_net_overlay.show_water_graph = false
+			_net_overlay.show_thermal_overlay = false
 		"air":
 			_net_overlay.show_power_graph = false
 			_net_overlay.show_data_graph = false
 			_net_overlay.show_air_overlay = true
+			_net_overlay.show_water_graph = false
+			_net_overlay.show_thermal_overlay = false
+		"water":
+			_net_overlay.show_power_graph = false
+			_net_overlay.show_data_graph = false
+			_net_overlay.show_air_overlay = false
+			_net_overlay.show_water_graph = true
+			_net_overlay.show_thermal_overlay = false
 		"data":
 			_net_overlay.show_power_graph = false
 			_net_overlay.show_data_graph = true
 			_net_overlay.show_air_overlay = true
+			_net_overlay.show_water_graph = false
+			_net_overlay.show_thermal_overlay = false
+		"heat":
+			_net_overlay.show_power_graph = false
+			_net_overlay.show_data_graph = false
+			_net_overlay.show_air_overlay = false
+			_net_overlay.show_water_graph = false
+			_net_overlay.show_thermal_overlay = true
 		_:
-			_net_overlay.show_power_graph = not is_it
+			_net_overlay.show_power_graph = (not is_it) and (not (is_qm and has_h2o))
 			_net_overlay.show_data_graph = is_it
-			_net_overlay.show_air_overlay = true
+			_net_overlay.show_air_overlay = not (is_qm and has_h2o)
+			_net_overlay.show_water_graph = is_qm and has_h2o
+			_net_overlay.show_thermal_overlay = false
 	_net_overlay.queue_redraw()
 	for lid in _lens_btns.keys():
 		var b: Button = _lens_btns[lid]
-		var active := (str(lid) == lens_id) or (lens_id == "role_default" and ((str(lid) == "data" and is_it) or (str(lid) == "power" and not is_it)))
+		var active := (str(lid) == lens_id) or (lens_id == "role_default" and ((str(lid) == "data" and is_it) or (str(lid) == "water" and is_qm and has_h2o) or (str(lid) == "power" and not is_it and not (is_qm and has_h2o))))
 		b.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if active else Color(0.76, 0.80, 0.84, 1.0)
 
 
@@ -751,6 +788,8 @@ func _sync_role_buttons() -> void:
 	_refresh_scenario_picker()
 	_eng_role_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.24) if r == KnowledgeStore.ROLE_ENG else Color(0.68, 0.72, 0.76, 1.0)
 	_it_role_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.24) if r == KnowledgeStore.ROLE_IT else Color(0.68, 0.72, 0.76, 1.0)
+	if _qm_role_btn != null:
+		_qm_role_btn.modulate = QuartermasterPanelBuilder.COL_QM_GOLD.lightened(0.20) if r == KnowledgeStore.ROLE_QM else Color(0.68, 0.72, 0.76, 1.0)
 	if _obs_role_btn != null:
 		_obs_role_btn.modulate = SiloUITheme.COL_OK.lightened(0.24) if r == KnowledgeStore.ROLE_OBSERVER else Color(0.68, 0.72, 0.76, 1.0)
 
@@ -863,8 +902,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_apply_lens("power")
 		elif ke.keycode == KEY_F3:
 			_apply_lens("air")
+		elif ke.keycode == KEY_F4:
+			_apply_lens("water")
 		elif ke.keycode == KEY_F5:
 			_apply_lens("data")
+		elif ke.keycode == KEY_F6:
+			_apply_lens("heat")
 
 	if _workbench_modal.visible:
 		return

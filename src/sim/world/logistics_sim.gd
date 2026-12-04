@@ -22,8 +22,9 @@ const REPAIR_WORK_DURATION_S := 2.0
 var containers: Dictionary = {} # room_id -> {max_slots: int, items: Dictionary, reserved: Dictionary}
 var room_order: Array[String] = []
 var initial_totals: Dictionary = {} # item_id -> int
-var produced_items: Dictionary = {} # item_id -> int (Foundry manufacturing, tracked for exact conservation)
+var produced_items: Dictionary = {} # item_id -> int (Foundry/Workshop crafting, tracked for exact conservation)
 var consumed_in_repairs: Dictionary = {} # item_id -> int
+var consumed_in_crafting: Dictionary = {} # item_id -> int (Quartermaster crafting inputs, tracked for exact conservation)
 var jobs: Array[Dictionary] = []
 var next_job_id: int = 1
 var completed_hauls: int = 0
@@ -41,6 +42,7 @@ func configure(blueprint: Dictionary, p_room_order: Array[String]) -> void:
 	initial_totals.clear()
 	produced_items.clear()
 	consumed_in_repairs.clear()
+	consumed_in_crafting.clear()
 	jobs.clear()
 	next_job_id = 1
 	completed_hauls = 0
@@ -141,8 +143,34 @@ func produce_item(room_id: String, item_id: String, qty: int = 1) -> bool:
 	return true
 
 
+func consume_items_for_crafting(item_id: String, qty: int = 1, prefer_room_id: String = "") -> bool:
+	## Strictly consumes qty of item_id from prefer_room_id / available warehouse containers for Workshop crafting!
+	if qty <= 0 or item_id.is_empty() or get_silo_available(item_id) < qty:
+		return false
+	var remaining := qty
+	var order_rids: Array[String] = []
+	if not prefer_room_id.is_empty() and containers.has(prefer_room_id):
+		order_rids.append(prefer_room_id)
+	for rid in room_order:
+		if rid not in order_rids:
+			order_rids.append(rid)
+	for rid in order_rids:
+		if remaining <= 0:
+			break
+		var avail := get_room_available(rid, item_id)
+		if avail <= 0:
+			continue
+		var take := mini(avail, remaining)
+		var items: Dictionary = containers[rid]["items"]
+		items[item_id] = maxi(0, int(items.get(item_id, 0)) - take)
+		remaining -= take
+	consumed_in_crafting[item_id] = int(consumed_in_crafting.get(item_id, 0)) + qty
+	inventory_dirty = true
+	return true
+
+
 func verify_conservation(dwellers: DwellerStore) -> Dictionary:
-	## Verifies total_current + consumed_in_repairs == initial_totals + produced_items for every tracked item!
+	## Verifies total_current + consumed_in_repairs + consumed_in_crafting == initial_totals + produced_items for every tracked item!
 	var mismatches: Array[String] = []
 	var all_keys: Dictionary = {}
 	for k in initial_totals.keys():
@@ -153,7 +181,7 @@ func verify_conservation(dwellers: DwellerStore) -> Dictionary:
 		var init_q := int(initial_totals.get(item_id, 0))
 		var prod_q := int(produced_items.get(item_id, 0))
 		var live_q := get_total_item_count(str(item_id), dwellers)
-		var used_q := int(consumed_in_repairs.get(item_id, 0))
+		var used_q := int(consumed_in_repairs.get(item_id, 0)) + int(consumed_in_crafting.get(item_id, 0))
 		if live_q + used_q != init_q + prod_q:
 			mismatches.append("%s: live(%d)+used(%d)!=init(%d)+prod(%d)" % [str(item_id), live_q, used_q, init_q, prod_q])
 	return {"ok": mismatches.is_empty(), "mismatches": mismatches}
@@ -444,6 +472,10 @@ func _step_haul_job(ws: WorldState, job: Dictionary, sim_dt: float) -> void:
 			)
 	elif st == ST_HAULING:
 		d.set_worker_destination(wid, dst_rid)
+		if ws.quartermaster != null and d.current_room_idx[wid] != d.target_room_idx[wid]:
+			var spd_m := ws.quartermaster.get_haul_speed_multiplier(item_id)
+			if spd_m > 1.02 and d.travel_progress[wid] < 0.98:
+				d.travel_progress[wid] = minf(0.99, d.travel_progress[wid] + (spd_m - 1.0) * 0.04 * sim_dt)
 		if d.get_worker_room_id(wid) == dst_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:
 			# Physical dropoff into destination room container!
 			var qty := int(d.carrying_qty[wid])
@@ -694,6 +726,7 @@ func to_dict() -> Dictionary:
 		"initial_totals": initial_totals.duplicate(true),
 		"produced_items": produced_items.duplicate(true),
 		"consumed_in_repairs": consumed_in_repairs.duplicate(true),
+		"consumed_in_crafting": consumed_in_crafting.duplicate(true),
 		"jobs": jobs.duplicate(true),
 		"next_job_id": next_job_id,
 		"completed_hauls": completed_hauls,
@@ -711,6 +744,7 @@ func from_dict(data: Dictionary) -> void:
 	initial_totals = (data.get("initial_totals", {}) as Dictionary).duplicate(true)
 	produced_items = (data.get("produced_items", {}) as Dictionary).duplicate(true)
 	consumed_in_repairs = (data.get("consumed_in_repairs", {}) as Dictionary).duplicate(true)
+	consumed_in_crafting = (data.get("consumed_in_crafting", {}) as Dictionary).duplicate(true)
 	jobs.clear()
 	for j in data.get("jobs", []):
 		if j is Dictionary:

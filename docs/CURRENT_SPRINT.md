@@ -1,21 +1,44 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-6 (Phase P5)  — Silo Architect Mode & Observer Survival Laboratory (LOCKED — HUMAN FUN GATE #2 PASSED)
-NEXT SPRINT:   V3-7 (Phase P6A) — Water Pressure Graph, Thermal Zones & Quartermaster Role #3 Evaluation
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 + V3-5 2d90768 / PR #15)
+ACTIVE SPRINT: V3-7 (Phase P6A) — Water Pressure Graph, Thermal Zones & Playable Role #3 Quartermaster Evaluation (AUTOMATED GATES PASSED — PR OPENED, HUMAN FUN GATE QUEUED FOR MORNING REVIEW)
+NEXT SPRINT:   V3-8 (Phase P6B) — Steam Deck / Android Touch Polish, Balance Tuning & v3.0 RC1 Hardening
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 + V3-5 2d90768 + V3-6 2a42dc1 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-6 spent 1 / 1 AI generation (`room_modular_shell` Style-A neutral concrete bay shell; 74/74 `--validate-only PASS`, 11/11 `--sync-catalog-anchors PASS`)
-TESTS:         876 passed, 0 failed across 21 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 Architect/Observer/Fork tests; 0 script errors)
-AUTO UAT:      126 passed, 0 failed across S0-S9 + V3-1..V3-6 live-scene UAT suites (`builds/uat_report_latest.txt`)
+ART QUOTA:     V3-7 spent 1 / 1 AI generation (`props_fluid_thermal_logistics_sheet` 3x2 Style-A water/thermal/workshop sheet; 80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         938 passed, 0 failed across 22 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 + 49 V3-6 + 62 V3-7 Fluid/Thermal/Quartermaster tests; 0 script errors)
+AUTO UAT:      130 passed, 0 failed across S0-S9 + V3-1..V3-7 live-scene UAT suites (`builds/uat_report_latest.txt`)
 ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.076 ms (legacy) / 1.383 ms (31-room systemic SILO-09, < 2.500 ms budget)
-SIGN-OFF:      PASSED — Owner Approved Human Fun Gate #2; Locking V3-6 & Advancing to V3-7 (Water Graph, Thermal/O2 Zones & Quartermaster Role #3)
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 0.999 ms (legacy) / 1.470 ms (31-room systemic SILO-09, < 2.500 ms budget)
+SIGN-OFF:      Automated Gates PASSED — V3-7 PR Opened Under Autonomous Overnight Authorization (Human Quartermaster Fun Gate Queued for Owner Morning Review)
 ```
 
 ---
 
-## Completed Sprint: `V3-6` (Phase P5) — Silo Architect Mode & Observer Survival Laboratory *(LOCKED — HUMAN FUN GATE #2 PASSED)*
+## Active Sprint: `V3-7` (Phase P6A) — Water Pressure Graph, Thermal Zones & Playable Role #3 Quartermaster Evaluation *(AWAITING OWNER FUN GATE SIGN-OFF)*
+
+### Completed Deliverables
+- [x] **Style-A Water, Thermal & Workshop Prop Sheet (`1 / 1` Quota, `assets/props/prop_*`, `art/manifest.json`, `tools/art_pipeline/compile_assets.py`, `data/equipment_catalog.json`):**
+  - Generated, compiled, validated (`80/80` `--validate-only PASS`, `20/20` `--sync-catalog-anchors PASS`), and visually inspected 6 new Style-A cutaway props (`prop_water_filter_bank`, `prop_heat_exchanger`, `prop_steam_vent_manifold`, `prop_parts_lathe`, `prop_cargo_dispatch_desk`, `prop_ration_dispenser`) anchored to `room_deep_pump_station.png`, added aqua-blue `"water"` port support to `compile_assets.py`, and wired `V3-5` reserve props (`prop_manifold_valve`, `prop_pressure_cistern`, `prop_coolant_unit`) + `prop_water_pump_skid` into `data/equipment_catalog.json` (`20` total equipment definitions).
+- [x] **Deterministic `O(V + E)` `FluidNetworkSim` Water Pressure Graph (`src/sim/world/fluid_network_sim.gd`, `equipment_store.gd`, `blueprint_schema.gd`, `topology_validator.gd`, `blueprint_service.gd`):**
+  - Implemented directed pipe islands with strict L/min supply conservation, powered pump pressure, pressurized reserve cistern buffer discharge & surplus refill, Dual-Stage filtration purity (`68%` raw -> `98%` filtered / `52%` failed membrane), real failed-seal leaks, and Chief Engineer `CMD_TOGGLE_FLUID_VALVE` branch isolation.
+- [x] **Room-Zone Heat (`temp_c`) & O2/CO2 Exchange (`src/sim/world/room_atmosphere_sim.gd`):**
+  - Extended packed-array `O(R + D)` `RoomAtmosphereSim` with per-room temperature (`°C`), O2 (`%`), and CO2 (`ppm`) driven by equipment `heat_output_kw`, water-cooled `cooling_kw`, and occupancy, with locked blast doors hermetically isolating heat and gas across bays (zero per-tile CFD).
+- [x] **Playable Role #3 — Quartermaster (Supply & Logistics) (`src/sim/ops/quartermaster_ops.gd`, `src/ui/quartermaster_panel_builder.gd`, `role_slice_panel.gd`, `knowledge_store.gd`, `dept_ai_controller.gd`, `logistics_sim.gd`, `world_state.gd`, `save_manager_v2.gd`):**
+  - Added `KnowledgeStore.ROLE_QM` with strict `CommandBus` authority isolation (`CMD_QM_SET_RESERVE_QUOTA`, `CMD_QM_ASSIGN_SQUAD`, `CMD_QM_SET_PRIORITY_LANE`, `CMD_QM_CRAFT_ITEM`, `CMD_QM_DISPATCH_RATIONS`, zero state delta on unauthorized cross-role commands), epistemic no-leak protection, powered Workshop Fabrication Lathe crafting (`scrap_stock` -> spare parts with strict discrete item conservation), Spine Porter squads & priority lanes (`Balanced`, `Parts Express`, `Rations Relief`, `Medical Urgent`), Ration Relief dispatches, 3-role AI cooperation, `enter_role_from_observer(ROLE_QM)`, and bit-exact `SaveManager` v2 reload (including `_fill_room_buffers()` fix for mid-blackout reloads).
+- [x] **Cutaway Lenses, Architect `WIRE H2O`, Observer Lab Integration & Showcase Scenario (`src/game/network_graph_overlay.gd`, `vertical_slice_stage.gd`, `silo_architect_stage.gd`, `architect_panel.gd`, `observer_lab_panel.gd`, `hud_overlays.gd`, `data/blueprints/hydro_thermal_07.json`, `data/scenarios/hydro_thermal_07.json`):**
+  - Added `F4 WATER` pipe/purity/leak cutaway overlay and `F6 HEAT` thermal/O2/CO2 room overlay (with non-overlapping pill stacking in Observer Lab), `WIRE H2O` wiring tool in Silo Architect, Water/Thermal metrics in `SurvivalReport`, `ENTER AS QUARTERMASTER` in Architect & Observer Lab, a direct `MODE [M]` launch button, and the 10-room, 5-level, zero-lift **Hydro-Thermal Depot 07** showcase (`0` errors / `0` warnings, Seed `7070`, `default_role: "quartermaster"`).
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_7_fluid_thermal_quartermaster.gd`, `tools/uat_runner.gd`):**
+  - Added `62` `V3-7` tests (`938/938` across `22` suites, `0` failed, `0` script errors) + `4` live-scene `V3-7` UAT checks (`130/130` PASS) and visually verified 4 live Vulkan `1600×900` captures (`builds/qa_v3_7/01..04*.png`).
+
+### Verification Split & Known Issues
+- **Automated Regression, Blueprint CLI Validate, Art Validation/Sync, Vulkan Visual QA & Live-Scene UAT:** **PASSED** (`938/938` tests across `22` suites, `130/130` UAT, `80/80` art `--validate-only`, `20/20` `--sync-catalog-anchors`, all 4 shipped blueprints CLI-validated `0/0`, `1,200`-dweller `0.999 ms` legacy / `1.470 ms` 31-room systemic, `0` bare global `rand*`, `0` audio references, `0` hardcoded SILO-09 room IDs, `1 / 1` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop — QUARTERMASTER ROLE #3 15-MIN FUN GATE):** **QUEUED FOR OWNER MORNING REVIEW** — Committed & PR'd cleanly on stacked branch `feat/v3-7-fluid-thermal-quartermaster` under explicit overnight autonomous `/goal` instruction while preserving separate human fun-gate sign-off.
+
+---
+
+## Completed Sprint: `V3-6` (Phase P5) — Silo Architect Mode & Observer Survival Laboratory *(LOCKED — HUMAN FUN GATE #2 PASSED, commit `2a42dc1`, PR `#15`)*
 
 ### Completed Deliverables
 - [x] **Style-A Neutral Concrete Bay Shell Art (`1 / 1` Quota, `assets/rooms/shared/room_modular_shell.*`, `art/manifest.json`, `src/sim/blueprint/blueprint_schema.gd`):**

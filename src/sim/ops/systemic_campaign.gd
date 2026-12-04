@@ -176,11 +176,39 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 
 	if role == KnowledgeStore.ROLE_OBSERVER:
 		return {
-			"headline": "AUTONOMOUS OBSERVER — WATCH BOTH AI HEADS CO-OPERATE",
-			"next_step": "IT AI: %s  |  Eng AI: %s" % [ws.dept_ai.it_status_text, ws.dept_ai.eng_status_text],
+			"headline": "AUTONOMOUS OBSERVER — WATCH ALL DEPARTMENTS CO-OPERATE",
+			"next_step": "IT: %s  |  Eng: %s  |  QM: %s" % [ws.dept_ai.it_status_text, ws.dept_ai.eng_status_text, ws.dept_ai.qm_status_text],
 			"focus_room_id": fault_room,
 			"focus_eq_id": fault_eq,
 			"severity": "intel",
+		}
+
+	if role == KnowledgeStore.ROLE_QM:
+		var reqs := ws.quartermaster.get_open_requisitions(ws)
+		if not reqs.is_empty():
+			var r0: Dictionary = reqs[0]
+			var r_kind := str(r0.get("kind", ""))
+			if r_kind == "repair_part":
+				return {
+					"headline": "REQUISITION: SEND %s TO %s" % [str(r0["item_name"]).to_upper(), str(r0["room_name"]).to_upper()],
+					"next_step": "Engineering AI needs %s on site. Set Parts Express lane and click DISPATCH HAUL (or craft more from Scrap Stock) in the right panel." % str(r0["item_name"]),
+					"focus_room_id": str(r0["room_id"]),
+					"focus_eq_id": "",
+					"severity": "warn",
+				}
+			return {
+				"headline": "LOW WAREHOUSE RESERVE: %s" % str(r0["item_name"]).to_upper(),
+				"next_step": "Click CRAFT %s in the Workshop card to turn Reclaimed Scrap into spare parts." % str(r0["item_name"]).to_upper(),
+				"focus_room_id": str(r0["room_id"]),
+				"focus_eq_id": "",
+				"severity": "warn",
+			}
+		return {
+			"headline": "SUPPLY LINES STEADY — MANAGE SQUADS & WORKSHOP",
+			"next_step": "Balance Porter Spine squads, craft spare parts from Reclaimed Scrap, or dispatch Ration Relief crates to lower civil unrest.",
+			"focus_room_id": ws.get_primary_warehouse_room(),
+			"focus_eq_id": "",
+			"severity": "ok",
 		}
 
 	if role == KnowledgeStore.ROLE_IT:

@@ -127,6 +127,7 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 	if not _built or ws == null or not ws.blueprint_mode:
 		return
 	var is_it := ws.active_role_id == KnowledgeStore.ROLE_IT
+	var is_qm := ws.active_role_id == KnowledgeStore.ROLE_QM
 	var is_obs := ws.active_role_id == KnowledgeStore.ROLE_OBSERVER
 	var camp_line := ""
 	if ws.sys_campaign.enabled:
@@ -173,18 +174,38 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			SiloUITheme.bb_kv("Eng Trust", "%d%%" % int(round(ws.knowledge.eng_trust_in_it)), SiloUITheme.metric_hex(ws.knowledge.eng_trust_in_it, true)),
 			camp_line,
 		]
+	elif is_qm:
+		_hdr_lbl.text = "QUARTERMASTER // SUPPLY & LOGISTICS"
+		_hdr_lbl.add_theme_color_override("font_color", QuartermasterPanelBuilder.COL_QM_GOLD)
+		_role_banner.text = "Your Job: Keep Spine Porter squads moving, fabricate spare parts from Scrap Stock, fulfill Engineering requisitions, and prevent shortages."
+		var qseals := ws.logistics.get_silo_stored("part_seal")
+		var qrelays := ws.logistics.get_silo_stored("part_relay")
+		var qcoils := ws.logistics.get_silo_stored("part_coil")
+		var qscrap := ws.logistics.get_silo_stored("scrap_stock")
+		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s%s" % [
+			SiloUITheme.bb_icon("item_part_seal", 15, QuartermasterPanelBuilder.HEX_QM_GOLD),
+			SiloUITheme.bb_kv("Spares", "%dS · %dR · %dC" % [qseals, qrelays, qcoils], SiloUITheme.HEX_PROSE),
+			SiloUITheme.bb_icon("item_scrap_stock", 15, QuartermasterPanelBuilder.HEX_QM_GOLD),
+			SiloUITheme.bb_kv("Scrap", "%d" % qscrap, QuartermasterPanelBuilder.HEX_QM_GOLD),
+			SiloUITheme.bb_icon("rations", 15, SiloUITheme.metric_hex(ws.habitat.rations_pct, true)),
+			SiloUITheme.bb_kv("Rations", "%d%%" % int(round(ws.habitat.rations_pct)), SiloUITheme.metric_hex(ws.habitat.rations_pct, true)),
+			SiloUITheme.bb_icon("population", 15, SiloUITheme.metric_hex(ws.quartermaster.qm_standing, true)),
+			SiloUITheme.bb_kv("Standing", "%d%%" % int(round(ws.quartermaster.qm_standing)), SiloUITheme.metric_hex(ws.quartermaster.qm_standing, true)),
+			camp_line,
+		]
 	else:
 		_hdr_lbl.text = "CHIEF ENGINEER // GRID & MACHINERY"
 		_hdr_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
-		_role_banner.text = "Your Job: Send Porters down the Spine with spare parts, fix broken machines in the Workbench, reset tripped breakers, or enable Standing Policies."
+		_role_banner.text = "Your Job: Send Porters down the Spine with spare parts, fix broken machines in the Workbench, reset tripped breakers, or isolate leaking water valves."
 		var seals := ws.logistics.get_silo_stored("part_seal")
 		var relays := ws.logistics.get_silo_stored("part_relay")
 		var coils := ws.logistics.get_silo_stored("part_coil")
+		var env_extra := " · H2O %d%% · %.0f°C" % [int(round(ws.fluid_net.avg_water_pressure_pct)), ws.atmosphere.max_temp_c] if ws.fluid_net.has_water_network else " · %.0f°C" % ws.atmosphere.max_temp_c
 		_metrics_rt.text = "%s %s  ·  %s %s\n%s %s  ·  %s %s%s" % [
 			SiloUITheme.bb_icon("power", 15, SiloUITheme.HEX_AMBER_HDR),
 			SiloUITheme.bb_kv("Power", "%.0f/%.0f MW" % [ws.power_net.total_supply_mw, ws.power_net.total_demand_mw], SiloUITheme.HEX_OK if ws.power_net.tripped_breakers.is_empty() else SiloUITheme.HEX_CRIT),
 			SiloUITheme.bb_icon("habitat", 15, SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
-			SiloUITheme.bb_kv("Avg Air", "%d%%" % int(round(ws.atmosphere.avg_air_quality_pct)), SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
+			SiloUITheme.bb_kv("Env", "%d%%%s" % [int(round(ws.atmosphere.avg_air_quality_pct)), env_extra], SiloUITheme.metric_hex(ws.atmosphere.avg_air_quality_pct, true)),
 			SiloUITheme.bb_icon("item_part_seal", 15, SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_kv("Spares", "%d Seal · %d Relay · %d Coil" % [seals, relays, coils], SiloUITheme.HEX_PROSE),
 			SiloUITheme.bb_icon("population", 15, SiloUITheme.metric_hex(ws.eng_standing, true)),
@@ -259,10 +280,16 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			" (AUDIT DISCREPANCY!)" if bool(rep.get("discrepancy_found", false)) else "",
 		]
 	if is_obs:
-		_partner_rt.text = "[b]Head of IT AI:[/b] %s\n[b]Chief Engineer AI:[/b] %s%s" % [
+		_partner_rt.text = "[b]Head of IT AI:[/b] %s\n[b]Chief Engineer AI:[/b] %s\n[b]Quartermaster AI:[/b] %s%s" % [
 			ws.dept_ai.it_status_text,
 			ws.dept_ai.eng_status_text,
+			ws.dept_ai.qm_status_text,
 			rep_line,
+		]
+	elif is_qm:
+		_partner_rt.text = "[b]Chief Engineer AI:[/b] %s\n[b]Head of IT AI:[/b] %s" % [
+			ws.dept_ai.eng_status_text,
+			ws.dept_ai.it_status_text,
 		]
 	else:
 		_partner_rt.text = "[b]%s AI:[/b] %s%s" % [
@@ -295,11 +322,25 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		_causal_rt.text = "\n".join(lines)
 
 	var iso_mask := 0
+	var valve_mask := 0
 	for i_eq in range(ws.equipment.order.size()):
-		if bool(ws.equipment.instances[ws.equipment.order[i_eq]].get("isolated", false)):
+		var einst: Dictionary = ws.equipment.instances[ws.equipment.order[i_eq]]
+		if bool(einst.get("isolated", false)):
 			iso_mask |= (1 << (i_eq % 30))
+		if str(einst.get("water_role", "none")) == "valve" and bool(einst.get("valve_open", true)):
+			valve_mask |= (1 << (i_eq % 30))
 
-	var rkey := "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s" % [
+	var qm_sig := "%s|%d|%d|%d|%d" % [
+		ws.quartermaster.priority_lane,
+		ws.quartermaster.craft_queue.size(),
+		ws.quartermaster.completed_crafts,
+		ws.logistics.get_silo_stored("scrap_stock"),
+		int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_UPPER, 0)) * 100
+		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_DEEP, 0)) * 10
+		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_RAPID, 0))
+		+ int(ws.quartermaster.reserve_quotas.get("part_seal", 0)) * 1000,
+	]
+	var rkey := "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s" % [
 		ws.active_role_id,
 		selected_eq_id,
 		selected_room_id,
@@ -313,6 +354,8 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		ws.standing_policies.get_enabled_count() * 100 + ws.standing_policies.actions_taken,
 		int(ws.sys_campaign.ticket_01_resolved),
 		iso_mask,
+		valve_mask,
+		qm_sig,
 		ws.sys_campaign.outcome,
 	]
 	if force_rebuild or rkey != _last_refresh_key:
@@ -330,6 +373,14 @@ func _rebuild_role_actions(ws: WorldState, selected_eq_id: String, selected_room
 		return
 	if ws.active_role_id == KnowledgeStore.ROLE_IT:
 		_build_it_cards(ws, selected_eq_id, selected_room_id)
+	elif ws.active_role_id == KnowledgeStore.ROLE_QM:
+		QuartermasterPanelBuilder.build_cards(
+			ws, _disclosure_box, _policy_box, _selection_box,
+			selected_eq_id, selected_room_id,
+			func(c: String, p: Dictionary) -> void: command_requested.emit(c, p),
+			func(s: String, d: String) -> void: focus_haul_route_requested.emit(s, d),
+			func(r: String) -> void: focus_room_requested.emit(r)
+		)
 	else:
 		_build_engineer_cards(ws, selected_eq_id, selected_room_id)
 
@@ -516,6 +567,26 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": cap_b})
 		)
 		qv.add_child(b_br)
+
+	# Water Isolation Valves (V3-7 FluidNetworkSim shutoff controls for Chief Engineer!)
+	for iid_v in ws.equipment.order:
+		var inst_v: Dictionary = ws.equipment.instances[iid_v]
+		if str(inst_v.get("water_role", "none")) != "valve":
+			continue
+		var v_open := bool(inst_v.get("valve_open", true))
+		var v_short := _short_name(str(inst_v["name"]), 28)
+		var b_val := _fit_btn(SiloUITheme.make_btn(
+			"%s: %s" % [v_short.to_upper(), "OPEN" if v_open else "SHUT (ISOLATED)"],
+			SiloUITheme.COL_INTEL if v_open else SiloUITheme.COL_WARN,
+			36.0, SiloUITheme.FS_META,
+			"Toggle this water shutoff valve to isolate downstream pipe leaks or redirect cistern pressure.",
+			"water"
+		))
+		var cap_v := iid_v
+		b_val.pressed.connect(func() -> void:
+			command_requested.emit(WorldState.CMD_TOGGLE_FLUID_VALVE, {"eq_id": cap_v})
+		)
+		qv.add_child(b_val)
 
 	# Prominent 1-click Re-Energize button for any Locked-Out Engineering machine so players never leave a fixed pump OFF!
 	for iid_l in ws.equipment.order:

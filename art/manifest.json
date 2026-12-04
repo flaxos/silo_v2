@@ -451,6 +451,7 @@
           "hitbox_norm": [-0.44, -0.38, 0.88, 0.76],
           "ports": [
             { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, -0.10] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.14] },
             { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.26] }
           ]
         },
@@ -564,6 +565,8 @@
           "floor_y_trim_px": 4,
           "hitbox_norm": [-0.38, -0.38, 0.76, 0.76],
           "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.40, 0.0] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.0] },
             { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.34, -0.24] }
           ]
         },
@@ -573,6 +576,8 @@
           "floor_y_trim_px": 4,
           "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
           "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.42, 0.12] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.42, 0.12] },
             { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.20] }
           ]
         },
@@ -595,6 +600,7 @@
           "hitbox_norm": [-0.42, -0.38, 0.84, 0.76],
           "ports": [
             { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.10] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.16] },
             { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
           ]
         }
@@ -614,6 +620,100 @@
       "normal_strength": 2.4,
       "emission_threshold": 0.72,
       "prompt_subject": "an empty, clean modular subterranean concrete-and-steel utility bay shell ready for custom machinery installation, featuring broad weathered poured-concrete structural arches along the rear wall, flat reinforced steel grated floor slab with bolted anchor rails, exposed overhead utility cable trays and empty mounting brackets, two caged warm sodium-amber overhead work lamps, vertical steel bulkhead piers on left and right, and a wide open unobstructed center floor with NO large machines, NO desks, NO crates, and NO people"
+    },
+    {
+      "id": "props_fluid_thermal_logistics_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_fluid_thermal_logistics_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "prop_water_filter_bank",
+        "prop_heat_exchanger",
+        "prop_steam_vent_manifold",
+        "prop_parts_lathe",
+        "prop_cargo_dispatch_desk",
+        "prop_ration_dispenser"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "cell_inset_px": 2,
+      "center_in_frame": true,
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_water_filter_bank": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.44, 0.88, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.34] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.42, -0.10] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.42, -0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.32] }
+          ]
+        },
+        "prop_heat_exchanger": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.32] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.22] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.22] }
+          ]
+        },
+        "prop_steam_vent_manifold": {
+          "footprint_tiles": [2, 2],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.38, -0.36, 0.76, 0.72],
+          "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.40, 0.0] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.0] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.30] }
+          ]
+        },
+        "prop_parts_lathe": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, 0.16] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.18] }
+          ]
+        },
+        "prop_cargo_dispatch_desk": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.24] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.20] }
+          ]
+        },
+        "prop_ration_dispenser": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.38, 0.88, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.20] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.22] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        }
+      },
+      "prompt_items": "V3-7 3x2 sheet: dual-stage water filtration bank, ribbed subterranean thermal heat exchanger tower, twin-wheel pressure relief valve manifold, industrial parts fabrication lathe, quartermaster cargo dispatch console, potable water and ration bottling station"
     }
   ]
 }

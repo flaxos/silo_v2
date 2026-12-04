@@ -75,6 +75,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_5()
 	# V3-6 UAT suite exercises player-facing Silo Architect Mode, 1x-20x Observer Survival Lab, Multi-Seed Compare & Checkpoint-Forked Role Entry (Human Fun Gate #2)!
 	await _run_uat_v3_6()
+	# V3-7 UAT suite exercises FluidNetworkSim Water Pressure Graph, RoomAtmosphere Thermal/O2 Zones & Playable Role #3 Quartermaster on Hydro-Thermal Depot 07!
+	await _run_uat_v3_7()
 	_finish(report_path)
 
 
@@ -1827,6 +1829,83 @@ func _run_uat_v3_6() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(cp_path))
 	if not entry_path.is_empty():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(entry_path))
+
+
+func _run_uat_v3_7() -> void:
+	_log("\n--- UAT SUITE V3-7: Water Pressure Graph, Thermal Zones & Quartermaster Role #3 ---")
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Auto-discover Hydro-Thermal Depot 07, boot as Quartermaster, verify F4 Water + F6 Heat lenses & zero right-edge clip!
+	var discovered_ht := "res://data/scenarios/hydro_thermal_07.json" in sl._discovered_scenarios
+	sl.start_role_scenario(KnowledgeStore.ROLE_QM, 7070, "res://data/scenarios/hydro_thermal_07.json")
+	await process_frame
+	await process_frame
+	var vp_w := float(sl.get_viewport_rect().size.x)
+	var qm_fits := _all_buttons_within_x(sl._role_panel, vp_w + 1.0) and _all_buttons_within_x(sl._top_bar, vp_w + 1.0)
+	sl._apply_lens("water")
+	var water_lens_ok := sl._net_overlay.show_water_graph and sl.world_state.fluid_net.has_water_network and sl.world_state.fluid_net.active_leak_count >= 1
+	sl._apply_lens("heat")
+	var heat_lens_ok := sl._net_overlay.show_thermal_overlay and sl.world_state.atmosphere.max_temp_c >= 18.0
+	_check(
+		discovered_ht and sl._room_views.size() == 10 and sl.world_state.active_role_id == KnowledgeStore.ROLE_QM and qm_fits and water_lens_ok and heat_lens_ok,
+		"V3-7-HydroThermalBoot",
+		"Hydro-Thermal Depot 07 auto-discovered (10 rooms), Quartermaster Console & top bar fit inside %.0fpx, F4 Water & F6 Heat lenses live" % vp_w
+	)
+
+	# 2. Quartermaster Live Gameplay: Priority Lane, Workshop Crafting, Ration Relief & 3-Role Cooperation!
+	sl._dispatch_cmd(WorldState.CMD_QM_SET_PRIORITY_LANE, {"lane_id": QuartermasterState.LANE_PARTS_EXPRESS})
+	sl._dispatch_cmd(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": "part_seal"})
+	sl._dispatch_cmd(WorldState.CMD_QM_DISPATCH_RATIONS, {"item_id": "crate_rations"})
+	for _i in range(280):
+		sl._process(0.20)
+		if sl.world_state.quartermaster.completed_crafts >= 1 and sl.world_state.quartermaster.ration_deliveries >= 1 and sl.world_state.fluid_net.active_leak_count == 0:
+			break
+	await process_frame
+	var qm_play_ok := sl.world_state.quartermaster.completed_crafts >= 1 and sl.world_state.quartermaster.ration_deliveries >= 1 and sl.world_state.fluid_net.active_leak_count == 0 and bool(sl.world_state.logistics.verify_conservation(sl.world_state.dwellers)["ok"])
+	_check(
+		qm_play_ok,
+		"V3-7-QuartermasterLoop",
+		"Quartermaster crafts Seal on Lathe, dispatches Ration Relief & cooperates with AI IT/Eng to clear water leak (100%% conserved)"
+	)
+
+	# 3. Chief Engineer Live Water Valve Control & Touch/Fonts Audit on Quartermaster + Engineer!
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 7070, "res://data/scenarios/hydro_thermal_07.json")
+	await process_frame
+	sl._dispatch_cmd(WorldState.CMD_TOGGLE_FLUID_VALVE, {"eq_id": "ht_valve_main"})
+	await process_frame
+	var valve_ok := not bool(sl.world_state.equipment.get_instance("ht_valve_main").get("valve_open", true)) and _has_ui_text(sl._role_panel, "SHUT (ISOLATED)")
+	var eng_fits := _all_buttons_within_x(sl._role_panel, vp_w + 1.0)
+	_check(
+		valve_ok and eng_fits,
+		"V3-7-EngWaterValve",
+		"Chief Engineer toggles Main Water Shutoff Valve live via console with zero right-edge clipping"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+	# 4. Touch (>= 48px) & Typography (>= 12px) Audit on Quartermaster Console
+	SiloUITheme.touch_mode = true
+	var sl_t: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl_t)
+	await process_frame
+	sl_t.start_role_scenario(KnowledgeStore.ROLE_QM, 7070, "res://data/scenarios/hydro_thermal_07.json")
+	await process_frame
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl_t._ui_layer, fstats)
+	var touch_ok := sl_t._qm_role_btn.custom_minimum_size.y >= 48.0
+	var no_raw_ids := not _has_ui_text(sl_t._role_panel, "ht_pump") and not _has_ui_text(sl_t._role_panel, "ht_lathe")
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_ok and no_raw_ids and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-7-TouchPlainFonts",
+		"Quartermaster Role #3 UI enforces >=48px Touch targets, plain English (0 raw IDs) & min_font=%dpx" % int(fstats["min_font"])
+	)
+	root.remove_child(sl_t)
+	sl_t.free()
 
 
 func _count_textured_rects(node: Node) -> int:

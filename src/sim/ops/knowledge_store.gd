@@ -10,6 +10,7 @@ extends RefCounted
 
 const ROLE_IT := "it"
 const ROLE_ENG := "engineering"
+const ROLE_QM := "quartermaster"
 const ROLE_OBSERVER := "observer"
 const ROLE_DEV_LAB := "dev_lab"
 const ROLE_ARCHITECT := "architect"
@@ -38,6 +39,7 @@ const MAX_SIGNED_REPORTS := 32
 var beliefs: Dictionary = {
 	ROLE_IT: {},
 	ROLE_ENG: {},
+	ROLE_QM: {},
 }
 var signed_reports: Array[Dictionary] = []
 var informant_intel: Dictionary = {} # room_id -> Dictionary
@@ -51,6 +53,7 @@ func reset() -> void:
 	beliefs = {
 		ROLE_IT: {},
 		ROLE_ENG: {},
+		ROLE_QM: {},
 	}
 	signed_reports.clear()
 	informant_intel.clear()
@@ -175,6 +178,12 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				rrec["is_stale"] = false
 				rrec["observed_at"] = sim_time_s
 				rrec["air_quality_pct"] = float(r.get("air_quality_pct", 100.0))
+				rrec["temp_c"] = float(r.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C))
+				rrec["o2_pct"] = float(r.get("o2_pct", RoomAtmosphereSim.INITIAL_O2_PCT))
+				rrec["co2_ppm"] = float(r.get("co2_ppm", RoomAtmosphereSim.INITIAL_CO2_PPM))
+				rrec["water_pressure_pct"] = float(r.get("water_pressure_pct", 100.0))
+				rrec["water_purity_pct"] = float(r.get("water_purity_pct", 100.0))
+				rrec["water_leak"] = bool(r.get("water_leak", false))
 				rrec["power_state"] = str(r.get("power_state", WorldState.POWER_POWERED))
 				rrec["cctv_online"] = cctv_on
 				rrec["data_online"] = true
@@ -189,6 +198,12 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 					"is_stale": false,
 					"observed_at": sim_time_s,
 					"air_quality_pct": float(r.get("air_quality_pct", 100.0)),
+					"temp_c": float(r.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+					"o2_pct": float(r.get("o2_pct", RoomAtmosphereSim.INITIAL_O2_PCT)),
+					"co2_ppm": float(r.get("co2_ppm", RoomAtmosphereSim.INITIAL_CO2_PPM)),
+					"water_pressure_pct": float(r.get("water_pressure_pct", 100.0)),
+					"water_purity_pct": float(r.get("water_purity_pct", 100.0)),
+					"water_leak": bool(r.get("water_leak", false)),
 					"power_state": str(r.get("power_state", WorldState.POWER_POWERED)),
 					"cctv_online": cctv_on,
 					"data_online": true,
@@ -318,6 +333,12 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 			var errec: Dictionary = eng_map[rid]
 			errec["observed_at"] = sim_time_s
 			errec["air_quality_pct"] = float(r_e.get("air_quality_pct", 100.0))
+			errec["temp_c"] = float(r_e.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C))
+			errec["o2_pct"] = float(r_e.get("o2_pct", RoomAtmosphereSim.INITIAL_O2_PCT))
+			errec["co2_ppm"] = float(r_e.get("co2_ppm", RoomAtmosphereSim.INITIAL_CO2_PPM))
+			errec["water_pressure_pct"] = float(r_e.get("water_pressure_pct", 100.0))
+			errec["water_purity_pct"] = float(r_e.get("water_purity_pct", 100.0))
+			errec["water_leak"] = bool(r_e.get("water_leak", false))
 			errec["power_state"] = str(r_e.get("power_state", WorldState.POWER_POWERED))
 			errec["vent_sealed"] = bool(r_e.get("vent_sealed", false))
 		else:
@@ -330,10 +351,88 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				"is_stale": false,
 				"observed_at": sim_time_s,
 				"air_quality_pct": float(r_e.get("air_quality_pct", 100.0)),
+				"temp_c": float(r_e.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+				"o2_pct": float(r_e.get("o2_pct", RoomAtmosphereSim.INITIAL_O2_PCT)),
+				"co2_ppm": float(r_e.get("co2_ppm", RoomAtmosphereSim.INITIAL_CO2_PPM)),
+				"water_pressure_pct": float(r_e.get("water_pressure_pct", 100.0)),
+				"water_purity_pct": float(r_e.get("water_purity_pct", 100.0)),
+				"water_leak": bool(r_e.get("water_leak", false)),
 				"power_state": str(r_e.get("power_state", WorldState.POWER_POWERED)),
 				"cctv_online": false,
 				"data_online": false,
 				"vent_sealed": bool(r_e.get("vent_sealed", false)),
+			}
+
+	# --- 3. QUARTERMASTER BELIEFS (Live Warehouse/Workshop/Logistics + Coarse Porter Reports — NO secret IT wiretaps or exact uninspected component wear!) ---
+	if not beliefs.has(ROLE_QM):
+		beliefs[ROLE_QM] = {}
+	var qm_map: Dictionary = beliefs[ROLE_QM]
+	if ws.active_role_id != ROLE_QM and not qm_map.is_empty():
+		return
+	for iid in ws.equipment.order:
+		var inst_q: Dictionary = ws.equipment.instances[iid]
+		var rid_q := str(inst_q["room_id"])
+		var is_qm_owned := str(inst_q.get("owner_dept", "")) == ROLE_QM or str(inst_q.get("category", "")) == "logistics"
+		if qm_map.has(iid):
+			var qrec: Dictionary = qm_map[iid]
+			qrec["observed_at"] = sim_time_s
+			qrec["signal_status"] = SIG_LIVE if is_qm_owned else SIG_REPORT
+			qrec["channel"] = CH_VISUAL if is_qm_owned else CH_REPORT
+			qrec["operational_state"] = str(inst_q["operational_state"])
+			qrec["powered_ratio"] = float(inst_q["powered_ratio"])
+			qrec["worst_health_est"] = ws.equipment.get_worst_component_health(iid) if is_qm_owned else -1.0
+			qrec["failed_comp_hint"] = _get_failed_comp_name(inst_q) if is_qm_owned else ""
+		else:
+			qm_map[iid] = {
+				"entity_id": iid,
+				"entity_type": "equipment",
+				"room_id": rid_q,
+				"name": str(inst_q["name"]),
+				"def_id": str(inst_q["def_id"]),
+				"signal_status": SIG_LIVE if is_qm_owned else SIG_REPORT,
+				"channel": CH_VISUAL if is_qm_owned else CH_REPORT,
+				"is_stale": false,
+				"observed_at": sim_time_s,
+				"operational_state": str(inst_q["operational_state"]),
+				"breaker_tripped": false,
+				"breaker_closed": true,
+				"isolated": bool(inst_q["isolated"]),
+				"load_mw": -1.0,
+				"powered_ratio": float(inst_q["powered_ratio"]),
+				"worst_health_est": ws.equipment.get_worst_component_health(iid) if is_qm_owned else -1.0,
+				"sensor_noisy": false,
+				"failed_comp_hint": _get_failed_comp_name(inst_q) if is_qm_owned else "",
+			}
+	for rid in ws.room_order:
+		var r_q: Dictionary = ws.rooms[rid]
+		if qm_map.has(rid):
+			var qrrec: Dictionary = qm_map[rid]
+			qrrec["observed_at"] = sim_time_s
+			qrrec["air_quality_pct"] = float(r_q.get("air_quality_pct", 100.0))
+			qrrec["temp_c"] = float(r_q.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C))
+			qrrec["water_pressure_pct"] = float(r_q.get("water_pressure_pct", 100.0))
+			qrrec["water_purity_pct"] = float(r_q.get("water_purity_pct", 100.0))
+			qrrec["water_leak"] = bool(r_q.get("water_leak", false))
+			qrrec["power_state"] = str(r_q.get("power_state", WorldState.POWER_POWERED))
+			qrrec["vent_sealed"] = bool(r_q.get("vent_sealed", false))
+		else:
+			qm_map[rid] = {
+				"entity_id": rid,
+				"entity_type": "room",
+				"name": str(r_q["name"]),
+				"signal_status": SIG_LIVE,
+				"channel": CH_VISUAL,
+				"is_stale": false,
+				"observed_at": sim_time_s,
+				"air_quality_pct": float(r_q.get("air_quality_pct", 100.0)),
+				"temp_c": float(r_q.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+				"water_pressure_pct": float(r_q.get("water_pressure_pct", 100.0)),
+				"water_purity_pct": float(r_q.get("water_purity_pct", 100.0)),
+				"water_leak": bool(r_q.get("water_leak", false)),
+				"power_state": str(r_q.get("power_state", WorldState.POWER_POWERED)),
+				"cctv_online": false,
+				"data_online": false,
+				"vent_sealed": bool(r_q.get("vent_sealed", false)),
 			}
 
 
@@ -615,6 +714,12 @@ func _build_ground_truth_view(ws: WorldState, role_id: String, entity_id: String
 			"is_stale": false,
 			"observed_at": ws.clock.sim_elapsed_seconds,
 			"air_quality_pct": float(r.get("air_quality_pct", 100.0)),
+			"temp_c": float(r.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+			"o2_pct": float(r.get("o2_pct", RoomAtmosphereSim.INITIAL_O2_PCT)),
+			"co2_ppm": float(r.get("co2_ppm", RoomAtmosphereSim.INITIAL_CO2_PPM)),
+			"water_pressure_pct": float(r.get("water_pressure_pct", 100.0)),
+			"water_purity_pct": float(r.get("water_purity_pct", 100.0)),
+			"water_leak": bool(r.get("water_leak", false)),
 			"power_state": str(r.get("power_state", WorldState.POWER_POWERED)),
 			"cctv_online": bool(r.get("cctv_online", false)),
 			"data_online": bool(r.get("data_online", false)),
@@ -665,6 +770,8 @@ func from_dict(data: Dictionary) -> void:
 			beliefs[ROLE_IT] = {}
 		if not beliefs.has(ROLE_ENG):
 			beliefs[ROLE_ENG] = {}
+		if not beliefs.has(ROLE_QM):
+			beliefs[ROLE_QM] = {}
 	for rep in data.get("signed_reports", []):
 		if rep is Dictionary:
 			signed_reports.append((rep as Dictionary).duplicate(true))

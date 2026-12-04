@@ -121,11 +121,11 @@ static func validate(bp_raw: Dictionary, catalog: EquipmentCatalog, check_disk_a
 			if tpath.is_empty() or not FileAccess.file_exists(tpath):
 				diagnostics.append(_diag(SEV_ERROR, "MISSING_ASSET", iid, rid, "Equipment '%s' (%s) asset missing: '%s'." % [iid, def_id, tpath], "Compile equipment sprites via compile_assets.py."))
 
-	# 5. Network edge validation (power, data)
+	# 5. Network edge validation (power, data, water)
 	var seen_edge_ids: Dictionary = {}
 	var nets: Dictionary = bp.get("networks", {})
 	var power_adj: Dictionary = {} # from_eq -> Array[to_eq]
-	for net_name in ["power", "data"]:
+	for net_name in ["power", "data", "water"]:
 		var edges: Array = nets.get(net_name, [])
 		for edge in edges:
 			if not (edge is Dictionary):

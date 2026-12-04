@@ -4,8 +4,8 @@ extends RefCounted
 ## Zero SceneTree dependencies; shared by ScenarioEditorDrawer, tools/blueprint_cli.gd, and tests.
 
 const CURRENT_SCHEMA_VERSION := "1.0.0"
-const VALID_ROLES := ["engineering", "it", "observer"]
-const ALLOWED_OVERRIDE_CMDS := ["inject_comp_wear", "set_equip_isolated", "toggle_equip_breaker"]
+const VALID_ROLES := ["engineering", "it", "quartermaster", "observer"]
+const ALLOWED_OVERRIDE_CMDS := ["inject_comp_wear", "set_equip_isolated", "toggle_equip_breaker", "toggle_fluid_valve"]
 
 
 static func make_default_scenario(bp: Dictionary, bp_path: String) -> Dictionary:
