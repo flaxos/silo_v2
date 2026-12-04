@@ -20,8 +20,8 @@ func refresh(ws: WorldState) -> void:
 		return
 	var inc := ws.it_ops.active_incident
 	var st := str(inc.get("state", ITOperations.STATE_NONE))
-	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
-	var comp_rid := str(inc.get("competing_room_id", "l09_main_generator_cavern"))
+	var rid := str(inc.get("room_id", ws.resolve_room_tag("water_reservoir")))
+	var comp_rid := str(inc.get("competing_room_id", ws.resolve_room_tag("power_gen")))
 	var cctv_on := bool(ws.get_room(rid).get("cctv_online", true))
 	var has_feed := ws.it_ops.has_room_visual_feed(ws, rid)
 	var l09_cctv := bool(ws.get_room(comp_rid).get("cctv_online", true))
@@ -179,7 +179,7 @@ func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
 	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
 	var is_primary := str(inc.get("kind", ITOperations.KIND_PRIMARY)) == ITOperations.KIND_PRIMARY
 	var st := str(inc.get("state", ITOperations.STATE_NONE))
-	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(inc.get("room_id", ws.resolve_room_tag("water_reservoir")))
 	var lvl := int(ws.get_room(rid).get("level", 6))
 	var border := SiloUITheme.COL_WARN if st == ITOperations.STATE_ACTIVE else (
 		SiloUITheme.COL_CRIT_BORDER if st == ITOperations.STATE_AWAITING_FALLOUT else SiloUITheme.COL_OK
@@ -238,9 +238,9 @@ func _build_incident_brief_card(ws: WorldState, inc: Dictionary) -> void:
 
 func _build_provenance_card(ws: WorldState, inc: Dictionary) -> void:
 	var inc_def: Dictionary = ws.it_ops.get_active_incident_def()
-	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(inc.get("room_id", ws.resolve_room_tag("water_reservoir")))
 	var lvl := int(ws.get_room(rid).get("level", 6))
-	var comp_rid := str(inc.get("competing_room_id", "l09_main_generator_cavern"))
+	var comp_rid := str(inc.get("competing_room_id", ws.resolve_room_tag("power_gen")))
 	var cctv_on := bool(ws.get_room(rid).get("cctv_online", true))
 	var has_feed := ws.it_ops.has_room_visual_feed(ws, rid)
 	var l06_wear := float(ws.habitat.machines.get(rid, {}).get("wear", 0.0))
@@ -296,7 +296,7 @@ func _build_evidence_card(ws: WorldState, inc: Dictionary) -> void:
 	var ops := ws.it_ops
 	var inc_def: Dictionary = ops.get_active_incident_def()
 	var st := str(inc.get("state", ITOperations.STATE_NONE))
-	var rid := str(inc.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(inc.get("room_id", ws.resolve_room_tag("water_reservoir")))
 	var cam_ok := bool(inc.get("camera_badge_checked", false))
 	var inf_ok := bool(inc.get("informant_checked", false))
 	var cctv_on := bool(ws.get_room(rid).get("cctv_online", true))

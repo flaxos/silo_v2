@@ -168,7 +168,7 @@ func execute_set_bias(ws: WorldState, axis: String, mode: int) -> bool:
 	ws.habitat.it_compute -= cost
 	if clamped == HabitatSim.BIAS_A or clamped == HabitatSim.BIAS_B:
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 2.5)), 0.0, 100.0)
-	push_alert(ws.clock.format_label(), "ops", "ALGORITHMIC BIAS UPDATED", "Reweighted %s dispatch logic across Silo terminals." % axis.to_upper(), "l03_it_core")
+	push_alert(ws.clock.format_label(), "ops", "ALGORITHMIC BIAS UPDATED", "Reweighted %s dispatch logic across Silo terminals." % axis.to_upper(), ws.resolve_room_tag("it_core"))
 	return true
 
 

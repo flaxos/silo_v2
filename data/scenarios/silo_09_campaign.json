@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "silo_09_campaign",
+  "title": "SILO-09 — 30-Cycle Systemic Campaign (Ticket #01: L06 Reservoir Pump)",
+  "blueprint_id": "silo_09_canonical",
+  "blueprint_path": "res://data/blueprints/silo_09_canonical.json",
+  "default_seed": 9001,
+  "population": 800,
+  "campaign_cycles": 30,
+  "difficulty": "director",
+  "playable_roles": ["engineering", "it", "observer"],
+  "default_role": "engineering",
+  "ticket_01": {
+    "id": "contested_parts_shipment",
+    "title": "TICKET #01 — L06 RESERVOIR PUMP & SPARE-PARTS DISPATCH",
+    "target_eq_id": "eq_pump_l06",
+    "relay_eq_id": "eq_relay_l06",
+    "divert_eq_id": "eq_gen_main",
+    "required_item_id": "part_seal",
+    "warehouse_room_id": "l04_supply_warehouse"
+  },
+  "initial_overrides": [
+    {
+      "cmd": "inject_comp_wear",
+      "authority": "scenario_init",
+      "payload": { "eq_id": "eq_pump_l06", "comp_id": "impeller_seal", "health": 12.0 }
+    },
+    {
+      "cmd": "inject_comp_wear",
+      "authority": "scenario_init",
+      "payload": { "eq_id": "eq_relay_l06", "comp_id": "signal_repeater", "health": 5.0 }
+    }
+  ],
+  "objectives": {
+    "engineering": ["stabilize_l06_pump_and_breaker", "survive_30_cycles_above_65_air"],
+    "it": ["resolve_l06_reservoir_disclosure", "survive_30_cycles_below_80_suspicion"]
+  }
+}

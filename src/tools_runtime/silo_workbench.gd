@@ -88,8 +88,15 @@ func _ready() -> void:
 
 	_build_ui()
 	_rebuild_cutaway(true)
-	if _equipment_views.has("eq_scrubber_01"):
-		select_equipment("eq_scrubber_01")
+	if not _equipment_views.is_empty():
+		var first_eq := ""
+		for eid in _equipment_views.keys():
+			if str(eid).find("scrubber") != -1 or str(eid).find("pump") != -1:
+				first_eq = str(eid)
+				break
+		if first_eq.is_empty():
+			first_eq = str(_equipment_views.keys()[0])
+		select_equipment(first_eq)
 	_refresh_panel()
 
 
@@ -251,7 +258,7 @@ func exit_test_run() -> void:
 func trigger_demo_seal_fault() -> void:
 	if not test_run_active or world_state == null:
 		return
-	var target_eq := "eq_scrubber_01" if world_state.equipment.instances.has("eq_scrubber_01") else ""
+	var target_eq := world_state.get_primary_fault_target()
 	if target_eq.is_empty():
 		for iid in world_state.equipment.order:
 			if float(world_state.equipment.instances[iid]["air_scrub_output"]) > 0.0:

@@ -45,7 +45,7 @@ func evaluate(ws: WorldState) -> String:
 
 	# 1. Pump / Reactor / Scrubber Critical Wear (>= 70%)
 	var pump_crit := false
-	for rid in ["l06_water_reservoir_tanks", "l09_main_generator_cavern", "l08_air_scrubbers"]:
+	for rid in ws.resolver.get_rooms_with_any_tag(["water_reservoir", "power_gen", "air_scrubber"]):
 		if float(ws.habitat.machines.get(rid, {}).get("wear", 0.0)) >= 70.0:
 			pump_crit = true
 			break
@@ -95,7 +95,7 @@ func evaluate(ws: WorldState) -> String:
 			"warn",
 			"AUTO-PAUSED: %s" % triggered,
 			"Smart Auto-Pause halted clock cleanly for tactical review. Resume anytime with [Space].",
-			"l03_it_core"
+			ws.resolve_room_tag("it_core")
 		)
 	return triggered
 

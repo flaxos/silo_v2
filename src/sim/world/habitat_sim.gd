@@ -54,21 +54,19 @@ var last_compute_regen: float = 0.0
 var last_susp_delta: float = 0.0
 var _cfg_5b: Dictionary = {}
 
-# Priority order for automatic load-shedding brownouts (Deep non-essential drops before Crown/IT)
-const LOAD_SHED_PRIORITY: Array[String] = [
-	"l07_deep_dorms_a", "l08_deep_dorms_b", "l07_deep_mess_hall",
-	"l05_mid_hab_c", "l04_mid_hab_b", "l03_mid_hab_a",
-	"l04_school_apprentices", "l03_mid_canteen", "l04_supply_warehouse",
-	"l02_upper_hab_b", "l01_upper_hab_a", "l01_crown_cafeteria",
-	"l08_foundry_reclamation", "l08_engineering_shop", "l05_agro_farm_atrium",
-	"l08_air_scrubbers", "l06_water_reservoir_tanks", "l03_it_core"
-]
+# Dynamic priority order for automatic load-shedding brownouts (built from room tags in configure())
+var _load_shed_order: Array[String] = []
+var _it_core_room_id: String = ""
+var _power_gen_room_id: String = ""
+var _deep_mess_room_id: String = ""
+var _locked_init_rooms: Dictionary = {}
 
 
 func configure(balance_cfg: Dictionary, rooms: Dictionary) -> void:
 	_cfg_res = balance_cfg.get("resources", {})
 	_cfg_press = balance_cfg.get("pressures", {})
 	_cfg_5b = balance_cfg.get("sprint5b", {})
+	_build_semantic_room_refs(rooms)
 
 	spare_parts = float(_cfg_res.get("starting_parts", 18.0))
 	max_parts = float(_cfg_res.get("max_parts", 60.0))
@@ -184,9 +182,60 @@ func toggle_it_overclock(alert_cb: Callable = Callable()) -> bool:
 			"warn" if it_overclock_enabled else "info",
 			"IT CORE OVERCLOCK %s" % ("ARMED" if it_overclock_enabled else "DISENGAGED"),
 			"Draws surplus grid MW (>= %.0f MW margin) for +35%% Compute throughput at elevated IT Core wear & Suspicion." % float(oc_cfg.get("min_surplus_mw", 6.0)) if it_overclock_enabled else "IT Core servers returned to nominal clock speed.",
-			"l03_it_core"
+			_it_core_room_id
 		)
 	return true
+
+
+func _build_semantic_room_refs(rooms: Dictionary) -> void:
+	_load_shed_order.clear()
+	_it_core_room_id = ""
+	_power_gen_room_id = ""
+	_deep_mess_room_id = ""
+	_locked_init_rooms.clear()
+
+	var by_tag: Dictionary = {}
+	for rid in rooms.keys():
+		var r: Dictionary = rooms[rid]
+		var tags: Array = r.get("tags", [])
+		if tags.is_empty():
+			tags = BlueprintSchema._infer_legacy_tags(r)
+		for t in tags:
+			var ts := str(t)
+			if not by_tag.has(ts):
+				by_tag[ts] = []
+			(by_tag[ts] as Array).append(str(rid))
+		if "locked_init" in tags or "legacy_vault" in tags or "sealed_vault" in tags:
+			_locked_init_rooms[str(rid)] = true
+
+	var first_tag := func(tag: String) -> String:
+		var arr: Array = by_tag.get(tag, [])
+		return str(arr[0]) if not arr.is_empty() else ""
+
+	_it_core_room_id = first_tag.call("it_core")
+	_power_gen_room_id = first_tag.call("power_gen")
+	_deep_mess_room_id = first_tag.call("deep_mess")
+	if _deep_mess_room_id.is_empty():
+		_deep_mess_room_id = first_tag.call("canteen")
+
+	# Canonical load-shed priority order derived purely from semantic tags (Deep dorms -> Mid habs -> Crown -> Critical)!
+	var tag_groups: Array = [
+		["hab_deep", false], ["deep_mess", false],
+		["hab_mid", true], ["school", false], ["mid_canteen", false], ["supply_warehouse", false],
+		["hab_crown", true], ["crown_cafeteria", false],
+		["foundry", false], ["engineering_shop", false], ["agro_farm", false],
+		["air_scrubber", false], ["water_reservoir", false], ["it_core", false],
+	]
+	var seen: Dictionary = {}
+	for spec in tag_groups:
+		var arr: Array = (by_tag.get(str(spec[0]), []) as Array).duplicate()
+		if bool(spec[1]):
+			arr.reverse()
+		for r_id in arr:
+			var rs := str(r_id)
+			if not seen.has(rs):
+				seen[rs] = true
+				_load_shed_order.append(rs)
 
 
 func step(
@@ -262,7 +311,7 @@ func step(
 
 		# Wear ticks steadily when running (scaled gently by Act / Endless generational entropy)
 		var wear_rate := float(m["wear_per_cycle"]) * wear_mult * (0.35 if is_cut else 1.0)
-		if rid == "l03_it_core":
+		if rid == _it_core_room_id:
 			wear_rate *= it_core_wear_mult
 		m["wear"] = clampf(float(m["wear"]) + wear_rate * cycle_dt, 0.0, 100.0)
 
@@ -300,28 +349,31 @@ func step(
 
 	# 3. Apply Power Grid Balance -> Real Visual Room Brownouts & Blackouts!
 	var power_deficit := maxf(0.0, power_demand_mw - power_output_mw)
-	var rooms_to_brownout := int(ceil(power_deficit / 4.2))
-	var rooms_to_blackout := int(maxf(0.0, floor((power_deficit - 16.0) / 6.5)))
+	var rooms_to_brownout := int(ceil(power_deficit / 4.2)) if power_deficit > 0.0 else 0
+	var rooms_to_blackout := int(maxf(0.0, floor((power_deficit - 16.0) / 6.5))) if power_deficit > 16.0 else 0
 
 	# Reset non-override rooms to powered, then shed load down priority list
 	var shed_brown_set: Dictionary = {}
 	var shed_black_set: Dictionary = {}
-	for i in range(LOAD_SHED_PRIORITY.size()):
-		var rid := LOAD_SHED_PRIORITY[i]
-		if i < rooms_to_blackout:
-			shed_black_set[rid] = true
-		elif i < rooms_to_brownout:
-			shed_brown_set[rid] = true
+	if rooms_to_brownout > 0 or rooms_to_blackout > 0:
+		for i in range(_load_shed_order.size()):
+			var rid := _load_shed_order[i]
+			if i < rooms_to_blackout:
+				shed_black_set[rid] = true
+			elif i < rooms_to_brownout:
+				shed_brown_set[rid] = true
 
+	var has_shed := not shed_brown_set.is_empty() or not shed_black_set.is_empty()
 	for rid in room_order:
 		var r: Dictionary = rooms[rid]
+		var cs_r := str(r.get("crisis_state", ""))
 		if bool(r.get("breaker_cut", false)):
 			r["power_state"] = WorldState.POWER_BLACKOUT
-		elif float(r.get("fake_hazard_cycles", 0.0)) > 0.0 or str(r.get("crisis_state", "")) in [VaultAndCrises.CRISIS_RIOT, VaultAndCrises.CRISIS_RAID]:
+		elif float(r.get("fake_hazard_cycles", 0.0)) > 0.0 or cs_r == VaultAndCrises.CRISIS_RIOT or cs_r == VaultAndCrises.CRISIS_RAID:
 			r["power_state"] = WorldState.POWER_EMERGENCY
-		elif shed_black_set.has(rid):
+		elif has_shed and shed_black_set.has(rid):
 			r["power_state"] = WorldState.POWER_BLACKOUT
-		elif shed_brown_set.has(rid):
+		elif has_shed and shed_brown_set.has(rid):
 			r["power_state"] = WorldState.POWER_BROWNOUT
 		elif machines.has(rid) and float(machines[rid]["wear"]) >= 78.0 and float(r.get("spoof_mask_cycles", 0.0)) <= 0.0:
 			r["power_state"] = WorldState.POWER_EMERGENCY
@@ -362,8 +414,8 @@ func step(
 	var grid_margin_mw := power_output_mw - power_demand_mw
 	overclock_active_now = it_overclock_enabled and (grid_margin_mw >= float(oc_cfg.get("min_surplus_mw", 6.0)))
 	var oc_regen_mult := float(oc_cfg.get("compute_regen_mult", 1.35)) if overclock_active_now else 1.0
-	if overclock_active_now and machines.has("l03_it_core"):
-		var it_m: Dictionary = machines["l03_it_core"]
+	if overclock_active_now and not _it_core_room_id.is_empty() and machines.has(_it_core_room_id):
+		var it_m: Dictionary = machines[_it_core_room_id]
 		var extra_wear := float(it_m.get("wear_per_cycle", 1.0)) * wear_mult * maxf(0.0, float(oc_cfg.get("it_core_wear_mult", 1.85)) - 1.0)
 		it_m["wear"] = clampf(float(it_m.get("wear", 0.0)) + extra_wear * cycle_dt, 0.0, 100.0)
 
@@ -391,7 +443,7 @@ func step(
 	var locked_count := 0
 	var cut_count := 0
 	for rid in room_order:
-		if bool(rooms[rid].get("door_locked", false)) and rid not in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]:
+		if bool(rooms[rid].get("door_locked", false)) and not _locked_init_rooms.has(rid):
 			locked_count += 1
 		if bool(rooms[rid].get("breaker_cut", false)):
 			cut_count += 1
@@ -420,10 +472,10 @@ func step(
 	# 8. Check Crisp Failure Gates (Note: >=85% IT Suspicion triggers interactive Security Audit Raid in VaultAndCrises -> OUTCOME_PURGED at 100% raid breach!)
 	if habitat_integrity <= 12.0:
 		outcome = OUTCOME_COLLAPSE
-		alert_cb.call("critical", "SILO LIFE SUPPORT COLLAPSE", "Habitat integrity failed catastrophically across all strata.", "l09_main_generator_cavern")
+		alert_cb.call("critical", "SILO LIFE SUPPORT COLLAPSE", "Habitat integrity failed catastrophically across all strata.", _power_gen_room_id)
 	elif civil_unrest >= 100.0:
 		outcome = OUTCOME_REBELLION
-		alert_cb.call("critical", "OPEN REBELLION ON THE SPINE", "Unrest reached 100% — rioters stormed the upper landings.", "l07_deep_mess_hall")
+		alert_cb.call("critical", "OPEN REBELLION ON THE SPINE", "Unrest reached 100% — rioters stormed the upper landings.", _deep_mess_room_id)
 
 
 func _step_engineering_repairs(cycle_dt: float, rooms: Dictionary, heads: DepartmentHeads, alert_cb: Callable) -> void:

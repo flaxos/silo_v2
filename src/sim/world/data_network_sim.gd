@@ -13,6 +13,8 @@ var room_data_online: Dictionary = {} # room_id -> bool
 var room_cctv_online: Dictionary = {} # room_id -> bool
 var eq_sensor_noisy: Dictionary = {} # eq_id -> bool
 var root_ids: Array[String] = []
+var did_recompute: bool = false
+var _last_state_sig: int = -1
 
 
 func configure(blueprint: Dictionary) -> void:
@@ -25,6 +27,8 @@ func configure(blueprint: Dictionary) -> void:
 	room_cctv_online.clear()
 	eq_sensor_noisy.clear()
 	root_ids.clear()
+	did_recompute = false
+	_last_state_sig = -1
 
 	var nets: Dictionary = blueprint.get("networks", {})
 	for raw_e in nets.get("data", []):
@@ -43,6 +47,25 @@ func configure(blueprint: Dictionary) -> void:
 
 
 func solve(equipment: EquipmentStore, rooms: Dictionary, room_order: Array[String]) -> void:
+	# Fast dirty-signature check: skip full dual-BFS graph solve when no node's power/isolation/fault changed!
+	var sig := edges.size() * 31 + equipment.order.size() * 7
+	for iid in equipment.order:
+		var inst_chk: Dictionary = equipment.instances[iid]
+		var bits := (1 if float(inst_chk.get("powered_ratio", 0.0)) >= 0.45 else 0)
+		bits |= (2 if bool(inst_chk.get("isolated", false)) else 0)
+		var comps_chk: Dictionary = inst_chk["components"]
+		var ci := 2
+		for cid in inst_chk["component_order"]:
+			if str(comps_chk[cid]["fault_state"]) == EquipmentStore.COMP_FAILED:
+				bits |= (1 << ci)
+			ci += 1
+		sig = (sig * 131 + bits + 17) & 0x7FFFFFFF
+	if sig == _last_state_sig and not eq_online.is_empty():
+		did_recompute = false
+		return
+	did_recompute = true
+	_last_state_sig = sig
+
 	eq_online.clear()
 	eq_path.clear()
 	eq_failed_hop.clear()

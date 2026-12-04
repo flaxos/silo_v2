@@ -69,6 +69,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_2()
 	# V3-3 UAT suite tests physical Porter Spine cargo hauls, CrowdRenderer cargo badges, Save v2 mid-haul reload, Observer AI & plain-English UI!
 	await _run_uat_v3_3()
+	# V3-4 UAT suite mounts full 31-room canonical SILO-09 systemic campaign, verifies Ticket #01, Standing Policies, Guided Banner & Touch/Fonts!
+	await _run_uat_v3_4()
 	_finish(report_path)
 
 
@@ -1477,6 +1479,146 @@ func _run_uat_v3_3() -> void:
 	sl.free()
 
 
+func _run_uat_v3_4() -> void:
+	_log("\n--- UAT SUITE V3-4: FULL 31-ROOM SILO-09 SYSTEMIC CAMPAIGN, TICKET #01, STANDING POLICIES & GUIDED CLARITY ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-4-Silo09Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Boot full 31-room SILO-09 Systemic Campaign (Seed 9001, 800 dwellers, 18 machines, 10-level Floor Rail)
+	var bres := sl.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	await process_frame
+	var ws := sl.world_state
+	_check(
+		bool(bres.get("ok", false))
+		and sl._room_views.size() == 31
+		and sl._equipment_views.size() == 18
+		and ws.dwellers.count == 800
+		and sl._level_rail.visible
+		and sl._level_rail.get_child_count() == 11,
+		"V3-4-Silo09Boot",
+		"Full 31-room SILO-09 mounts 31 RoomBayViews, 18 EquipmentNodeViews, 800 dwellers & L01..L10 Floor Rail"
+	)
+
+	# 2. Plain-English Guided Objective Banner + FOCUS BAY camera jump
+	var guide_txt := sl._guide_title_lbl.text + " " + sl._guide_body_lbl.text
+	var guide_clean := sl._guide_panel.visible and guide_txt.find("STEP 1") != -1 and guide_txt.find("eq_") == -1 and guide_txt.find("l06_") == -1
+	sl._guide_focus_btn.pressed.emit()
+	await process_frame
+	_check(
+		guide_clean and sl._camera.target_zoom >= 0.50,
+		"V3-4-GuidedBanner",
+		"Guided Objective Banner renders plain-English Step 1 (zero raw IDs) & FOCUS BAY zooms smoothly to L06"
+	)
+
+	# 3. Standing Policies Live UI Delegation -> autonomous Porter Spine Haul, Pump Repair, Breaker Reset & Ticket #01 Resolved!
+	for pid: String in [StandingPolicies.POLICY_AUTO_HAUL, StandingPolicies.POLICY_AUTO_REPAIR, StandingPolicies.POLICY_AUTO_RESET]:
+		sl._dispatch_cmd(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": pid, "enabled": true})
+	var saw_cargo := false
+	for _t in range(280):
+		sl._process(0.20)
+		if sl._crowd_renderer.last_cargo_count >= 1:
+			saw_cargo = true
+		if ws.sys_campaign.ticket_01_resolved and ws.power_net.tripped_breakers.is_empty():
+			break
+	_check(
+		saw_cargo
+		and ws.sys_campaign.ticket_01_resolved
+		and ws.power_net.tripped_breakers.is_empty()
+		and bool(ws.logistics.verify_conservation(ws.dwellers)["ok"]),
+		"V3-4-StandingPolicies",
+		"Standing Policies autonomously haul SEAL down 10-level Spine, fix L06 Pump, reset breaker & resolve Ticket #01 (conserved)"
+	)
+
+	# 4. Save v2 + Load v2 mid-campaign parity on 31-room SILO-09
+	var uat_s09_save := "user://saves/uat_v3_4_silo09.json"
+	var sig_before := ws.compute_state_signature()
+	var sv_ok := sl.save_slice_snapshot(uat_s09_save)
+	var ld_ok := sl.load_slice_snapshot(uat_s09_save)
+	var sig_after := sl.world_state.compute_state_signature()
+	SaveManager.delete_slot(uat_s09_save)
+	_check(
+		sv_ok and ld_ok and sig_before == sig_after and sl.world_state.standing_policies.get_enabled_count() == 3,
+		"V3-4-SaveV2Silo09",
+		"SaveManager v2 preserves 31-room SILO-09 campaign & Standing Policies with bit-exact signature parity"
+	)
+
+	# 5. Head of IT Ticket #01 Asymmetric Play & Disclosure Viewport-Bounds Check on Full 31-Room SILO-09
+	sl.start_silo09_campaign(KnowledgeStore.ROLE_IT, 9001)
+	await process_frame
+	ws = sl.world_state
+	var blind_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_pump_l06").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	var has_restore_btn := _has_ui_text(sl._role_panel, "RESTORE L06 RESERVOIR DATA RELAY")
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l06"})
+	await process_frame
+	await process_frame
+	var live_ok := str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_pump_l06").get("signal_status", "")) == KnowledgeStore.SIG_LIVE
+	var has_t01_card := _has_ui_text(sl._role_panel, "TICKET #01 DISCLOSURE")
+	var vp_w := float(sl.get_viewport_rect().size.x)
+	var no_clip_it := sl._role_panel.get_global_rect().end.x <= vp_w + 1.0 and sl._role_panel._close_btn.get_global_rect().end.x <= vp_w + 1.0 and _all_buttons_within_x(sl._role_panel, vp_w + 1.0)
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_pump_l06", "choice": KnowledgeStore.CHOICE_VERIFIED})
+	for _it_t in range(260):
+		sl._process(0.20)
+		if ws.sys_campaign.ticket_01_resolved:
+			break
+	_check(
+		blind_ok and has_restore_btn and live_ok and has_t01_card and no_clip_it and ws.sys_campaign.ticket_01_resolved,
+		"V3-4-Ticket01IT",
+		"Head of IT on 31-room SILO-09 lifts blind spot, fits Disclosure card inside %.0fpx (no clip) & steers AI to resolve pump" % vp_w
+	)
+
+	# 5b. Manual Safe Lockout Guide Continuity Check (Desktop UAT Defect #1 Regression Guard!)
+	sl.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	await process_frame
+	ws = sl.world_state
+	for _tr in range(22):
+		sl._process(0.20)
+	ws.logistics.containers["l06_water_reservoir_tanks"]["items"]["part_seal"] = 1
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_pump_l06", "isolated": true})
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_pump_l06", "comp_id": "impeller_seal", "mode": "lockout", "require_local_part": true})
+	sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_breaker_life_l06"})
+	sl._process(0.20)
+	await process_frame
+	var lock_guard_ok := (not ws.sys_campaign.ticket_01_resolved) and sl._guide_title_lbl.text.find("RE-ENERGIZE") != -1 and _has_ui_text(sl._role_panel, "RE-ENERGIZE L06 DEEP WATER PUMP")
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_pump_l06", "isolated": false})
+	sl._process(0.20)
+	await process_frame
+	var reenergized_ok := ws.sys_campaign.ticket_01_resolved and float(ws.equipment.get_instance("eq_pump_l06").get("powered_ratio", 0.0)) >= 0.95 and sl._guide_title_lbl.text.find("ALL SYSTEMS STABLE") != -1
+	_check(
+		lock_guard_ok and reenergized_ok,
+		"V3-4-ManualLockoutGuide",
+		"Manual Lockout repair prompts RE-ENERGIZE until lockout clears, then energizes pump (100%%) & resolves Ticket #01"
+	)
+
+	# 6. Full 31-Room Typography (>=12px), Plain-English & Touch (>=48px) Audit
+	root.remove_child(sl)
+	sl.free()
+	SiloUITheme.touch_mode = true
+	var sl_t: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl_t)
+	await process_frame
+	sl_t.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	sl_t.open_equipment_workbench("eq_pump_l06")
+	await process_frame
+	var touch_ok := sl_t._eng_role_btn.custom_minimum_size.y >= 48.0 and sl_t._workbench_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	var fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl_t._ui_layer, fstats)
+	var no_raw_ids := not _has_ui_text(sl_t._role_panel, "eq_breaker_life_l06") and not _has_ui_text(sl_t._role_panel, "eq_pump_l06")
+	SiloUITheme.touch_mode = false
+	_check(
+		touch_ok and no_raw_ids and int(fstats["min_font"]) >= 12 and (fstats["bad"] as Array).is_empty(),
+		"V3-4-TouchPlainFonts",
+		"Full 31-room SILO-09 UI enforces >=48px Touch targets, plain English (0 raw IDs) & min_font=%dpx" % int(fstats["min_font"])
+	)
+
+	root.remove_child(sl_t)
+	sl_t.free()
+
+
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:
 	for _i in range(frames):
 		stage._process(dt)
@@ -1544,6 +1686,16 @@ func _has_ui_text(node: Node, needle: String) -> bool:
 		if _has_ui_text(child, needle):
 			return true
 	return false
+
+
+func _all_buttons_within_x(node: Node, max_x: float) -> bool:
+	if node is Button and (node as Button).is_visible_in_tree():
+		if (node as Button).get_global_rect().end.x > max_x:
+			return false
+	for child in node.get_children():
+		if not _all_buttons_within_x(child, max_x):
+			return false
+	return true
 
 
 func _collect_rich_texts(node: Node) -> PackedStringArray:

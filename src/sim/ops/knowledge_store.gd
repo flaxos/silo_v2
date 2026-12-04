@@ -66,7 +66,8 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 	var it_map: Dictionary = beliefs[ROLE_IT]
 	var eng_map: Dictionary = beliefs[ROLE_ENG]
 
-	# --- 1. HEAD OF IT BELIEFS (strictly gated by DataNetworkSim + Informants!) ---
+	# --- 1. HEAD OF IT BELIEFS (strictly gated by DataNetworkSim + Informants! Mutated in-place for zero GC churn!) ---
+	var sec_bucket := int(floor(sim_time_s))
 	for iid in ws.equipment.order:
 		var inst: Dictionary = ws.equipment.instances[iid]
 		var rid := str(inst["room_id"])
@@ -74,28 +75,44 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 		if online:
 			var true_worst := ws.equipment.get_worst_component_health(iid)
 			var noisy := bool(ws.data_net.eq_sensor_noisy.get(iid, false))
-			var jitter := _det_jitter(iid, int(floor(sim_time_s)), 32.0 if noisy else 3.5)
+			var jitter := _det_jitter(iid, sec_bucket, 32.0 if noisy else 3.5)
 			var est_h := clampf(true_worst + jitter, 0.0, 100.0)
-			it_map[iid] = {
-				"entity_id": iid,
-				"entity_type": "equipment",
-				"room_id": rid,
-				"name": str(inst["name"]),
-				"def_id": str(inst["def_id"]),
-				"signal_status": SIG_LIVE,
-				"channel": CH_SENSOR,
-				"is_stale": false,
-				"observed_at": sim_time_s,
-				"operational_state": str(inst["operational_state"]),
-				"breaker_tripped": bool(inst["breaker_tripped"]),
-				"breaker_closed": bool(inst["breaker_closed"]),
-				"isolated": bool(inst["isolated"]),
-				"load_mw": float(inst["last_load_mw"]),
-				"powered_ratio": float(inst["powered_ratio"]),
-				"worst_health_est": est_h,
-				"sensor_noisy": noisy,
-				"failed_comp_hint": _get_failed_comp_name(inst),
-			}
+			if it_map.has(iid):
+				var rec: Dictionary = it_map[iid]
+				rec["signal_status"] = SIG_LIVE
+				rec["channel"] = CH_SENSOR
+				rec["is_stale"] = false
+				rec["observed_at"] = sim_time_s
+				rec["operational_state"] = str(inst["operational_state"])
+				rec["breaker_tripped"] = bool(inst["breaker_tripped"])
+				rec["breaker_closed"] = bool(inst["breaker_closed"])
+				rec["isolated"] = bool(inst["isolated"])
+				rec["load_mw"] = float(inst["last_load_mw"])
+				rec["powered_ratio"] = float(inst["powered_ratio"])
+				rec["worst_health_est"] = est_h
+				rec["sensor_noisy"] = noisy
+				rec["failed_comp_hint"] = _get_failed_comp_name(inst)
+			else:
+				it_map[iid] = {
+					"entity_id": iid,
+					"entity_type": "equipment",
+					"room_id": rid,
+					"name": str(inst["name"]),
+					"def_id": str(inst["def_id"]),
+					"signal_status": SIG_LIVE,
+					"channel": CH_SENSOR,
+					"is_stale": false,
+					"observed_at": sim_time_s,
+					"operational_state": str(inst["operational_state"]),
+					"breaker_tripped": bool(inst["breaker_tripped"]),
+					"breaker_closed": bool(inst["breaker_closed"]),
+					"isolated": bool(inst["isolated"]),
+					"load_mw": float(inst["last_load_mw"]),
+					"powered_ratio": float(inst["powered_ratio"]),
+					"worst_health_est": est_h,
+					"sensor_noisy": noisy,
+					"failed_comp_hint": _get_failed_comp_name(inst),
+				}
 		elif informant_intel.has(rid) and str(informant_intel[rid].get("eq_id", "")) == iid:
 			var intel: Dictionary = informant_intel[rid]
 			it_map[iid] = {
@@ -120,9 +137,10 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 			}
 		else:
 			# OFFLINE DATA LINK: NEVER read current physical health/state from inst!
-			if it_map.has(iid) and str(it_map[iid].get("signal_status", SIG_NO_SIGNAL)) != SIG_NO_SIGNAL:
-				it_map[iid]["signal_status"] = SIG_STALE
-				it_map[iid]["is_stale"] = true
+			if it_map.has(iid):
+				if str(it_map[iid].get("signal_status", SIG_NO_SIGNAL)) != SIG_NO_SIGNAL:
+					it_map[iid]["signal_status"] = SIG_STALE
+					it_map[iid]["is_stale"] = true
 			else:
 				it_map[iid] = {
 					"entity_id": iid,
@@ -149,20 +167,33 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 		var r: Dictionary = ws.rooms[rid]
 		var r_on := ws.data_net.is_room_data_online(rid)
 		if r_on:
-			it_map[rid] = {
-				"entity_id": rid,
-				"entity_type": "room",
-				"name": str(r["name"]),
-				"signal_status": SIG_LIVE,
-				"channel": CH_CCTV if ws.data_net.is_room_cctv_online(rid) else CH_SENSOR,
-				"is_stale": false,
-				"observed_at": sim_time_s,
-				"air_quality_pct": float(r.get("air_quality_pct", 100.0)),
-				"power_state": str(r.get("power_state", WorldState.POWER_POWERED)),
-				"cctv_online": ws.data_net.is_room_cctv_online(rid),
-				"data_online": true,
-				"vent_sealed": bool(r.get("vent_sealed", false)),
-			}
+			var cctv_on := ws.data_net.is_room_cctv_online(rid)
+			if it_map.has(rid):
+				var rrec: Dictionary = it_map[rid]
+				rrec["signal_status"] = SIG_LIVE
+				rrec["channel"] = CH_CCTV if cctv_on else CH_SENSOR
+				rrec["is_stale"] = false
+				rrec["observed_at"] = sim_time_s
+				rrec["air_quality_pct"] = float(r.get("air_quality_pct", 100.0))
+				rrec["power_state"] = str(r.get("power_state", WorldState.POWER_POWERED))
+				rrec["cctv_online"] = cctv_on
+				rrec["data_online"] = true
+				rrec["vent_sealed"] = bool(r.get("vent_sealed", false))
+			else:
+				it_map[rid] = {
+					"entity_id": rid,
+					"entity_type": "room",
+					"name": str(r["name"]),
+					"signal_status": SIG_LIVE,
+					"channel": CH_CCTV if cctv_on else CH_SENSOR,
+					"is_stale": false,
+					"observed_at": sim_time_s,
+					"air_quality_pct": float(r.get("air_quality_pct", 100.0)),
+					"power_state": str(r.get("power_state", WorldState.POWER_POWERED)),
+					"cctv_online": cctv_on,
+					"data_online": true,
+					"vent_sealed": bool(r.get("vent_sealed", false)),
+				}
 		elif informant_intel.has(rid):
 			var r_intel: Dictionary = informant_intel[rid]
 			it_map[rid] = {
@@ -180,11 +211,12 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				"vent_sealed": false,
 			}
 		else:
-			if it_map.has(rid) and str(it_map[rid].get("signal_status", SIG_NO_SIGNAL)) != SIG_NO_SIGNAL:
-				it_map[rid]["signal_status"] = SIG_STALE
-				it_map[rid]["is_stale"] = true
-				it_map[rid]["data_online"] = false
-				it_map[rid]["cctv_online"] = false
+			if it_map.has(rid):
+				if str(it_map[rid].get("signal_status", SIG_NO_SIGNAL)) != SIG_NO_SIGNAL:
+					it_map[rid]["signal_status"] = SIG_STALE
+					it_map[rid]["is_stale"] = true
+					it_map[rid]["data_online"] = false
+					it_map[rid]["cctv_online"] = false
 			else:
 				it_map[rid] = {
 					"entity_id": rid,
@@ -201,36 +233,63 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 					"vent_sealed": false,
 				}
 
-	# --- 2. CHIEF ENGINEER BELIEFS (Live Power Graph + Staffed/Inspected Rooms + Signed IT Reports) ---
+	# --- 2. CHIEF ENGINEER BELIEFS (Live Power Graph + Staffed/Inspected Rooms + Signed IT Reports — mutated in-place!) ---
 	for iid in ws.equipment.order:
 		var inst_e: Dictionary = ws.equipment.instances[iid]
 		var rid_e := str(inst_e["room_id"])
 		var direct := _eng_has_direct_sight(ws, rid_e, inst_e, sim_time_s)
 		if direct:
-			eng_map[iid] = {
-				"entity_id": iid,
-				"entity_type": "equipment",
-				"room_id": rid_e,
-				"name": str(inst_e["name"]),
-				"def_id": str(inst_e["def_id"]),
-				"signal_status": SIG_LIVE,
-				"channel": CH_VISUAL,
-				"is_stale": false,
-				"observed_at": sim_time_s,
-				"operational_state": str(inst_e["operational_state"]),
-				"breaker_tripped": bool(inst_e["breaker_tripped"]),
-				"breaker_closed": bool(inst_e["breaker_closed"]),
-				"isolated": bool(inst_e["isolated"]),
-				"load_mw": float(inst_e["last_load_mw"]),
-				"powered_ratio": float(inst_e["powered_ratio"]),
-				"worst_health_est": ws.equipment.get_worst_component_health(iid),
-				"sensor_noisy": false,
-				"failed_comp_hint": _get_failed_comp_name(inst_e),
-			}
+			if eng_map.has(iid):
+				var erec: Dictionary = eng_map[iid]
+				erec["signal_status"] = SIG_LIVE
+				erec["channel"] = CH_VISUAL
+				erec["is_stale"] = false
+				erec["observed_at"] = sim_time_s
+				erec["operational_state"] = str(inst_e["operational_state"])
+				erec["breaker_tripped"] = bool(inst_e["breaker_tripped"])
+				erec["breaker_closed"] = bool(inst_e["breaker_closed"])
+				erec["isolated"] = bool(inst_e["isolated"])
+				erec["load_mw"] = float(inst_e["last_load_mw"])
+				erec["powered_ratio"] = float(inst_e["powered_ratio"])
+				erec["worst_health_est"] = ws.equipment.get_worst_component_health(iid)
+				erec["sensor_noisy"] = false
+				erec["failed_comp_hint"] = _get_failed_comp_name(inst_e)
+			else:
+				eng_map[iid] = {
+					"entity_id": iid,
+					"entity_type": "equipment",
+					"room_id": rid_e,
+					"name": str(inst_e["name"]),
+					"def_id": str(inst_e["def_id"]),
+					"signal_status": SIG_LIVE,
+					"channel": CH_VISUAL,
+					"is_stale": false,
+					"observed_at": sim_time_s,
+					"operational_state": str(inst_e["operational_state"]),
+					"breaker_tripped": bool(inst_e["breaker_tripped"]),
+					"breaker_closed": bool(inst_e["breaker_closed"]),
+					"isolated": bool(inst_e["isolated"]),
+					"load_mw": float(inst_e["last_load_mw"]),
+					"powered_ratio": float(inst_e["powered_ratio"]),
+					"worst_health_est": ws.equipment.get_worst_component_health(iid),
+					"sensor_noisy": false,
+					"failed_comp_hint": _get_failed_comp_name(inst_e),
+				}
 		else:
-			# Preserve any IT-filed report belief for remote uninspected equipment!
 			if eng_map.has(iid) and str(eng_map[iid].get("channel", "")) == CH_REPORT:
 				eng_map[iid]["powered_ratio"] = float(inst_e["powered_ratio"])
+			elif eng_map.has(iid):
+				var srec: Dictionary = eng_map[iid]
+				srec["signal_status"] = SIG_STALE
+				srec["channel"] = CH_NONE
+				srec["is_stale"] = true
+				srec["observed_at"] = -1.0
+				srec["operational_state"] = EquipmentStore.STATE_OFF if float(inst_e["powered_ratio"]) < 0.45 else "unverified"
+				srec["breaker_tripped"] = bool(inst_e["breaker_tripped"])
+				srec["breaker_closed"] = bool(inst_e["breaker_closed"])
+				srec["isolated"] = bool(inst_e["isolated"])
+				srec["load_mw"] = float(inst_e["last_load_mw"])
+				srec["powered_ratio"] = float(inst_e["powered_ratio"])
 			else:
 				eng_map[iid] = {
 					"entity_id": iid,
@@ -255,20 +314,27 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 
 	for rid in ws.room_order:
 		var r_e: Dictionary = ws.rooms[rid]
-		eng_map[rid] = {
-			"entity_id": rid,
-			"entity_type": "room",
-			"name": str(r_e["name"]),
-			"signal_status": SIG_LIVE,
-			"channel": CH_VISUAL,
-			"is_stale": false,
-			"observed_at": sim_time_s,
-			"air_quality_pct": float(r_e.get("air_quality_pct", 100.0)),
-			"power_state": str(r_e.get("power_state", WorldState.POWER_POWERED)),
-			"cctv_online": false,
-			"data_online": false,
-			"vent_sealed": bool(r_e.get("vent_sealed", false)),
-		}
+		if eng_map.has(rid):
+			var errec: Dictionary = eng_map[rid]
+			errec["observed_at"] = sim_time_s
+			errec["air_quality_pct"] = float(r_e.get("air_quality_pct", 100.0))
+			errec["power_state"] = str(r_e.get("power_state", WorldState.POWER_POWERED))
+			errec["vent_sealed"] = bool(r_e.get("vent_sealed", false))
+		else:
+			eng_map[rid] = {
+				"entity_id": rid,
+				"entity_type": "room",
+				"name": str(r_e["name"]),
+				"signal_status": SIG_LIVE,
+				"channel": CH_VISUAL,
+				"is_stale": false,
+				"observed_at": sim_time_s,
+				"air_quality_pct": float(r_e.get("air_quality_pct", 100.0)),
+				"power_state": str(r_e.get("power_state", WorldState.POWER_POWERED)),
+				"cctv_online": false,
+				"data_online": false,
+				"vent_sealed": bool(r_e.get("vent_sealed", false)),
+			}
 
 
 func get_role_view(ws: WorldState, role_id: String, entity_id: String) -> Dictionary:
@@ -364,9 +430,10 @@ func file_it_disclosure(
 	elif choice == CHOICE_ALTER:
 		claimed_status = "nominal"
 		claimed_h = 94.0
-		if divert_eq_id.is_empty() and ws.equipment.instances.has("eq_gen_01"):
-			divert_eq_id = "eq_gen_01"
-		note = "IT ALTERED REPORT: %s reads nominal (94%%); overload surge attributed to %s." % [str(inst["name"]), divert_eq_id]
+		if divert_eq_id.is_empty():
+			divert_eq_id = ws.get_primary_divert_target()
+		var div_name := str(ws.equipment.get_instance(divert_eq_id).get("name", divert_eq_id))
+		note = "IT ALTERED REPORT: %s reads nominal (94%%); overload surge attributed to %s." % [str(inst["name"]), div_name]
 	else:
 		claimed_status = "suppressed"
 		claimed_h = 88.0
@@ -444,7 +511,7 @@ func record_visual_inspection(role_id: String, room_id: String, ws: WorldState) 
 		if str(inst["room_id"]) != room_id:
 			continue
 		var worst := ws.equipment.get_worst_component_health(iid)
-		if worst < 30.0:
+		if worst < 50.0:
 			faulted.append(iid)
 		if role_id == ROLE_ENG:
 			for rep in signed_reports:
@@ -557,6 +624,8 @@ func _build_ground_truth_view(ws: WorldState, role_id: String, entity_id: String
 
 
 static func _get_failed_comp_name(inst: Dictionary) -> String:
+	if inst.has("failed_comp_name"):
+		return str(inst["failed_comp_name"])
 	var comps: Dictionary = inst.get("components", {})
 	for cid in inst.get("component_order", []):
 		var c: Dictionary = comps[cid]
@@ -570,7 +639,7 @@ static func _get_failed_comp_name(inst: Dictionary) -> String:
 
 
 static func _det_jitter(key: String, bucket: int, amp: float) -> float:
-	var h := absi((key + ":" + str(bucket)).hash()) % 1000
+	var h := absi((key.hash() * 31) ^ (bucket * 1103515245 + 12345)) % 1000
 	var norm := (float(h) / 500.0) - 1.0
 	return norm * amp
 

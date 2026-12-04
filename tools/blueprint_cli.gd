@@ -214,12 +214,20 @@ func _cmd_compare(flags: Dictionary, as_json: bool) -> void:
 			_emit_output({"ok": false, "error": str(lres.get("error", "load_failed"))}, as_json)
 			quit(1)
 			return
+		var target_eq := ws.get_primary_fault_target()
+		var relay_eq := ws.get_primary_relay_target()
+		var divert_eq := ws.get_primary_divert_target()
+		var hab_room := ws.resolve_room_tag("hab_deep", ws.resolve_room_tag("housing"))
 		if run_key == "it_verified":
-			ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
-			ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_VERIFIED})
+			if not relay_eq.is_empty():
+				ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": relay_eq})
+			if not target_eq.is_empty():
+				ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": target_eq, "choice": KnowledgeStore.CHOICE_VERIFIED})
 		elif run_key == "it_altered":
-			ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
-			ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": "eq_gen_01"})
+			if not relay_eq.is_empty():
+				ws.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": relay_eq})
+			if not target_eq.is_empty():
+				ws.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": target_eq, "choice": KnowledgeStore.CHOICE_ALTER, "divert_eq_id": divert_eq})
 		for _t in range(ticks):
 			ws.step_fixed(WorldState.FIXED_STEP_SECONDS)
 		var cons := ws.logistics.verify_conservation(ws.dwellers)
@@ -227,7 +235,7 @@ func _cmd_compare(flags: Dictionary, as_json: bool) -> void:
 			"role": role,
 			"sim_elapsed_s": snappedf(ws.clock.sim_elapsed_seconds, 0.1),
 			"avg_air_quality_pct": snappedf(ws.atmosphere.avg_air_quality_pct, 0.1),
-			"hab_air_pct": snappedf(ws.atmosphere.get_room_air("r_hab_deck"), 0.1),
+			"hab_air_pct": snappedf(ws.atmosphere.get_room_air(hab_room), 0.1),
 			"tripped_breakers": ws.power_net.tripped_breakers.duplicate(),
 			"completed_hauls": ws.logistics.completed_hauls,
 			"completed_repairs": ws.logistics.completed_repairs,

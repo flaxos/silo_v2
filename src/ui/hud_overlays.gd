@@ -266,9 +266,21 @@ func _build_mode_modal() -> void:
 	)
 	mv.add_child(b_end)
 
-	var b_slice := SiloUITheme.make_btn("PLAY TWO-ROLE VERTICAL SLICE · SUB-SECTOR 06 (SEED 6001)", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_BODY, "Play Sub-Sector 06 Seed 6001 as Chief Engineer (Spine Hauls & Workbench), Head of IT (Blind Spots & Disclosure), or Autonomous Observer AI!")
+	var b_silo09_sys := SiloUITheme.make_btn("PLAY FULL SILO-09 SYSTEMIC CAMPAIGN (31 ROOMS · 30 CYCLES)", SiloUITheme.COL_OK, 38.0, SiloUITheme.FS_BODY, "Play the full 31-room SILO-09 systemic cutaway as Chief Engineer (Standing Policies, Spine Hauls, Workbench), Head of IT (L06 Blind Spot & Disclosure), or Autonomous Observer AI!")
+	b_silo09_sys.pressed.connect(func() -> void:
+		mode_overlay.visible = false
+		VerticalSliceStage.pending_scenario_path = VerticalSliceStage.SCENARIO_SILO_09
+		VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_ENG
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
+	)
+	mv.add_child(b_silo09_sys)
+
+	var b_slice := SiloUITheme.make_btn("PLAY QUICK TUTORIAL SLICE · SUB-SECTOR 06 (7 ROOMS · SEED 6001)", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_BODY, "Play compact 7-room Sub-Sector 06 Seed 6001 as Chief Engineer, Head of IT, or Autonomous Observer AI!")
 	b_slice.pressed.connect(func() -> void:
 		mode_overlay.visible = false
+		VerticalSliceStage.pending_scenario_path = VerticalSliceStage.SCENARIO_SUBSECTOR_06
+		VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_ENG
 		if get_tree() != null:
 			get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
 	)
@@ -472,7 +484,7 @@ func _build_opening_prompt() -> void:
 	op_btns.add_theme_constant_override("separation", 8)
 	op_v.add_child(op_btns)
 	var b_open_desk := SiloUITheme.make_btn("OPEN TICKET DESK [T]", SiloUITheme.COL_AMBER_HDR, 32.0, SiloUITheme.FS_BODY, "Focus L06 Water Reservoir and open Ticket #01 in DESK [T].")
-	b_open_desk.pressed.connect(func() -> void: open_desk_requested.emit("l06_water_reservoir_tanks"))
+	b_open_desk.pressed.connect(func() -> void: open_desk_requested.emit(""))
 	op_btns.add_child(b_open_desk)
 	var b_dismiss := SiloUITheme.make_btn("DISMISS", SiloUITheme.COL_BORDER_STEEL, 32.0, SiloUITheme.FS_BODY, "Dismiss this Cycle-1 prompt cleanly.")
 	b_dismiss.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_DISMISS_OPENING_PROMPT, {}))

@@ -25,6 +25,12 @@
 
 ## Verification & Tooling Commands
 
+For screenshot-backed Linux playthroughs, open this repo in local Codex and invoke
+`$silo-desktop-uat` with a Gemini checklist or the active sprint's playtest goals.
+The [desktop UAT skill](.agents/skills/silo-desktop-uat/SKILL.md) drives a separate
+Godot window and saves the report, screenshots, input trace, and engine log under
+`builds/desktop-uat/`. Use these results as AI-assisted QA alongside owner playtesting.
+
 ```bash
 # Headless regression & performance test suite (15 suites, 470+ tests)
 godot --headless -s tools/test_runner.gd

@@ -183,7 +183,7 @@ static func handle_repair_data_relay(ws: WorldState, p: Dictionary) -> bool:
 	ws.shadow_ops.push_alert(
 		ws.clock.format_label(),
 		"info",
-		"DATA RELAY RESTORED: %s" % eq_id.to_upper(),
+		"DATA RELAY RESTORED: %s" % str(inst["name"]).to_upper(),
 		"Downstream sensors and CCTV links back online.",
 		str(inst["room_id"])
 	)
@@ -231,7 +231,9 @@ static func handle_file_it_disclosure(ws: WorldState, p: Dictionary) -> bool:
 		return false
 	var parent_evt := ws.causal_log.get_active_id("comp_failed:%s:impeller_seal" % eq_id)
 	if parent_evt.is_empty():
-		parent_evt = ws.causal_log.get_active_id("room_air_drop:r_hab_deck")
+		var hab_rid := ws.resolve_room_tag("housing")
+		if not hab_rid.is_empty():
+			parent_evt = ws.causal_log.get_active_id("room_air_drop:%s" % hab_rid)
 	var rep := ws.knowledge.file_it_disclosure(ws, eq_id, choice, divert_eq, parent_evt)
 	if rep.is_empty():
 		return false
@@ -333,14 +335,19 @@ static func track_causal_events(ws: WorldState) -> void:
 	var sim_t := ws.clock.sim_elapsed_seconds
 	var clbl := ws.clock.format_label()
 
-	# 1. Component failures
+	var has_active_dedup: bool = not ws.causal_log._active_dedup.is_empty()
+
+	# 1. Component failures (zero-allocation fast path when components are healthy!)
 	for iid in ws.equipment.order:
 		var inst: Dictionary = ws.equipment.instances[iid]
 		var comps: Dictionary = inst["components"]
 		for cid in inst["component_order"]:
 			var c: Dictionary = comps[cid]
+			var is_failed := str(c["fault_state"]) == EquipmentStore.COMP_FAILED
+			if not is_failed and not has_active_dedup:
+				continue
 			var dkey := "comp_failed:%s:%s" % [iid, str(cid)]
-			if str(c["fault_state"]) == EquipmentStore.COMP_FAILED:
+			if is_failed:
 				ws.causal_log.emit_event(
 					sim_t, clbl, "comp_failed", "crit",
 					str(inst["room_id"]), iid,
@@ -355,8 +362,11 @@ static func track_causal_events(ws: WorldState) -> void:
 	for iid in ws.equipment.order:
 		var inst_d: Dictionary = ws.equipment.instances[iid]
 		if str(inst_d.get("data_role", "none")) == "bus":
+			var is_off := not ws.data_net.is_equipment_online(iid)
+			if not is_off and not has_active_dedup:
+				continue
 			var dk_data := "data_link_down:%s" % iid
-			if not ws.data_net.is_equipment_online(iid):
+			if is_off:
 				var parent_c := ""
 				for cid in inst_d["component_order"]:
 					var p_try := ws.causal_log.get_active_id("comp_failed:%s:%s" % [iid, str(cid)])
@@ -375,18 +385,25 @@ static func track_causal_events(ws: WorldState) -> void:
 
 	# 3. Room air drops linked to active breaker trip or scrubber fault!
 	var parent_air := ""
-	for bid in ws.power_net.tripped_breakers:
-		var bt_id := ws.causal_log.get_active_id("breaker_tripped:%s" % bid)
-		if not bt_id.is_empty():
-			parent_air = bt_id
-			break
-	if parent_air.is_empty():
-		parent_air = ws.causal_log.get_active_id("comp_failed:eq_scrubber_01:impeller_seal")
+	var resolved_parent_air := false
 
 	for rid in ws.room_order:
 		var air := float(ws.atmosphere.room_air.get(rid, 100.0))
+		if air >= 84.0 and not has_active_dedup:
+			continue
 		var dk_air := "room_air_drop:%s" % rid
 		if air < 84.0:
+			if not resolved_parent_air:
+				resolved_parent_air = true
+				for bid in ws.power_net.tripped_breakers:
+					var bt_id := ws.causal_log.get_active_id("breaker_tripped:%s" % bid)
+					if not bt_id.is_empty():
+						parent_air = bt_id
+						break
+				if parent_air.is_empty():
+					var primary_eq := ws.get_primary_fault_target()
+					if not primary_eq.is_empty():
+						parent_air = ws.causal_log.get_active_id("comp_failed:%s:impeller_seal" % primary_eq)
 			ws.causal_log.emit_event(
 				sim_t, clbl, "room_air_drop", "crit" if air < 65.0 else "warn",
 				rid, "",

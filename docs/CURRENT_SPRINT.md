@@ -1,21 +1,47 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-3 (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 (LOCKED — OWNER PLAYTEST PASSED)
-NEXT SPRINT:   V3-4 (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / commit 01efbc8, V3-1 at 81e1db6 / PR #14, V3-2 at 9204de3 / PR #15)
+ACTIVE SPRINT: V3-4 (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence (LOCKED — OWNER PLAYTEST PASSED)
+NEXT SPRINT:   V3-5 (Phase P4B) — Art Pipeline Maturity, Complete Blueprint CLI, ScenarioEditor & Zero-Code Content Proof
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-3 spent 0 / 0 AI generations (+6 procedural 48x48 item pictograms via generate_icons.py; 61/61 --validate PASS)
-TESTS:         654 passed, 0 failed across 18 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 logistics/save-v2/observer tests; 0 script errors)
-AUTO UAT:      109 passed, 0 failed across S0-S9 + V3-1 + V3-2 + V3-3 live-scene UAT suites (`builds/uat_report_v0.12.0-v3-3.txt`, `builds/uat_report_latest.txt`)
+ART QUOTA:     V3-4 spent 0 / 0 AI generations (61/61 --validate-only PASS)
+TESTS:         730 passed, 0 failed across 19 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 convergence/30-cycle/lockout/perf tests; 0 script errors)
+AUTO UAT:      116 passed, 0 failed across S0-S9 + V3-1 + V3-2 + V3-3 + V3-4 live-scene UAT suites (`builds/uat_report_latest.txt`)
 ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.677 ms (live Vulkan) / 1.784 ms (test runner) (< 2.000 ms) | Live Vulkan Desktop 1600x900: 12.07 ms (82.8 FPS) | Android Touch 1.4x: 10.96 ms (91.2 FPS)
-SIGN-OFF:      Automated tests, CLI compare, Vulkan profiling, live Vulkan Spine-haul visual QA, live-scene UAT & Human playtest PASSED
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.209 ms (legacy) / 1.359 ms (31-room systemic SILO-09, < 2.500 ms budget) | Live Vulkan 31-room 1,200-dweller: Desktop 1600x900 90.1 FPS (1.388 ms sim), Android Touch 1.4x 85.8 FPS | Legacy Vulkan: 78.6 FPS Desktop / 78.1 FPS Touch (1.375 ms sim)
+SIGN-OFF:      PASSED — Owner Desktop Playtest Approved; Locking V3-4 & Advancing to V3-5
 ```
 
 ---
 
-## Completed Sprint: `V3-3` (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 *(LOCKED — OWNER PLAYTEST PASSED)*
+## Completed Sprint: `V3-4` (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence *(LOCKED — OWNER PLAYTEST PASSED)*
+
+### Completed Deliverables
+- [x] **Canonical 31-Room `SILO-09` Blueprint & 30-Cycle Campaign Scenario (`data/blueprints/silo_09_canonical.json`, `data/scenarios/silo_09_campaign.json`):**
+  - Authored full 31-room, 10-level, zero-lift canonical `SILO-09` (`tools/blueprint_cli.gd -- validate`: `0` errors, `0` warnings) with `18` wired machines, `13` power edges across `5` tiered breakers (`eq_breaker_hv_main`, `eq_breaker_crown`, `eq_breaker_it_ops`, `eq_breaker_life_l06`, `eq_breaker_agro_deep`), `12` data edges across `3` data trunk relays, dual scrubbers (`eq_scrubber_l08` + `eq_scrubber_l05`), and warehouse spare-parts stock.
+  - Bound canonical **Ticket #01 (`L06` Contested Spare-Parts Shipment)** to real physical hardware (`eq_pump_l06.impeller_seal = 12%`, severed `eq_relay_l06.signal_repeater = 5%`, physical `part_seal` stock in `l04_supply_warehouse`) and disabled timer-spam recurring tickets (`ITOperations._spawn_next_recurring()`) in systemic mode.
+- [x] **Eliminated All `183` Hardcoded SILO-09 Room IDs Across `src/` (`src/sim/blueprint/`, `src/sim/`, `src/game/`, `src/ui/`):**
+  - Upgraded `BlueprintSchema._infer_legacy_tags()` and `O(1)` cached `BlueprintResolver` tag maps; migrated all `18` scripts (`world_state`, `habitat_sim`, `dweller_store`, `shadow_network`, `it_operations`, `telemetry_monitor`, `vault_and_crises`, `dynasty_politics`, `counter_espionage`, `campaign_director`, `auto_pause_rules`, `shadow_ops`, `silo_stage`, `vault_tab_view`, `desk_tab_view`, `command_palette`, `hud_overlays`, `tactical_hud`, plus systemic modules) with `0` hardcoded `l01_*..l10_*` room IDs remaining in `src/` and `100%` legacy Sprint 0–9 parity.
+- [x] **Chief Engineer `StandingPolicies`, 30-Cycle `SystemicCampaign` & Epistemic AI Breaker Patrol (`src/sim/ops/standing_policies.gd`, `systemic_campaign.gd`, `src/sim/people/dept_ai_controller.gd`, `src/sim/world/logistics_sim.gd`, `save_manager_v2.gd`):**
+  - Implemented authority-checked Chief Engineer **Standing Maintenance Policies** (`auto_dispatch_hauls`, `auto_routine_repairs`, `auto_reset_cleared_breakers`), full 30-Cycle Act I–III campaign victory/collapse/purge/dismissal gates for BOTH roles, per-cycle Foundry physical spare-parts manufacturing (`LogisticsSim.produce_item()` with `100%` strict conservation), `SaveManager` v2 persistence, and epistemic-clean AI Engineering tripped-breaker downstream branch patrols.
+- [x] **UX Clarity Overhaul & Unified Systemic Stage (`src/game/vertical_slice_stage.gd`, `src/ui/role_slice_panel.gd`, `src/ui/hud_overlays.gd`, `src/game/silo_stage.gd`):**
+  - Unified `vertical_slice_stage.tscn` for BOTH **Full 31-Room `SILO-09` (30-Cycle Campaign, Seed `9001`)** and **7-Room *Sub-Sector 06* (Seed `6001`)** with prominent launch button in `MODE [M]`, top-bar `SILO-09 (31R)` / `SUB-06 (7R)` switcher, left `ALL` + `L01..L10` Floor Jump Rail, and an impossible-to-miss plain-English **"WHAT'S HAPPENING / NEXT STEP" Guided Objective Banner** with 1-click `FOCUS BAY`.
+  - Fixed `RoleSlicePanel` button/scroll right-edge clipping at `1600×900`, pending-haul wording (`Assigning Porter for...`), `F9`/`F10` input-handling order in `silo_stage.gd`, and removed all raw internal IDs from player-facing UI and alerts.
+- [x] **`1,200`-Dweller Optimization, Regression Tests, Live-Scene UAT & Live Vulkan Visual QA (`tests/simulation/test_v3_4_silo09_convergence.gd`, `tools/uat_runner.gd`):**
+  - Optimized `DwellerStore` (dynamic-mover + Porter index with arrival compaction), `PowerNetworkSim`/`DataNetworkSim` dirty-hash skips, packed `RoomAtmosphereSim`, cached `EquipmentStore` worst-health, `LogisticsSim` dirty flags, and zero-alloc `KnowledgeStore` — bringing `1,200`-dweller `step_fixed(0.20)` down to `1.209 ms` (legacy) and `1.359 ms` (31-room systemic `SILO-09`) at `90.1 FPS` Desktop / `85.8 FPS` Touch `1.4×` on live Vulkan.
+  - Added `76` `V3-4` convergence/30-cycle/lockout/perf tests (`730/730` across `19` suites) + `7` live-scene `V3-4` UAT checks (`116/116` PASS, including viewport right-edge clipping guard on Head of IT Disclosure and manual Lockout re-energize guard) and visually inspected live Vulkan `1600×900` screenshots across all states.
+  - Resolved both defects reported by Linux Desktop UAT (`builds/desktop-uat/20261202T193441Z-hek6dgw3/SILO-09-desktop-UAT.md`): Ticket #01 & Guided Banner now require clearing Safe Lockout (`powered_ratio >= 0.45`) with a 1-click `RE-ENERGIZE (UNLOCK)` prompt; Head of IT `TICKET #01 DISCLOSURE` card & section headers now clip/fit cleanly inside `1600×900`; `SEND PORTER` now frames the Double-Helix Spine haul route midpoint (`L05`).
+
+### Verification Split & Known Issues
+- **Automated Regression, CLI Validate/Compare, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`730/730` tests across `19` suites, `116/116` UAT, `blueprint_cli.gd` `validate` `0/0` & `compare` `counterfactual_diverged: true`, live Vulkan `90.1 FPS` Desktop / `85.8 FPS` Touch `1.4×`, `1.359 ms` 31-room 1,200-dweller sim, `61/61` art `--validate-only`, `0` hardcoded SILO-09 room IDs, `0` global `rand*`, `0` audio references, `0 / 0` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **AI-assisted desktop checklist (Linux Vulkan, 1600×900)** — `9/11` checkpoints passed. The full campaign launched and both the manual Chief Engineer repair and the verified Head of IT report reached Ticket #01 resolution. The manual guide declared stability with the pump still locked out at 0% line power. Releasing Safe Lockout in the Workbench restored operation. Restoring the data relay also reproduced right-edge clipping around the Head of IT disclosure card. The next desktop retest is to verify that the guide leads to a powered pump and the disclosure controls fit the panel.
+- **Human Playtest Sign-Off (Desktop):** **PASSED** — Owner approved `V3-4` desktop UAT; locking `V3-4` (`0.13.0-v3-4`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-5` (Authoring Maturity, Component Art QA & Complete AI Agent CLI)**.
+
+---
+
+## Completed Sprint: `V3-3` (Phase P3) — Physical Parts Logistics, Spine Hauls, Belief-Driven AI & Save v2 *(LOCKED — OWNER PLAYTEST PASSED, commit `5c64d81`, PR `#15`)*
 
 ### Completed Deliverables
 - [x] **Discrete Room Logistics, `WorkJobQueue` & Conservation (`src/sim/world/logistics_sim.gd`, `src/sim/core/systemic_ops.gd`, `src/sim/core/world_state.gd`):**
@@ -38,6 +64,13 @@ SIGN-OFF:      Automated tests, CLI compare, Vulkan profiling, live Vulkan Spine
 - **Automated Regression, CLI Compare, Vulkan Profiler, Visual QA & Live-Scene UAT:** **PASSED** (`654/654` tests, `109/109` UAT, `blueprint_cli.gd -- compare` `counterfactual_diverged: true` & `item_conservation_ok: true`, `profile_1200_dwellers.gd` `1.677 ms` sim / `82.8 FPS` Desktop / `91.2 FPS` Touch, `61/61` art `--validate-only`, `0` audio references, `0 / 0` AI quota).
 - **Android APK:** Skipped per owner instruction until explicitly requested.
 - **Human Playtest Sign-Off:** **PASSED** — Owner approved `V3-3` playtest (noting overall game clarity should be improved with UX polish); locking `V3-3` and advancing to **`V3-4` (Full Canonical SILO-09 Systemic Migration & Engine Convergence)**.
+
+### AI-Assisted Linux Desktop Playthrough
+
+- The [SILO desktop UAT skill](../.agents/skills/silo-desktop-uat/SKILL.md) follows a supplied checklist through the visible game and writes evidence to `builds/desktop-uat/`.
+- The V3-3 trial confirmed a visible seal haul, mid-haul Save/Load after switching roles, successful scrubber repair, and autonomous Observer AI recovery.
+- The trial found three issues. A pending haul says “Unassigned carrying Impeller Seal” before pickup. Loading a Chief Engineer save from Head of IT clips the right drawer and its **Hide** button at 1600×900. **F10** opens Sub-Sector 06 and logs a null-viewport script error in the campaign input handler. Carry these reproduction cases into the next UX pass.
+- A 2 December 2026 rerun on the local working tree at `5c64d81` recorded 3 desktop checkpoints passed, 6 failed, and 4 blocked. The breaker trip and Porter dispatch were absent, mid-haul Save/Load was blocked, and Observer AI showed no recovery sequence. The desktop log recorded startup script errors. The working tree changed before the separate automated runs, which also logged compile errors and reported partial counts of 109 passed / 5 failed for regression and 7 passed / 2 failed for live-scene UAT. This QA session used zero art generations. Next check: rerun the three desktop tests after the vertical slice boots without script errors. Local evidence is in `builds/desktop-uat/20261202T084035Z-g88wpmdk/report.md`.
 
 ---
 

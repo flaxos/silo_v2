@@ -98,6 +98,7 @@ const CMD_REQUEST_ENG_POWER := "request_eng_power"
 const CMD_DISPATCH_HAUL_PART := "dispatch_haul_part"
 const CMD_DISPATCH_REPAIR_JOB := "dispatch_repair_job"
 const CMD_CANCEL_WORK_JOB := "cancel_work_job"
+const CMD_SET_STANDING_POLICY := "set_standing_policy"
 
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
@@ -134,6 +135,8 @@ var logistics: LogisticsSim
 var causal_log: CausalEventLog
 var knowledge: KnowledgeStore
 var dept_ai: DeptAIController
+var standing_policies: StandingPolicies
+var sys_campaign: SystemicCampaign
 var systemic_inventory: Dictionary = {} # item_id -> int
 var last_repair_feedback: Dictionary = {}
 var last_signal_traces: Array[Dictionary] = []
@@ -185,6 +188,8 @@ func _init(seed_value: int = 1337) -> void:
 	causal_log = CausalEventLog.new()
 	knowledge = KnowledgeStore.new()
 	dept_ai = DeptAIController.new()
+	standing_policies = StandingPolicies.new()
+	sys_campaign = SystemicCampaign.new()
 	_alert_cb = Callable(self, "_push_sim_alert")
 	_register_default_handlers()
 
@@ -256,8 +261,9 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_DISPATCH_HAUL_PART, _handle_dispatch_haul_part)
 	command_bus.register_handler(CMD_DISPATCH_REPAIR_JOB, _handle_dispatch_repair_job)
 	command_bus.register_handler(CMD_CANCEL_WORK_JOB, _handle_cancel_work_job)
+	command_bus.register_handler(CMD_SET_STANDING_POLICY, _handle_set_standing_policy)
 
-	# V3-2 & V3-3 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
+	# V3-2, V3-3 & V3-4 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
 	command_bus.register_permission(CMD_TOGGLE_EQUIP_BREAKER, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_SET_EQUIP_ISOLATED, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_REPAIR_EQUIP_COMPONENT, ["engineering", "architect", "dev_lab"])
@@ -265,6 +271,7 @@ func _register_default_handlers() -> void:
 	command_bus.register_permission(CMD_DISPATCH_HAUL_PART, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_DISPATCH_REPAIR_JOB, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_CANCEL_WORK_JOB, ["engineering", "dev_lab"])
+	command_bus.register_permission(CMD_SET_STANDING_POLICY, ["engineering", "dev_lab"])
 	command_bus.register_permission(CMD_REPAIR_DATA_RELAY, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_FILE_IT_DISCLOSURE, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_QUERY_INFORMANT, ["it", "dev_lab"])
@@ -315,6 +322,9 @@ func load_configs(
 		clock.configure(sim_cfg["clock"])
 
 	silo_name = str(layout_cfg.get("silo_name", silo_name))
+	resolver.bind(layout_cfg)
+	standing_policies.reset()
+	sys_campaign.reset()
 	rooms.clear()
 	room_order.clear()
 
@@ -326,7 +336,8 @@ func load_configs(
 			var initial_power := str(r.get("initial_power", POWER_POWERED))
 			if initial_power not in POWER_ORDER:
 				initial_power = POWER_POWERED
-			var locked_init := room_id in ["l03_legacy_vault", "l10_sealed_bedrock_vault"]
+			var rtags: Array = (resolver.rooms_by_id.get(room_id, {}).get("tags", []) as Array).duplicate(true)
+			var locked_init := ("locked_init" in rtags) or ("legacy_vault" in rtags) or ("sealed_vault" in rtags)
 			rooms[room_id] = {
 				"id": room_id,
 				"name": str(r.get("name", room_id)),
@@ -337,6 +348,7 @@ func load_configs(
 				"row_span": int(r.get("row_span", 1)),
 				"tier": str(r.get("tier", "mid_deck")),
 				"department": str(r.get("department", "neutral")),
+				"tags": rtags,
 				"power_state": initial_power,
 				"door_locked": locked_init,
 				"breaker_cut": (initial_power == POWER_BLACKOUT),
@@ -374,7 +386,7 @@ func load_configs(
 			"info",
 			"WATCH HANDOVER COMPLETE (%s)" % ("CAMPAIGN" if mode == CampaignDirector.MODE_CAMPAIGN else "ENDLESS"),
 			"%d citizens tracked (%d Porters). %s" % [dwellers.count, dwellers.porter_count, mode_note],
-			"l03_it_core"
+			resolve_room_tag("it_core")
 		)
 		telemetry.configure(self)
 
@@ -461,6 +473,8 @@ func load_blueprint(
 	causal_log.reset()
 	knowledge.reset()
 	dept_ai.configure(active_role_id)
+	standing_policies.reset()
+	sys_campaign.reset()
 	if population_target > 0:
 		dwellers.generate(rng, room_order, rooms, balance_cfg, population_target)
 	else:
@@ -524,6 +538,8 @@ func load_scenario(
 	if not bool(res.get("ok", false)):
 		return res
 
+	sys_campaign.configure(sc, self)
+
 	# Apply scenario_init overrides through CommandBus with explicit scenario_init authority!
 	for ov_raw in sc.get("initial_overrides", []):
 		if not (ov_raw is Dictionary):
@@ -551,6 +567,80 @@ func load_scenario(
 func get_role_view(role_id: String, entity_id: String) -> Dictionary:
 	## Epistemic RoleViewProjection boundary (ADR-034).
 	return knowledge.get_role_view(self, role_id, entity_id)
+
+
+func resolve_room_tag(tag: String, fallback: String = "") -> String:
+	var found := resolver.get_first_room_with_tag(tag, "")
+	if not found.is_empty():
+		return found
+	if not fallback.is_empty():
+		return fallback
+	return room_order[0] if not room_order.is_empty() else ""
+
+
+func resolve_rooms_with_tag(tag: String) -> Array[String]:
+	return resolver.get_rooms_with_tag(tag)
+
+
+func get_primary_fault_target() -> String:
+	## Dynamically identifies the focal physical machine (Ticket #01 target or worst worn life-support machine).
+	if not blueprint_mode:
+		return ""
+	var t01_eq := str(sys_campaign.ticket_01.get("target_eq_id", ""))
+	if not t01_eq.is_empty() and equipment.instances.has(t01_eq) and equipment.get_worst_component_health(t01_eq) < 60.0:
+		return t01_eq
+	var worst_eq := ""
+	var worst_h := 101.0
+	for iid in equipment.order:
+		var inst: Dictionary = equipment.instances[iid]
+		if str(inst.get("owner_dept", "engineering")) != "engineering":
+			continue
+		var h := equipment.get_worst_component_health(iid)
+		if h < worst_h:
+			worst_h = h
+			worst_eq = iid
+	if worst_h < 65.0 and not worst_eq.is_empty():
+		return worst_eq
+	if not t01_eq.is_empty() and equipment.instances.has(t01_eq):
+		return t01_eq
+	for iid in equipment.order:
+		if str(equipment.instances[iid].get("category", "")) == "life_support":
+			return iid
+	return equipment.order[0] if not equipment.order.is_empty() else ""
+
+
+func get_primary_relay_target() -> String:
+	if not blueprint_mode:
+		return ""
+	var off_relays := data_net.get_offline_relays(equipment)
+	if not off_relays.is_empty():
+		return off_relays[0]
+	var t01_rel := str(sys_campaign.ticket_01.get("relay_eq_id", ""))
+	if not t01_rel.is_empty() and equipment.instances.has(t01_rel):
+		return t01_rel
+	for iid in equipment.order:
+		if str(equipment.instances[iid].get("data_role", "none")) == "bus":
+			return iid
+	return ""
+
+
+func get_primary_divert_target() -> String:
+	if not blueprint_mode:
+		return ""
+	var t01_div := str(sys_campaign.ticket_01.get("divert_eq_id", ""))
+	if not t01_div.is_empty() and equipment.instances.has(t01_div):
+		return t01_div
+	for iid in equipment.order:
+		if str(equipment.instances[iid].get("power_role", "none")) == "generator":
+			return iid
+	return ""
+
+
+func get_primary_warehouse_room() -> String:
+	var t01_wh := str(sys_campaign.ticket_01.get("warehouse_room_id", ""))
+	if not t01_wh.is_empty() and rooms.has(t01_wh):
+		return t01_wh
+	return resolve_room_tag("supply_warehouse", resolve_room_tag("porter_hub"))
 
 
 func enqueue_command(command_type: String, payload: Dictionary = {}, meta: Dictionary = {}) -> void:
@@ -619,7 +709,7 @@ func _drain_commands() -> Array[Dictionary]:
 					"warn",
 					"ACTION BLOCKED: %s" % ctype,
 					"Insufficient IT Compute (%d CMP available), locked protocol, active cooldown, or target unavailable." % int(round(habitat.it_compute)),
-					"l03_it_core"
+					resolve_room_tag("it_core")
 				)
 	return cmd_results
 
@@ -630,7 +720,9 @@ func _advance_live_sim(sim_dt: float) -> void:
 		power_net.solve(sim_dt, equipment, rooms, room_order)
 		for trip in power_net.last_trip_events:
 			var bid := str(trip.get("eq_id", ""))
-			var parent_fault := causal_log.get_active_id("comp_failed:eq_scrubber_01:impeller_seal")
+			var primary_eq := get_primary_fault_target()
+			var parent_fault := causal_log.get_active_id("comp_failed:%s:impeller_seal" % primary_eq) if not primary_eq.is_empty() else ""
+			var bname := str(equipment.get_instance(bid).get("name", bid))
 			causal_log.emit_event(
 				clock.sim_elapsed_seconds,
 				clock.format_label(),
@@ -638,7 +730,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 				"crit",
 				str(trip.get("room_id", "")),
 				bid,
-				"BREAKER TRIPPED: %s" % bid.to_upper(),
+				"BREAKER TRIPPED: %s" % bname.to_upper(),
 				"Overload %.1f / %.1f MW shed downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
 				parent_fault,
 				"breaker_tripped:%s" % bid
@@ -646,14 +738,16 @@ func _advance_live_sim(sim_dt: float) -> void:
 			shadow_ops.push_alert(
 				clock.format_label(),
 				"crit",
-				"BREAKER TRIPPED: %s" % bid.to_upper(),
+				"BREAKER TRIPPED: %s" % bname.to_upper(),
 				"Overload %.1f / %.1f MW tripped downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
 				str(trip.get("room_id", ""))
 			)
 		atmosphere.step(sim_dt, equipment, rooms, room_order, dwellers)
 		data_net.solve(equipment, rooms, room_order)
 		logistics.step(self, sim_dt)
-		systemic_inventory = logistics.get_inventory_summary()
+		if logistics.inventory_dirty:
+			systemic_inventory = logistics.get_inventory_summary()
+			logistics.inventory_dirty = false
 		# Gentle IT Compute regen while any IT root mainframe is powered & online
 		var any_root_online := false
 		for root_id in data_net.root_ids:
@@ -662,10 +756,13 @@ func _advance_live_sim(sim_dt: float) -> void:
 				break
 		if any_root_online:
 			habitat.it_compute = minf(50.0, habitat.it_compute + sim_dt * 0.35)
-		SystemicOps.track_causal_events(self)
+		var net_changed := power_net.did_recompute or data_net.did_recompute or not power_net.last_trip_events.is_empty()
+		if net_changed or (tick_count % 5) == 0:
+			SystemicOps.track_causal_events(self)
 		if dwellers.count > 0:
 			var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
-			_fill_room_buffers()
+			if net_changed or tick_count == 0 or (tick_count % 5) == 0:
+				_fill_room_buffers()
 			dwellers.step_simulation(
 				cycle_dt_bp,
 				clock.phase,
@@ -679,10 +776,14 @@ func _advance_live_sim(sim_dt: float) -> void:
 				0,
 				0,
 				habitat.it_suspicion,
-				0
+				0,
+				logistics.active_job_count > 0
 			)
-		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
+		if net_changed or (tick_count % 5) == 0:
+			knowledge.update_from_world(self, clock.sim_elapsed_seconds)
+		standing_policies.step(self, sim_dt)
 		dept_ai.step(self, sim_dt)
+		sys_campaign.step(self, sim_dt)
 		_sync_systemic_rollups()
 		tick_count += 1
 		return
@@ -704,7 +805,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 			habitat.ration_bias,
 			habitat.porter_bias,
 			habitat.it_suspicion,
-			shadow_ops.active_frame_rumor
+			shadow_ops.active_frame_rumor,
+			false
 		)
 		habitat.step(
 			cycle_dt,
@@ -1015,7 +1117,7 @@ func _handle_save_snapshot(p: Dictionary) -> bool:
 	var path := SaveManager.IRONMAN_SAVE_PATH if ironman_mode else str(p.get("path", SaveManager.DEFAULT_SAVE_PATH))
 	var ok := SaveManager.save_to_file(self, path)
 	if ok:
-		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT SAVED", "Saved full Silo state to %s." % path.get_file(), "l03_legacy_vault")
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT SAVED", "Saved full Silo state to %s." % path.get_file(), resolve_room_tag("legacy_vault", resolve_room_tag("it_core")))
 	return ok
 
 
@@ -1024,9 +1126,9 @@ func _handle_load_snapshot(p: Dictionary) -> bool:
 	var ok := SaveManager.load_from_file(self, path)
 	if ok:
 		_last_autosave_cycle = clock.total_cycles
-		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT LOADED", "Restored full Silo state from %s (%s)." % [path.get_file(), clock.format_label()], "l03_legacy_vault")
+		shadow_ops.push_alert(clock.format_label(), "info", "WATCH SNAPSHOT LOADED", "Restored full Silo state from %s (%s)." % [path.get_file(), clock.format_label()], resolve_room_tag("legacy_vault", resolve_room_tag("it_core")))
 	else:
-		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, "l03_legacy_vault")
+		shadow_ops.push_alert(clock.format_label(), "warn", "SNAPSHOT REJECTED", "Damaged or invalid save (%s) — live Silo state untouched." % SaveManager.last_error, resolve_room_tag("legacy_vault", resolve_room_tag("it_core")))
 	return ok
 
 
@@ -1106,7 +1208,7 @@ func _handle_save_named_slot(p: Dictionary) -> bool:
 	var path := SaveManager.IRONMAN_SAVE_PATH if ironman_mode else SaveManager.slot_path_for_name(slot_name)
 	var ok := SaveManager.save_to_file(self, path)
 	if ok:
-		shadow_ops.push_alert(clock.format_label(), "info", "SLOT SAVED: %s" % path.get_file(), "Snapshot written atomically (%s)." % clock.format_label(), "l03_legacy_vault")
+		shadow_ops.push_alert(clock.format_label(), "info", "SLOT SAVED: %s" % path.get_file(), "Snapshot written atomically (%s)." % clock.format_label(), resolve_room_tag("legacy_vault", resolve_room_tag("it_core")))
 	return ok
 
 
@@ -1117,7 +1219,7 @@ func _handle_load_named_slot(p: Dictionary) -> bool:
 	var ok := SaveManager.load_from_file(self, path)
 	if ok:
 		_last_autosave_cycle = clock.total_cycles
-		shadow_ops.push_alert(clock.format_label(), "info", "SLOT LOADED: %s" % path.get_file(), "Restored Silo watch at %s." % clock.format_label(), "l03_legacy_vault")
+		shadow_ops.push_alert(clock.format_label(), "info", "SLOT LOADED: %s" % path.get_file(), "Restored Silo watch at %s." % clock.format_label(), resolve_room_tag("legacy_vault", resolve_room_tag("it_core")))
 	return ok
 
 
@@ -1206,6 +1308,14 @@ func _handle_dispatch_repair_job(p: Dictionary) -> bool:
 
 func _handle_cancel_work_job(p: Dictionary) -> bool:
 	return SystemicOps.handle_cancel_work_job(self, p)
+
+
+func _handle_set_standing_policy(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var pid := str(p.get("policy_id", ""))
+	var en := bool(p.get("enabled", not standing_policies.get_policy(pid)))
+	return standing_policies.set_policy(pid, en)
 
 
 func dispose() -> void:

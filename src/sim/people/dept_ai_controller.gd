@@ -127,7 +127,7 @@ func _decide_engineering(ws: WorldState) -> void:
 					eng_status_text = "Acting on IT Verified Report %s -> dispatching Porter & Tech to %s" % [rep_id, str(ws.equipment.instances[teq]["name"])]
 				return
 			elif choice == KnowledgeStore.CHOICE_ALTER:
-				var div_eq := str(rep.get("divert_eq_id", "eq_gen_01"))
+				var div_eq := str(rep.get("divert_eq_id", ws.get_primary_divert_target()))
 				if ws.equipment.instances.has(div_eq):
 					var drid := str(ws.equipment.instances[div_eq]["room_id"])
 					_queued_divert_inspections[rep_id] = drid
@@ -143,14 +143,14 @@ func _decide_engineering(ws: WorldState) -> void:
 	if not ws.logistics.get_active_jobs().is_empty():
 		return
 
-	# 2. Check Engineering's own beliefs for any ALREADY visually confirmed faulted Engineering machine!
+	# 2. Check Engineering's own beliefs for any ALREADY visually confirmed degraded/faulted Engineering machine!
 	for iid in ws.equipment.order:
 		if str(ws.equipment.instances[iid].get("owner_dept", "engineering")) != "engineering":
 			continue
 		var view := ws.get_role_view(KnowledgeStore.ROLE_ENG, iid)
 		if str(view.get("channel", "")) == KnowledgeStore.CH_VISUAL:
 			var h := float(view.get("worst_health_est", 100.0))
-			if h >= 0.0 and h < 25.0:
+			if h >= 0.0 and h < 50.0:
 				var bad_c := _find_bad_component(ws, iid)
 				if not bad_c.is_empty():
 					ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
@@ -161,25 +161,65 @@ func _decide_engineering(ws: WorldState) -> void:
 	var has_tripped := not ws.power_net.tripped_breakers.is_empty()
 	var low_air := ws.atmosphere.avg_air_quality_pct < 86.0
 	if has_tripped or low_air:
-		_blind_wait_s += CADENCE_S
-		if _blind_wait_s >= 13.0:
-			var check_rid := ws.resolver.get_first_room_with_tag("air_scrubber")
-			if not check_rid.is_empty():
+		var now_t := ws.clock.sim_elapsed_seconds
+		var check_rid := _pick_uninspected_diagnostic_room(ws, has_tripped, now_t)
+		if not check_rid.is_empty():
+			_blind_wait_s += CADENCE_S
+			var wait_target := 5.0 if ws.sys_campaign.ticket_01_resolved else 13.0
+			if _blind_wait_s >= wait_target:
 				_blind_wait_s = 0.0
 				ws.logistics.enqueue_inspect_job(check_rid, "inspect:walkthrough:%s" % check_rid)
 				eng_status_text = "Dispatching physical crew walkthrough to %s" % str(ws.rooms[check_rid]["name"])
 				return
-		else:
-			eng_status_text = "Breaker/air alert active — awaiting IT telemetry verification (%.0fs)" % maxf(0.0, 13.0 - _blind_wait_s)
+			eng_status_text = "Breaker/air alert active — awaiting IT telemetry verification (%.0fs)" % maxf(0.0, wait_target - _blind_wait_s)
 			return
 
-	# 4. If all known faults repaired and a breaker is still tripped, reset it!
+	# 4. If all known faults repaired (or all downstream bays inspected clean) and a breaker is still tripped, reset it!
 	for bid in ws.power_net.tripped_breakers:
 		ws.command_bus.enqueue(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": bid}, meta)
 		eng_status_text = "Resetting cleared %s" % str(ws.equipment.instances[bid]["name"])
 		return
 
 	eng_status_text = "Switchboard & life support nominal"
+
+
+func _pick_uninspected_diagnostic_room(ws: WorldState, has_tripped: bool, now_t: float) -> String:
+	## Pure epistemic-clean wiring trace: Engineering knows which local switchboard breaker tripped
+	## and walks uninspected rooms downstream of it (skipping rooms checked within the last 45s).
+	var candidates: Array[String] = []
+	if not ws.sys_campaign.ticket_01_resolved:
+		var t01_eq := str(ws.sys_campaign.ticket_01.get("target_eq_id", ""))
+		if not t01_eq.is_empty() and ws.equipment.instances.has(t01_eq):
+			var t01_rid := str(ws.equipment.instances[t01_eq]["room_id"])
+			if not t01_rid.is_empty():
+				candidates.append(t01_rid)
+
+	if has_tripped:
+		for bid in ws.power_net.tripped_breakers:
+			for deq in ws.power_net.get_downstream_equipment(bid):
+				if ws.equipment.instances.has(deq):
+					var inst: Dictionary = ws.equipment.instances[deq]
+					if str(inst.get("owner_dept", "engineering")) == "engineering":
+						var drid := str(inst["room_id"])
+						if not drid.is_empty() and drid not in candidates:
+							candidates.append(drid)
+
+	# Also include life-support rooms (scrubbers & pumps) whenever air is dropping
+	for iid in ws.equipment.order:
+		var inst: Dictionary = ws.equipment.instances[iid]
+		if str(inst.get("category", "")) == "life_support":
+			var lrid := str(inst["room_id"])
+			if not lrid.is_empty() and lrid not in candidates:
+				candidates.append(lrid)
+
+	var best_rid := ""
+	var oldest_t := 1e18
+	for rid in candidates:
+		var last_insp := float(ws.knowledge.eng_inspected_rooms.get(rid, -999.0))
+		if (now_t - last_insp) >= 45.0 and last_insp < oldest_t:
+			oldest_t = last_insp
+			best_rid = rid
+	return best_rid
 
 
 func _decide_it(ws: WorldState) -> void:

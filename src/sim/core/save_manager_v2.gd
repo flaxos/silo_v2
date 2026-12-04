@@ -51,6 +51,8 @@ static func serialize_systemic(ws: WorldState) -> Dictionary:
 		"causal_log": ws.causal_log.to_dict(),
 		"knowledge": ws.knowledge.to_dict(),
 		"dept_ai": ws.dept_ai.to_dict(),
+		"standing_policies": ws.standing_policies.to_dict(),
+		"sys_campaign": ws.sys_campaign.to_dict(),
 		"last_repair_feedback": ws.last_repair_feedback.duplicate(true),
 	}
 
@@ -133,5 +135,13 @@ static func deserialize_systemic(ws: WorldState, data: Dictionary) -> void:
 	ws.causal_log.from_dict(sys["causal_log"])
 	ws.knowledge.from_dict(sys["knowledge"])
 	ws.dept_ai.from_dict(sys["dept_ai"])
+	if sys.has("standing_policies") and sys["standing_policies"] is Dictionary:
+		ws.standing_policies.from_dict(sys["standing_policies"])
+	else:
+		ws.standing_policies.reset()
+	if sys.has("sys_campaign") and sys["sys_campaign"] is Dictionary:
+		ws.sys_campaign.from_dict(sys["sys_campaign"])
+	else:
+		ws.sys_campaign.reset()
 	ws.last_repair_feedback = (sys.get("last_repair_feedback", {}) as Dictionary).duplicate(true)
 	ws._sync_systemic_rollups()

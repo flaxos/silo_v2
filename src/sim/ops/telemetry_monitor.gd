@@ -236,116 +236,130 @@ func _add_cause(ch: String, text: String, sev: String = "warn", rid: String = ""
 
 func _diag_power(ws: WorldState) -> void:
 	var h := ws.habitat
+	var gen_rid := ws.resolve_room_tag("power_gen")
+	var it_rid := ws.resolve_room_tag("it_core")
 	var margin := h.power_output_mw - h.power_demand_mw
-	var gen_m: Dictionary = h.machines.get("l09_main_generator_cavern", {})
+	var gen_m: Dictionary = h.machines.get(gen_rid, {})
 	var gen_wear := float(gen_m.get("wear", 0.0))
 	var cut_tiers := 0
 	for tk in h.tier_breakers_cut:
 		if bool(h.tier_breakers_cut[tk]):
 			cut_tiers += 1
-	_add_driver("power", "Generator Cavern Output", "+%.1f MW" % h.power_output_mw, "ok" if margin >= 0.0 else "warn", "l09_main_generator_cavern")
+	_add_driver("power", "Generator Cavern Output", "+%.1f MW" % h.power_output_mw, "ok" if margin >= 0.0 else "warn", gen_rid)
 	_add_driver("power", "Active Silo Load", "-%.1f MW" % h.power_demand_mw, "info", "")
-	_add_driver("power", "Net Grid Margin", "%+.1f MW" % margin, "ok" if margin >= 8.0 else ("warn" if margin >= 0.0 else "crit"), "l09_main_generator_cavern")
+	_add_driver("power", "Net Grid Margin", "%+.1f MW" % margin, "ok" if margin >= 8.0 else ("warn" if margin >= 0.0 else "crit"), gen_rid)
 	if cut_tiers > 0:
 		_add_driver("power", "Shed Sub-Sector Tiers", "%d active breaker(s)" % cut_tiers, "intel", "")
 	if h.overclock_active_now:
-		_add_driver("power", "IT Core Overclock", "Engaged (>= 6 MW surplus)", "intel", "l03_it_core")
+		_add_driver("power", "IT Core Overclock", "Engaged (>= 6 MW surplus)", "intel", it_rid)
 
 	if margin < 0.0:
-		_add_cause("power", "Power deficit (%.1f MW) is browning out priority rooms — repair Main Generator (%d%% wear) or shed a Tier Breaker in OPS." % [margin, int(round(gen_wear))], "crit", "l09_main_generator_cavern")
+		_add_cause("power", "Power deficit (%.1f MW) is browning out priority rooms — repair Main Generator (%d%% wear) or shed a Tier Breaker in OPS." % [margin, int(round(gen_wear))], "crit", gen_rid)
 	elif gen_wear >= 45.0:
-		_add_cause("power", "Main Generator wear is elevated (%d%%) — Spare Parts repair will restore full capacity." % int(round(gen_wear)), "warn", "l09_main_generator_cavern")
+		_add_cause("power", "Main Generator wear is elevated (%d%%) — Spare Parts repair will restore full capacity." % int(round(gen_wear)), "warn", gen_rid)
 	else:
-		_add_cause("power", "Grid surplus is stable across active levels.", "ok", "l09_main_generator_cavern")
+		_add_cause("power", "Grid surplus is stable across active levels.", "ok", gen_rid)
 
 
 func _diag_water(ws: WorldState) -> void:
 	var h := ws.habitat
-	var pump_m: Dictionary = h.machines.get("l06_water_reservoir_tanks", {})
-	var scrub_m: Dictionary = h.machines.get("l08_air_scrubbers", {})
+	var pump_rid := ws.resolve_room_tag("water_reservoir", ws.resolve_room_tag("water_pump"))
+	var scrub_rid := ws.resolve_room_tag("air_scrubber")
+	var gen_rid := ws.resolve_room_tag("power_gen")
+	var pump_m: Dictionary = h.machines.get(pump_rid, {})
+	var scrub_m: Dictionary = h.machines.get(scrub_rid, {})
 	var p_eff := int(round(float(pump_m.get("efficiency", 1.0)) * 100.0))
 	var s_eff := int(round(float(scrub_m.get("efficiency", 1.0)) * 100.0))
-	_add_driver("water", "L06 Deep Pumps Efficiency", "%d%% (Wear %d%%)" % [p_eff, int(round(float(pump_m.get("wear", 0.0))))], "ok" if p_eff >= 75 else "warn", "l06_water_reservoir_tanks")
-	_add_driver("water", "L08 Air Scrubbers Efficiency", "%d%% (Wear %d%%)" % [s_eff, int(round(float(scrub_m.get("wear", 0.0))))], "ok" if s_eff >= 75 else "warn", "l08_air_scrubbers")
+	_add_driver("water", "L06 Deep Pumps Efficiency", "%d%% (Wear %d%%)" % [p_eff, int(round(float(pump_m.get("wear", 0.0))))], "ok" if p_eff >= 75 else "warn", pump_rid)
+	_add_driver("water", "L08 Air Scrubbers Efficiency", "%d%% (Wear %d%%)" % [s_eff, int(round(float(scrub_m.get("wear", 0.0))))], "ok" if s_eff >= 75 else "warn", scrub_rid)
 	var grid_pct := int(round(clampf(h.power_output_mw / maxf(h.power_demand_mw, 1.0), 0.25, 1.0) * 100.0))
-	_add_driver("water", "Grid Power Multiplier", "%d%%" % grid_pct, "ok" if grid_pct >= 98 else "crit", "l09_main_generator_cavern")
+	_add_driver("water", "Grid Power Multiplier", "%d%%" % grid_pct, "ok" if grid_pct >= 98 else "crit", gen_rid)
 	if float(pump_m.get("wear", 0.0)) >= 55.0:
-		_add_cause("water", "Deep Reservoir Pump wear (%d%%) is throttling habitat water pressure." % int(round(float(pump_m.get("wear", 0.0)))), "warn", "l06_water_reservoir_tanks")
-	if str(ws.rooms.get("l06_water_reservoir_tanks", {}).get("crisis_state", "")) in [VaultAndCrises.CRISIS_STRIKE, VaultAndCrises.CRISIS_RIOT]:
-		_add_cause("water", "Labor stoppage inside Water Reservoir — restore trust or resolve strike.", "crit", "l06_water_reservoir_tanks")
+		_add_cause("water", "Deep Reservoir Pump wear (%d%%) is throttling habitat water pressure." % int(round(float(pump_m.get("wear", 0.0)))), "warn", pump_rid)
+	if str(ws.rooms.get(pump_rid, {}).get("crisis_state", "")) in [VaultAndCrises.CRISIS_STRIKE, VaultAndCrises.CRISIS_RIOT]:
+		_add_cause("water", "Labor stoppage inside Water Reservoir — restore trust or resolve strike.", "crit", pump_rid)
 	if root_causes["water"].is_empty():
-		_add_cause("water", "Water & Air recycling loops are operating within nominal tolerances.", "ok", "l06_water_reservoir_tanks")
+		_add_cause("water", "Water & Air recycling loops are operating within nominal tolerances.", "ok", pump_rid)
 
 
 func _diag_rations(ws: WorldState) -> void:
 	var h := ws.habitat
-	var farm_m: Dictionary = h.machines.get("l05_agro_farm_atrium", {})
-	_add_driver("rations", "L05 Agro-Farm Efficiency", "%d%% (Wear %d%%)" % [int(round(float(farm_m.get("efficiency", 1.0)) * 100.0)), int(round(float(farm_m.get("wear", 0.0))))], "ok", "l05_agro_farm_atrium")
+	var farm_rid := ws.resolve_room_tag("agro_farm", ws.resolve_room_tag("supply_warehouse"))
+	var farm_m: Dictionary = h.machines.get(farm_rid, {})
+	_add_driver("rations", "L05 Agro-Farm Efficiency", "%d%% (Wear %d%%)" % [int(round(float(farm_m.get("efficiency", 1.0)) * 100.0)), int(round(float(farm_m.get("wear", 0.0))))], "ok", farm_rid)
 	_add_driver("rations", "Porter Spine Fatigue", "%d%% %s" % [int(round(h.porter_fatigue_pct)), "(THROTTLED -35%)" if h.porter_fatigue_pct >= 65.0 else ""], "crit" if h.porter_fatigue_pct >= 65.0 else "info", "")
 	var bias_name := "Balanced" if h.ration_bias == HabitatSim.BIAS_BALANCED else ("Favor Crown" if h.ration_bias == HabitatSim.BIAS_A else "Favor Deep")
 	_add_driver("rations", "Ration Algorithm", bias_name, "info", "")
 	if h.porter_fatigue_pct >= 65.0:
-		_add_cause("rations", "Porter fatigue (%d%%) cut Spine ration deliveries by 35%% — rotate Porters to Rest in OPS." % int(round(h.porter_fatigue_pct)), "warn", "l05_agro_farm_atrium")
+		_add_cause("rations", "Porter fatigue (%d%%) cut Spine ration deliveries by 35%% — rotate Porters to Rest in OPS." % int(round(h.porter_fatigue_pct)), "warn", farm_rid)
 	elif h.rations_pct < 70.0:
-		_add_cause("rations", "Agro-Farm output or grid pressure lowered Silo rations below 70%.", "warn", "l05_agro_farm_atrium")
+		_add_cause("rations", "Agro-Farm output or grid pressure lowered Silo rations below 70%.", "warn", farm_rid)
 	else:
-		_add_cause("rations", "Spine food distribution is meeting tier demand cleanly.", "ok", "l05_agro_farm_atrium")
+		_add_cause("rations", "Spine food distribution is meeting tier demand cleanly.", "ok", farm_rid)
 
 
 func _diag_parts(ws: WorldState) -> void:
 	var h := ws.habitat
-	var fnd_m: Dictionary = h.machines.get("l08_foundry_reclamation", {})
-	_add_driver("parts", "L08 Foundry Output Eff.", "%d%% (Wear %d%%)" % [int(round(float(fnd_m.get("efficiency", 1.0)) * 100.0)), int(round(float(fnd_m.get("wear", 0.0))))], "ok", "l08_foundry_reclamation")
+	var fnd_rid := ws.resolve_room_tag("foundry", ws.resolve_room_tag("engineering_shop"))
+	var shop_rid := ws.resolve_room_tag("engineering_shop", ws.resolve_room_tag("supply_warehouse"))
+	var fnd_m: Dictionary = h.machines.get(fnd_rid, {})
+	_add_driver("parts", "L08 Foundry Output Eff.", "%d%% (Wear %d%%)" % [int(round(float(fnd_m.get("efficiency", 1.0)) * 100.0)), int(round(float(fnd_m.get("wear", 0.0))))], "ok", fnd_rid)
 	_add_driver("parts", "Net Spare Parts Rate", "%+.2f / cycle" % float(delta_per_cycle.get("parts", 0.0)), "info", "")
-	_add_driver("parts", "Reserve / Cap", "%.1f / %.0f" % [h.spare_parts, h.max_parts], "crit" if h.spare_parts < 4.0 else "ok", "l08_engineering_shop")
+	_add_driver("parts", "Reserve / Cap", "%.1f / %.0f" % [h.spare_parts, h.max_parts], "crit" if h.spare_parts < 4.0 else "ok", shop_rid)
 	if h.spare_parts < 4.0:
-		_add_cause("parts", "Parts reserve critically low — switch Porters to Haul Parts in OPS or service Foundry (L08).", "crit", "l08_foundry_reclamation")
+		_add_cause("parts", "Parts reserve critically low — switch Porters to Haul Parts in OPS or service Foundry (L08).", "crit", fnd_rid)
 	else:
-		_add_cause("parts", "Engineering crews have adequate Spare Parts for scheduled maintenance.", "ok", "l08_engineering_shop")
+		_add_cause("parts", "Engineering crews have adequate Spare Parts for scheduled maintenance.", "ok", shop_rid)
 
 
 func _diag_compute(ws: WorldState) -> void:
 	var h := ws.habitat
-	var it_m: Dictionary = h.machines.get("l03_it_core", {})
-	_add_driver("compute", "IT Core Regeneration", "+%.1f / cycle" % h.last_compute_regen, "ok", "l03_it_core")
-	_add_driver("compute", "L03 IT Core Wear", "%d%%" % int(round(float(it_m.get("wear", 0.0)))), "warn" if float(it_m.get("wear", 0.0)) >= 50.0 else "info", "l03_it_core")
-	_add_driver("compute", "Overclock Turbo", "ACTIVE (+35% regen)" if h.overclock_active_now else ("Armed (needs >=6 MW)" if h.it_overclock_enabled else "Off"), "intel" if h.overclock_active_now else "info", "l03_it_core")
+	var it_rid := ws.resolve_room_tag("it_core")
+	var it_m: Dictionary = h.machines.get(it_rid, {})
+	_add_driver("compute", "IT Core Regeneration", "+%.1f / cycle" % h.last_compute_regen, "ok", it_rid)
+	_add_driver("compute", "L03 IT Core Wear", "%d%%" % int(round(float(it_m.get("wear", 0.0)))), "warn" if float(it_m.get("wear", 0.0)) >= 50.0 else "info", it_rid)
+	_add_driver("compute", "Overclock Turbo", "ACTIVE (+35% regen)" if h.overclock_active_now else ("Armed (needs >=6 MW)" if h.it_overclock_enabled else "Off"), "intel" if h.overclock_active_now else "info", it_rid)
 	if h.it_compute < 15.0:
-		_add_cause("compute", "IT Compute buffer is low — hold covert actions briefly or enable IT Core Overclock with >=6 MW surplus.", "warn", "l03_it_core")
+		_add_cause("compute", "IT Compute buffer is low — hold covert actions briefly or enable IT Core Overclock with >=6 MW surplus.", "warn", it_rid)
 	else:
-		_add_cause("compute", "IT Core processing headroom is healthy.", "ok", "l03_it_core")
+		_add_cause("compute", "IT Core processing headroom is healthy.", "ok", it_rid)
 
 
 func _diag_habitat(ws: WorldState) -> void:
 	var h := ws.habitat
+	var gen_rid := ws.resolve_room_tag("power_gen")
+	var pump_rid := ws.resolve_room_tag("water_reservoir", ws.resolve_room_tag("water_pump"))
+	var farm_rid := ws.resolve_room_tag("agro_farm", ws.resolve_room_tag("supply_warehouse"))
 	var pwr_pct := int(round(clampf((h.power_output_mw / maxf(h.power_demand_mw, 1.0)) * 100.0, 0.0, 100.0)))
-	_add_driver("habitat", "Power Score (30% weight)", "%d%%" % pwr_pct, "ok" if pwr_pct >= 95 else "warn", "l09_main_generator_cavern")
-	_add_driver("habitat", "Water & Air (30% weight)", "%d%%" % int(round(h.water_air_pct)), "ok" if h.water_air_pct >= 75.0 else "warn", "l06_water_reservoir_tanks")
-	_add_driver("habitat", "Rations & Health (40%)", "Rat %d%% · Health %d%%" % [int(round(h.rations_pct)), int(round(ws.dwellers.avg_health))], "info", "l05_agro_farm_atrium")
+	_add_driver("habitat", "Power Score (30% weight)", "%d%%" % pwr_pct, "ok" if pwr_pct >= 95 else "warn", gen_rid)
+	_add_driver("habitat", "Water & Air (30% weight)", "%d%%" % int(round(h.water_air_pct)), "ok" if h.water_air_pct >= 75.0 else "warn", pump_rid)
+	_add_driver("habitat", "Rations & Health (40%)", "Rat %d%% · Health %d%%" % [int(round(h.rations_pct)), int(round(ws.dwellers.avg_health))], "info", farm_rid)
 	if h.habitat_integrity < 60.0:
-		_add_cause("habitat", "Habitat drop is driven by infrastructure shortfall — check lowest percentage driver above.", "crit", "l09_main_generator_cavern")
+		_add_cause("habitat", "Habitat drop is driven by infrastructure shortfall — check lowest percentage driver above.", "crit", gen_rid)
 	else:
 		_add_cause("habitat", "Silo life-support envelope is holding comfortably above the 12% collapse floor.", "ok", "")
 
 
 func _diag_unrest(ws: WorldState) -> void:
 	var h := ws.habitat
+	var mess_rid := ws.resolve_room_tag("deep_mess", ws.resolve_room_tag("canteen"))
 	_add_driver("unrest", "Avg Citizen Grievance", "%d%%" % int(round(ws.dwellers.avg_grievance)), "warn" if ws.dwellers.avg_grievance >= 35.0 else "ok", "")
 	_add_driver("unrest", "Active Flashpoints", "%d Agitator(s)" % ws.network.agitators.size(), "crit" if not ws.network.agitators.is_empty() else "ok", "")
 	_add_driver("unrest", "Oversight Neglect Fronts", "%d Dept(s)" % ws.it_ops.get_total_neglect_fronts(), "warn" if ws.it_ops.get_total_neglect_fronts() >= 2 else "info", "")
 	if not ws.network.agitators.is_empty():
 		var first_ag: Dictionary = ws.network.agitators.values()[0]
-		_add_cause("unrest", "Agitator '%s' is amplifying grievance — counter inside NET [N] or settle shortages." % str(first_ag.get("name", "Dissident")), "crit", str(first_ag.get("room_id", "l07_deep_mess_hall")))
+		_add_cause("unrest", "Agitator '%s' is amplifying grievance — counter inside NET [N] or settle shortages." % str(first_ag.get("name", "Dissident")), "crit", str(first_ag.get("room_id", mess_rid)))
 	elif ws.it_ops.get_total_neglect_fronts() >= 2:
 		_add_cause("unrest", "Multi-front neglected IT tickets are fueling discontent — file honestly in DESK [T].", "warn", "")
 	elif h.civil_unrest >= 45.0:
-		_add_cause("unrest", "Elevated citizen grievance from resource drops or unmasked machinery wear.", "warn", "l07_deep_mess_hall")
+		_add_cause("unrest", "Elevated citizen grievance from resource drops or unmasked machinery wear.", "warn", mess_rid)
 	else:
 		_add_cause("unrest", "Civil order across Crown, Mids, and Deep tiers is calm.", "ok", "")
 
 
 func _diag_suspicion(ws: WorldState) -> void:
 	var h := ws.habitat
+	var it_rid := ws.resolve_room_tag("it_core")
 	_add_driver("suspicion", "Net Suspicion Rate", "%+.1f%% / cycle" % h.last_susp_delta, "crit" if h.last_susp_delta > 0.5 else "ok", "")
 	var fals_cnt := 0
 	for sr in ws.it_ops.signed_reports:
@@ -359,9 +373,9 @@ func _diag_suspicion(ws: WorldState) -> void:
 	if mole_cnt > 0:
 		_add_driver("suspicion", "Compromised Informant Mole(s)", "%d leaking Security heat!" % mole_cnt, "crit", "")
 	if ws.vault.audit_active:
-		_add_cause("suspicion", "SECURITY RAID IN PROGRESS (%d%%) — Seal IT Core doors & run a Contraband frame in VAULT!" % int(round(ws.vault.audit_progress)), "crit", "l03_it_core")
+		_add_cause("suspicion", "SECURITY RAID IN PROGRESS (%d%%) — Seal IT Core doors & run a Contraband frame in VAULT!" % int(round(ws.vault.audit_progress)), "crit", it_rid)
 	elif h.last_susp_delta > 0.5:
-		_add_cause("suspicion", "Active locked doors, cut breakers, skewed biases, or Overclock are pushing Suspicion upward.", "warn", "l03_it_core")
+		_add_cause("suspicion", "Active locked doors, cut breakers, skewed biases, or Overclock are pushing Suspicion upward.", "warn", it_rid)
 	else:
 		_add_cause("suspicion", "No active cover heat; IT Suspicion decays naturally while operations remain clean.", "ok", "")
 

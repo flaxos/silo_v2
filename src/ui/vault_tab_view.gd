@@ -80,8 +80,9 @@ func refresh(ws: WorldState) -> void:
 	var rel_parts := PackedStringArray()
 	for r in v.relics:
 		rel_parts.append(str(int(r.get("id", 0))))
+	var it_rid := ws.resolve_room_tag("it_core")
 	var sig := "%s_%d_%s_%s_%d_%d_%s_%s_%d_%d_%d_%s_%d_%d_%s" % [
-		str(v.audit_active), int(round(v.audit_progress)), str(ws.is_room_door_locked("l03_it_core")),
+		str(v.audit_active), int(round(v.audit_progress)), str(ws.is_room_door_locked(it_rid)),
 		str(v.active_topside_dilemma.get("id", "")), v.completed_plays.size(), int(round(v.smoke_cover_cycles * 10.0)),
 		",".join(dos_parts), ",".join(rel_parts), v.wiretaps.size(),
 		int(floor(ws.habitat.it_compute * 10.0)), decrypt_ok_mask,
@@ -154,7 +155,8 @@ func _rebuild_raid_card(ws: WorldState) -> void:
 		return
 
 	_add_framed_hdr(_raid_body, "⚠", "SECURITY AUDIT RAID ON IT CORE", SiloUITheme.COL_CRIT)
-	var locked := ws.is_room_door_locked("l03_it_core")
+	var it_rid := ws.resolve_room_tag("it_core")
+	var locked := ws.is_room_door_locked(it_rid)
 	_add_rich(_raid_body, "%s   %s\n[color=%s]IT Suspicion breached [b][color=%s]85%%[/color][/b]! Stop the breach before [b][color=%s]100%%[/color][/b]: Coerce Security Chief Graves below, Leak a scandal, Seal IT Core doors to stall, or trigger Emergency Shadow Handover![/color]" % [
 		SiloUITheme.bb_kv("RAID PROGRESS", "%d%%" % int(round(v.audit_progress)), SiloUITheme.metric_hex(v.audit_progress, false)),
 		SiloUITheme.bb_kv("IT DOORS", "SEALED" if locked else "OPEN", SiloUITheme.HEX_OK if locked else SiloUITheme.HEX_WARN),
@@ -171,7 +173,7 @@ func _rebuild_raid_card(ws: WorldState) -> void:
 	)
 	b_lock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_lock.disabled = locked
-	b_lock.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": "l03_it_core"}))
+	b_lock.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": it_rid}))
 	row.add_child(b_lock)
 
 	var b_haz := SiloUITheme.make_btn(
@@ -179,7 +181,7 @@ func _rebuild_raid_card(ws: WorldState) -> void:
 		"Trigger a fake coolant leak in IT Core to stall the Security raid by 65% for 2 Cycles."
 	)
 	b_haz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_haz.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SPOOF_FAKE_HAZARD, {"room_id": "l03_it_core"}))
+	b_haz.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_SPOOF_FAKE_HAZARD, {"room_id": it_rid}))
 	row.add_child(b_haz)
 
 
@@ -191,7 +193,7 @@ func _rebuild_topside_card(ws: WorldState) -> void:
 		return
 
 	var hdr_row := _add_framed_hdr_row(_topside_body, "◈", str(dil.get("title", "TOPSIDE FEED ANOMALY")), SiloUITheme.COL_AMBER_HDR)
-	var rid := str(dil.get("room_id", "l01_crown_cafeteria"))
+	var rid := str(dil.get("room_id", ws.resolve_room_tag("crown_cafeteria", ws.resolve_room_tag("canteen"))))
 	var go_b := SiloUITheme.make_btn("GO", SiloUITheme.COL_INTEL, 28.0, SiloUITheme.FS_META, "Fly camera to the Crown Cafeteria / Topside Feed viewscreen.")
 	go_b.pressed.connect(func() -> void: focus_room_requested.emit(rid))
 	hdr_row.add_child(go_b)

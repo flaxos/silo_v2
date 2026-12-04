@@ -118,9 +118,24 @@ var _wellbeing_parity: int = 0
 var _coh_h: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
 var _coh_m: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
 var _coh_t: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+var _coh_g: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+var _coh_stg0: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+var _coh_stg1: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+var _coh_stg2: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+var _coh_stc0: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+var _coh_stc1: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+var _coh_stc2: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+var _max_g_id_p: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
+var _max_g_val_p: PackedFloat64Array = PackedFloat64Array([-1.0, -1.0, -1.0, -1.0])
 var _min_t_id_p: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
 var _min_t_val_p: PackedFloat64Array = PackedFloat64Array([101.0, 101.0, 101.0, 101.0])
 var _coh_ready: bool = false
+var _last_shift_key: int = -1
+var _last_locked_sig: int = -1
+var _shift_settled: bool = false
+var _dynamic_ids: PackedInt32Array = PackedInt32Array()
+var _static_occ: PackedInt32Array = PackedInt32Array()
+var _static_staff: PackedInt32Array = PackedInt32Array()
 var _base_commute_speed: float = 0.16
 var _porter_commute_speed: float = 0.24
 var _porter_deliveries_parts: int = 0
@@ -171,56 +186,44 @@ func generate(
 	_coh_ready = false
 
 	_allocate_arrays(count)
-	_build_porter_pools()
+	_build_porter_pools(rooms_dict)
 
-	var crown_homes := _idxs(["l01_upper_hab_a", "l02_upper_hab_b"])
-	var mids_homes := _idxs(["l03_mid_hab_a", "l04_mid_hab_b", "l05_mid_hab_c"])
-	var deep_homes := _idxs(["l07_deep_dorms_a", "l08_deep_dorms_b"])
+	var all_housing := _idxs_by_tags(rooms_dict, ["housing"])
+	var crown_homes := _idxs_by_tags(rooms_dict, ["hab_crown"])
+	var mids_homes := _idxs_by_tags(rooms_dict, ["hab_mid"])
+	var deep_homes := _idxs_by_tags(rooms_dict, ["hab_deep"])
+	if crown_homes.is_empty():
+		crown_homes = all_housing.duplicate() if not all_housing.is_empty() else [0]
+	if mids_homes.is_empty():
+		mids_homes = all_housing.duplicate() if not all_housing.is_empty() else [0]
+	if deep_homes.is_empty():
+		deep_homes = all_housing.duplicate() if not all_housing.is_empty() else [0]
 
-	var crown_canteen := _idx_or("l01_crown_cafeteria", 0)
-	var mids_canteen := _idx_or("l03_mid_canteen", crown_canteen)
-	var deep_canteen := _idx_or("l07_deep_mess_hall", mids_canteen)
+	var supply_idxs := _idxs_by_tags(rooms_dict, ["supply_warehouse", "porter_hub"])
+	var fallback_canteen := supply_idxs[0] if not supply_idxs.is_empty() else crown_homes[0]
+	var crown_canteen := _first_idx_by_tag(rooms_dict, "crown_cafeteria", _first_idx_by_tag(rooms_dict, "canteen", fallback_canteen))
+	var mids_canteen := _first_idx_by_tag(rooms_dict, "mid_canteen", crown_canteen)
+	var deep_canteen := _first_idx_by_tag(rooms_dict, "deep_mess", mids_canteen)
 
-	var crown_works := _idxs(["l01_council_gallery", "l01_topside_airlock", "l02_medical_hospital", "l02_security_hq", "l02_holding_jail", "l03_it_core"])
-	var mids_works := _idxs(["l03_it_core", "l04_school_apprentices", "l04_porter_hub", "l04_supply_warehouse", "l05_agro_farm_atrium", "l05_water_filtration"])
-	var deep_works := _idxs(["l06_water_reservoir_tanks", "l08_air_scrubbers", "l08_engineering_shop", "l08_foundry_reclamation", "l09_turbine_control", "l09_main_generator_cavern", "l09_hv_substation", "l10_deep_sump_cooling"])
-	var porter_hub := _idx_or("l04_porter_hub", 0)
-
-	# Semantic tag fallback for arbitrary V3 blueprints (zero impact on canonical SILO-09 RNG!)
-	if not room_id_to_idx.has("l03_it_core") and num_rooms > 0:
-		var sem_homes: Array[int] = []
-		var sem_works: Array[int] = []
-		var sem_supply: Array[int] = []
+	var crown_works := _idxs_by_tags(rooms_dict, ["council", "topside", "medical", "security_hq", "jail", "it_core"])
+	var mids_works := _idxs_by_tags(rooms_dict, ["it_core", "school", "porter_hub", "supply_warehouse", "agro_farm", "water_filtration"])
+	var deep_works := _idxs_by_tags(rooms_dict, ["water_reservoir", "air_scrubber", "engineering_shop", "foundry", "turbine_control", "power_gen", "substation", "deep_sump"])
+	var fallback_works: Array[int] = []
+	for r_i in range(num_rooms):
+		var rd_f: Dictionary = rooms_dict.get(room_ids[r_i], {})
+		var rtags_f: Array = _room_tags(rd_f)
+		if "supply_warehouse" in rtags_f or "porter_hub" in rtags_f or not ("housing" in rtags_f):
+			fallback_works.append(r_i)
+	if fallback_works.is_empty():
 		for r_i in range(num_rooms):
-			var rd: Dictionary = rooms_dict.get(room_ids[r_i], {})
-			var rtags: Array = rd.get("tags", [])
-			if "housing" in rtags or "hab_mid" in rtags:
-				sem_homes.append(r_i)
-			if "supply_warehouse" in rtags or "porter_hub" in rtags:
-				sem_supply.append(r_i)
-				sem_works.append(r_i)
-			elif not ("housing" in rtags):
-				sem_works.append(r_i)
-		if sem_homes.is_empty():
-			sem_homes.append(0)
-		if sem_works.is_empty():
-			for r_i in range(num_rooms):
-				sem_works.append(r_i)
-		crown_homes = sem_homes
-		mids_homes = sem_homes
-		deep_homes = sem_homes
-		crown_works = sem_works
-		mids_works = sem_works
-		deep_works = sem_works
-		porter_hub = sem_supply[0] if not sem_supply.is_empty() else sem_works[0]
-		crown_canteen = sem_supply[0] if not sem_supply.is_empty() else sem_homes[0]
-		mids_canteen = crown_canteen
-		deep_canteen = crown_canteen
-		_porter_stops_all.clear()
-		for r_i in range(num_rooms):
-			_porter_stops_all.append(r_i)
-		_porter_stops_parts = PackedInt32Array(sem_works)
-		_porter_stops_rations = PackedInt32Array(sem_homes + sem_supply)
+			fallback_works.append(r_i)
+	if crown_works.is_empty():
+		crown_works = fallback_works
+	if mids_works.is_empty():
+		mids_works = fallback_works
+	if deep_works.is_empty():
+		deep_works = fallback_works
+	var porter_hub := _first_idx_by_tag(rooms_dict, "porter_hub", supply_idxs[0] if not supply_idxs.is_empty() else mids_works[0])
 
 	porter_count = 0
 	var crown_cutoff := int(round(float(count) * crown_ratio))
@@ -316,15 +319,16 @@ func generate(
 		ambition[i] = clampi(amb_base + rng.range_int(-26, 44), 15, 98)
 		role_flags[i] = ROLE_NONE
 
-	# Guarantee Main Generator has at least 33 workers (11/shift vs staff_needed=12 -> ~112.6 MW > 107.5 MW)
+	# Guarantee primary power_gen room has at least 33 workers when aux rooms exist
 	# so unlucky 800-pop RNG rolls never start in a Cycle-1 shift-brownout soft-lock.
-	if room_id_to_idx.has("l09_main_generator_cavern"):
-		var gen_idx := int(room_id_to_idx["l09_main_generator_cavern"])
+	var gen_idx := _first_idx_by_tag(rooms_dict, "power_gen", -1)
+	if gen_idx >= 0:
 		var min_gen := mini(33, maxi(count / 24, 12))
 		var gen_cnt := room_shift_cursor[gen_idx]
 		if gen_cnt < min_gen:
-			var aux_rooms := _idxs(["l10_deep_sump_cooling", "l09_hv_substation", "l09_turbine_control"])
-			var gen_dept := _dept_from_str(str(rooms_dict.get("l09_main_generator_cavern", {}).get("department", "engineering")))
+			var aux_rooms := _idxs_by_tags(rooms_dict, ["deep_sump", "substation", "turbine_control"])
+			var gen_rid := room_ids[gen_idx]
+			var gen_dept := _dept_from_str(str(rooms_dict.get(gen_rid, {}).get("department", "engineering")))
 			for i in range(count):
 				if gen_cnt >= min_gen:
 					break
@@ -356,7 +360,8 @@ func step_simulation(
 	ration_bias: int, # 0=balanced, 1=favor_crown, 2=favor_deep
 	porter_bias: int, # 0=balanced, 1=parts, 2=rations
 	global_it_suspicion: float,
-	active_frame_rumor: int
+	active_frame_rumor: int,
+	has_logistics_jobs: bool = true
 ) -> Dictionary:
 	## Hot-loop flat-array update for all 800-1,200 dwellers. Target < 1 ms per tick!
 	_porter_deliveries_parts = 0
@@ -365,6 +370,7 @@ func step_simulation(
 	var num_rooms := room_ids.size()
 	if not _coh_ready:
 		_recompute_aggregates()
+		_shift_settled = false
 	room_occupant_counts.fill(0)
 	room_staff_counts.fill(0)
 	room_grievance_sum.fill(0.0)
@@ -415,6 +421,8 @@ func step_simulation(
 	if _room_stress_buf.size() != num_rooms:
 		_room_stress_buf.resize(num_rooms)
 	var arr_rstress := _room_stress_buf
+	var any_hazard := false
+	var locked_sig := 17
 	for r in range(num_rooms):
 		var ps := room_power_state[r]
 		var ls := 0.0
@@ -424,8 +432,12 @@ func step_simulation(
 			ls = 22.0
 		elif ps == 3:
 			ls = 12.0
-		if room_locked[r] == 1:
+		var rl := room_locked[r]
+		if rl == 1:
 			ls += 18.0
+		locked_sig = (locked_sig * 31 + rl) & 0x7FFFFFFF
+		if room_hazard[r] == 1:
+			any_hazard = true
 		arr_rstress[r] = ls
 
 	var porter_pool := _porter_stops_all
@@ -456,7 +468,7 @@ func step_simulation(
 	var arr_b_room := last_badge_room_idx
 	var arr_b_cyc := last_badge_cycle
 	var arr_job := active_job_id
-	var has_jobs := arr_job.size() == count
+	var has_jobs := has_logistics_jobs and arr_job.size() == count
 	var arr_occ := room_occupant_counts
 	var arr_staff := room_staff_counts
 	var arr_gsum := room_grievance_sum
@@ -475,163 +487,291 @@ func step_simulation(
 	var s0_stage := 0 if _sh_p0 < 0.48 else (1 if _sh_p0 < 0.68 else 2)
 	var s1_stage := 0 if _sh_p1 < 0.48 else (1 if _sh_p1 < 0.68 else 2)
 	var s2_stage := 0 if _sh_p2 < 0.48 else (1 if _sh_p2 < 0.68 else 2)
+	var shift_key := (s0_stage << 4) | (s1_stage << 2) | s2_stage
+	var full_pass := (not _shift_settled) or (shift_key != _last_shift_key) or (locked_sig != _last_locked_sig) or any_hazard or has_jobs or _static_occ.size() != num_rooms
+	_last_shift_key = shift_key
+	_last_locked_sig = locked_sig
+	_shift_settled = (not any_hazard) and (not has_jobs)
 
-	# 5.0 Hz exact movement & room aggregates + 4-cohort staggered wellbeing (1.25 Hz per citizen)
-	for i in range(count):
-		var cur := arr_cur[i]
-		var tgt := arr_tgt[i]
-		var porter := arr_porter[i] == 1
-		var st := arr_strat[i]
-		var bflag := arr_flags[i]
-		var revoked := (bflag & BADGE_REVOKED) != 0
-
-		# 1. Movement & Commute Progression (5.0 Hz exact)
-		if cur != tgt:
-			if rlevels_ok and arr_rlevels[cur] != arr_rlevels[tgt]:
-				spine_commuters += 1
-			var prog := arr_prog[i]
-			if room_locked[tgt] == 1 or (prog < 0.08 and room_locked[cur] == 1):
-				var locked_g := arr_griev[i] + cycle_dt * 18.0
-				arr_griev[i] = 100.0 if locked_g > 100.0 else locked_g
+	# Pass 1: 5.0 Hz exact movement, Porters, shift transitions & exact room occupancy/staffing
+	if full_pass:
+		_static_occ.resize(num_rooms)
+		_static_staff.resize(num_rooms)
+		_static_occ.fill(0)
+		_static_staff.fill(0)
+		var dyn_buf: Array[int] = []
+		for i in range(count):
+			var cur := arr_cur[i]
+			var tgt := arr_tgt[i]
+			if cur != tgt:
+				dyn_buf.append(i)
+				if rlevels_ok and arr_rlevels[cur] != arr_rlevels[tgt]:
+					spine_commuters += 1
+				var prog := arr_prog[i]
+				if room_locked[tgt] == 1 or (prog < 0.08 and room_locked[cur] == 1):
+					var locked_g := arr_griev[i] + cycle_dt * 18.0
+					arr_griev[i] = 100.0 if locked_g > 100.0 else locked_g
+				else:
+					var porter := arr_porter[i] == 1
+					var move_step := (porter_step if porter else base_step)
+					if has_jobs and arr_job[i] >= 0:
+						move_step = maxf(move_step, cycle_dt * 30.0)
+					prog += move_step
+					if prog >= 1.0:
+						cur = tgt
+						arr_cur[i] = cur
+						prog = 1.0
+						arr_b_room[i] = cur
+						arr_b_cyc[i] = total_cycles
+						if porter:
+							if masks_ok:
+								if arr_parts_mask[cur] == 1:
+									_porter_deliveries_parts += 1
+								elif arr_rat_mask[cur] == 1:
+									_porter_deliveries_rations += 1
+							else:
+								if _is_parts_stop(cur):
+									_porter_deliveries_parts += 1
+								elif _is_ration_stop(cur):
+									_porter_deliveries_rations += 1
+					arr_prog[i] = prog
+				arr_occ[cur] += 1
+				if cur == tgt and cur == arr_work[i] and arr_griev[i] < 82.0 and (arr_flags[i] & BADGE_REVOKED) == 0:
+					arr_staff[cur] += 1
 			else:
-				var move_step := (porter_step if porter else base_step)
-				if has_jobs and arr_job[i] >= 0:
-					# Dispatched logistics hauls & tech dispatches move briskly along the Spine (~4.0s/trip)
-					move_step = maxf(move_step, cycle_dt * 30.0)
-				prog += move_step
-				if prog >= 1.0:
-					cur = tgt
-					arr_cur[i] = cur
-					prog = 1.0
-					arr_b_room[i] = cur
-					arr_b_cyc[i] = total_cycles
-					if porter:
-						if masks_ok:
-							if arr_parts_mask[cur] == 1:
-								_porter_deliveries_parts += 1
-							elif arr_rat_mask[cur] == 1:
-								_porter_deliveries_rations += 1
+				arr_occ[cur] += 1
+				var at_work := cur == arr_work[i] and arr_griev[i] < 82.0 and (arr_flags[i] & BADGE_REVOKED) == 0
+				if at_work:
+					arr_staff[cur] += 1
+				if arr_porter[i] == 1:
+					dyn_buf.append(i)
+					if not (has_jobs and arr_job[i] >= 0):
+						var desired_p := cur
+						var revoked_p := (arr_flags[i] & BADGE_REVOKED) != 0
+						if room_hazard[cur] == 1 and room_locked[cur] == 0:
+							desired_p = arr_home[i] if cur != arr_home[i] else arr_cant[i]
+						elif porter_bias == 3:
+							desired_p = arr_home[i]
+						elif not revoked_p and porter_can_roam:
+							var pick := porter_pool[raw_rng.randi_range(0, porter_pool_len - 1)]
+							if pick == cur:
+								pick = porter_pool[(raw_rng.randi_range(1, porter_pool_len - 1)) % porter_pool_len]
+							desired_p = pick
+						if desired_p != cur and room_locked[cur] == 0 and room_locked[desired_p] == 0:
+							arr_tgt[i] = desired_p
+							arr_prog[i] = 0.0
+				else:
+					var started_move := false
+					if not (has_jobs and arr_job[i] >= 0):
+						var desired := cur
+						if room_hazard[cur] == 1 and room_locked[cur] == 0:
+							desired = arr_home[i] if cur != arr_home[i] else arr_cant[i]
 						else:
-							if _is_parts_stop(cur):
-								_porter_deliveries_parts += 1
-							elif _is_ration_stop(cur):
-								_porter_deliveries_rations += 1
-				arr_prog[i] = prog
-		else:
-			if has_jobs and arr_job[i] >= 0:
-				# Assigned logistics worker awaits next waypoint or work completion from LogisticsSim
-				pass
+							var sg := arr_shift[i]
+							var stg := s0_stage if sg == 0 else (s1_stage if sg == 1 else s2_stage)
+							desired = arr_work[i] if stg == 0 else (arr_cant[i] if stg == 1 else arr_home[i])
+							if (arr_flags[i] & BADGE_REVOKED) != 0 and desired == arr_work[i]:
+								desired = arr_home[i]
+						if desired != cur and room_locked[cur] == 0 and room_locked[desired] == 0:
+							arr_tgt[i] = desired
+							arr_prog[i] = 0.0
+							started_move = true
+					if started_move or (has_jobs and arr_job[i] >= 0):
+						dyn_buf.append(i)
+					else:
+						_static_occ[cur] += 1
+						if at_work:
+							_static_staff[cur] += 1
+		_dynamic_ids = PackedInt32Array(dyn_buf)
+	else:
+		# Fast steady-state pass: copy static room counts + step ONLY moving citizens & Porters, compacting arrivals!
+		for r_c in range(num_rooms):
+			arr_occ[r_c] = _static_occ[r_c]
+			arr_staff[r_c] = _static_staff[r_c]
+		var dyn_arr := _dynamic_ids
+		var dyn_n := dyn_arr.size()
+		var write_idx := 0
+		for d_i in range(dyn_n):
+			var i := dyn_arr[d_i]
+			var cur := arr_cur[i]
+			var tgt := arr_tgt[i]
+			if cur != tgt:
+				if rlevels_ok and arr_rlevels[cur] != arr_rlevels[tgt]:
+					spine_commuters += 1
+				var prog := arr_prog[i]
+				if room_locked[tgt] == 1 or (prog < 0.08 and room_locked[cur] == 1):
+					var locked_g := arr_griev[i] + cycle_dt * 18.0
+					arr_griev[i] = 100.0 if locked_g > 100.0 else locked_g
+					arr_occ[cur] += 1
+					dyn_arr[write_idx] = i
+					write_idx += 1
+				else:
+					var porter := arr_porter[i] == 1
+					prog += (porter_step if porter else base_step)
+					if prog < 1.0:
+						arr_prog[i] = prog
+						arr_occ[cur] += 1
+						dyn_arr[write_idx] = i
+						write_idx += 1
+					else:
+						cur = tgt
+						arr_cur[i] = cur
+						arr_prog[i] = 1.0
+						arr_b_room[i] = cur
+						arr_b_cyc[i] = total_cycles
+						arr_occ[cur] += 1
+						var at_work_a := cur == arr_work[i] and arr_griev[i] < 82.0 and (arr_flags[i] & BADGE_REVOKED) == 0
+						if at_work_a:
+							arr_staff[cur] += 1
+						if porter:
+							if masks_ok:
+								if arr_parts_mask[cur] == 1:
+									_porter_deliveries_parts += 1
+								elif arr_rat_mask[cur] == 1:
+									_porter_deliveries_rations += 1
+							else:
+								if _is_parts_stop(cur):
+									_porter_deliveries_parts += 1
+								elif _is_ration_stop(cur):
+									_porter_deliveries_rations += 1
+							dyn_arr[write_idx] = i
+							write_idx += 1
+						else:
+							var sg_a := arr_shift[i]
+							var stg_a := s0_stage if sg_a == 0 else (s1_stage if sg_a == 1 else s2_stage)
+							var des_a := arr_work[i] if stg_a == 0 else (arr_cant[i] if stg_a == 1 else arr_home[i])
+							if (arr_flags[i] & BADGE_REVOKED) != 0 and des_a == arr_work[i]:
+								des_a = arr_home[i]
+							if des_a == cur:
+								_static_occ[cur] += 1
+								if at_work_a:
+									_static_staff[cur] += 1
+							else:
+								dyn_arr[write_idx] = i
+								write_idx += 1
 			else:
-				var desired := cur
-				if room_hazard[cur] == 1 and room_locked[cur] == 0:
-					desired = arr_home[i] if cur != arr_home[i] else arr_cant[i]
-				elif porter and porter_bias == 3:
-					desired = arr_home[i]
-				elif porter and not revoked:
-					if porter_can_roam:
+				arr_occ[cur] += 1
+				var at_work_s := cur == arr_work[i] and arr_griev[i] < 82.0 and (arr_flags[i] & BADGE_REVOKED) == 0
+				if at_work_s:
+					arr_staff[cur] += 1
+				if arr_porter[i] == 1:
+					var desired_p := cur
+					var revoked_p := (arr_flags[i] & BADGE_REVOKED) != 0
+					if porter_bias == 3:
+						desired_p = arr_home[i]
+					elif not revoked_p and porter_can_roam:
 						var pick := porter_pool[raw_rng.randi_range(0, porter_pool_len - 1)]
 						if pick == cur:
 							pick = porter_pool[(raw_rng.randi_range(1, porter_pool_len - 1)) % porter_pool_len]
-						desired = pick
+						desired_p = pick
+					if desired_p != cur and room_locked[cur] == 0 and room_locked[desired_p] == 0:
+						arr_tgt[i] = desired_p
+						arr_prog[i] = 0.0
+					dyn_arr[write_idx] = i
+					write_idx += 1
 				else:
-					var sg := arr_shift[i]
-					var stg := s0_stage if sg == 0 else (s1_stage if sg == 1 else s2_stage)
-					desired = arr_work[i] if stg == 0 else (arr_cant[i] if stg == 1 else arr_home[i])
-					if revoked and desired == arr_work[i]:
-						desired = arr_home[i]
+					var sg_s := arr_shift[i]
+					var stg_s := s0_stage if sg_s == 0 else (s1_stage if sg_s == 1 else s2_stage)
+					var des_s := arr_work[i] if stg_s == 0 else (arr_cant[i] if stg_s == 1 else arr_home[i])
+					if (arr_flags[i] & BADGE_REVOKED) != 0 and des_s == arr_work[i]:
+						des_s = arr_home[i]
+					if des_s != cur and room_locked[cur] == 0 and room_locked[des_s] == 0:
+						arr_tgt[i] = des_s
+						arr_prog[i] = 0.0
+						dyn_arr[write_idx] = i
+						write_idx += 1
+					else:
+						_static_occ[cur] += 1
+						if at_work_s:
+							_static_staff[cur] += 1
+		if write_idx < dyn_n:
+			dyn_arr.resize(write_idx)
+		_dynamic_ids = dyn_arr
 
-				if desired != cur and room_locked[cur] == 0 and room_locked[desired] == 0:
-					arr_tgt[i] = desired
-					arr_prog[i] = 0.0
-
-		var g_val := arr_griev[i]
-
-		# 2. Local Room & Stratum Conditions (4-cohort staggered wellbeing: 1.25 Hz per citizen, dt4 = 4 * cycle_dt)
-		if (i & 3) == cohort:
-			var h_val := arr_health[i]
-			var m_val := arr_morale[i]
-			var t_val := arr_trust[i]
-			var local_stress := arr_rstress[cur]
-			var g_delta := 0.0
-			if not has_rbias:
-				h_val += h_balanced_delta
-				g_delta = local_stress * dt4 + g_balanced_common
-				if revoked:
-					g_delta += 14.0 * dt4
-				elif local_stress < 1.0 and quiet_water and quiet_ration:
-					g_delta -= 5.5 * dt4
+	# Pass 2: 4-cohort staggered wellbeing, grievance & stratum stats (300 citizens/tick = 1.25 Hz each)
+	for i in range(cohort, count, 4):
+		var cur := arr_cur[i]
+		var prev_g := arr_griev[i]
+		var g_val := prev_g
+		var revoked := (arr_flags[i] & BADGE_REVOKED) != 0
+		var st := arr_strat[i]
+		var h_val := arr_health[i]
+		var m_val := arr_morale[i]
+		var t_val := arr_trust[i]
+		var local_stress := arr_rstress[cur]
+		var g_delta := 0.0
+		if not has_rbias:
+			h_val += h_balanced_delta
+			g_delta = local_stress * dt4 + g_balanced_common
+			if revoked:
+				g_delta += 14.0 * dt4
+			elif local_stress < 1.0 and quiet_water and quiet_ration:
+				g_delta -= 5.5 * dt4
+		else:
+			var local_ration_pain := ration_shortage
+			if ration_bias == 1:
+				if st == STRATUM_CROWN:
+					local_ration_pain *= 0.35
+					m_val += dt4 * 3.0
+				elif st == STRATUM_DEEP:
+					local_ration_pain += 0.28
 			else:
-				var local_ration_pain := ration_shortage
-				if ration_bias == 1:
-					if st == STRATUM_CROWN:
-						local_ration_pain *= 0.35
-						m_val += dt4 * 3.0
-					elif st == STRATUM_DEEP:
-						local_ration_pain += 0.28
-				else:
-					if st == STRATUM_DEEP:
-						local_ration_pain *= 0.35
-						m_val += dt4 * 3.0
-					elif st == STRATUM_CROWN:
-						local_ration_pain += 0.25
-				h_val += (base_h_water - local_ration_pain * 7.0) * dt4
-				g_delta = (local_stress + base_g_water + local_ration_pain * 18.0) * dt4
-				if revoked:
-					g_delta += 14.0 * dt4
-				elif local_stress < 1.0 and quiet_water and local_ration_pain < 0.08:
-					g_delta -= 5.5 * dt4
+				if st == STRATUM_DEEP:
+					local_ration_pain *= 0.35
+					m_val += dt4 * 3.0
+				elif st == STRATUM_CROWN:
+					local_ration_pain += 0.25
+			h_val += (base_h_water - local_ration_pain * 7.0) * dt4
+			g_delta = (local_stress + base_g_water + local_ration_pain * 18.0) * dt4
+			if revoked:
+				g_delta += 14.0 * dt4
+			elif local_stress < 1.0 and quiet_water and local_ration_pain < 0.08:
+				g_delta -= 5.5 * dt4
 
-			if h_val < 10.0:
-				h_val = 10.0
-			elif h_val > 100.0:
-				h_val = 100.0
+		if h_val < 10.0:
+			h_val = 10.0
+		elif h_val > 100.0:
+			h_val = 100.0
 
-			g_val += g_delta
-			if g_val < 0.0:
-				g_val = 0.0
-			elif g_val > 100.0:
-				g_val = 100.0
+		g_val += g_delta
+		if g_val < 0.0:
+			g_val = 0.0
+		elif g_val > 100.0:
+			g_val = 100.0
 
-			var m_target := h_val * 0.48 + (100.0 - g_val) * 0.52
-			if m_target < 5.0:
-				m_target = 5.0
-			elif m_target > 100.0:
-				m_target = 100.0
-			m_val += (m_target - m_val) * m_lerp
+		var m_target := h_val * 0.48 + (100.0 - g_val) * 0.52
+		if m_target < 5.0:
+			m_target = 5.0
+		elif m_target > 100.0:
+			m_target = 100.0
+		m_val += (m_target - m_val) * m_lerp
 
-			var t_target := base_t_target - (35.0 if revoked else 0.0)
-			if t_target < 5.0:
-				t_target = 5.0
-			elif t_target > 95.0:
-				t_target = 95.0
-			t_val += (t_target - t_val) * t_lerp
+		var t_target := base_t_target - (35.0 if revoked else 0.0)
+		if t_target < 5.0:
+			t_target = 5.0
+		elif t_target > 95.0:
+			t_target = 95.0
+		t_val += (t_target - t_val) * t_lerp
 
-			if has_frame_rumor and arr_rumor[i] != active_frame_rumor and raw_rng.randf() < frame_prob:
-				arr_rumor[i] = active_frame_rumor
-			elif room_hazard[cur] == 1:
-				arr_rumor[i] = 7
-			elif high_susp and raw_rng.randf() < susp_prob:
-				arr_rumor[i] = 6
-			elif water_rumor_active and raw_rng.randf() < water_prob:
-				arr_rumor[i] = 1
+		if has_frame_rumor and arr_rumor[i] != active_frame_rumor and raw_rng.randf() < frame_prob:
+			arr_rumor[i] = active_frame_rumor
+		elif room_hazard[cur] == 1:
+			arr_rumor[i] = 7
+		elif high_susp and raw_rng.randf() < susp_prob:
+			arr_rumor[i] = 6
+		elif water_rumor_active and raw_rng.randf() < water_prob:
+			arr_rumor[i] = 1
 
-			arr_health[i] = h_val
-			arr_morale[i] = m_val
-			arr_griev[i] = g_val
-			arr_trust[i] = t_val
-			sum_health += h_val
-			sum_morale += m_val
-			sum_trust += t_val
-			if arr_roles[i] == ROLE_NONE and not revoked and t_val < min_t_val:
-				min_t_val = t_val
-				min_t_id = i
-
-		arr_occ[cur] += 1
-		arr_gsum[cur] += g_val
-		if cur == arr_work[i] and cur == tgt and not revoked and g_val < 82.0:
-			arr_staff[cur] += 1
-
+		arr_health[i] = h_val
+		arr_morale[i] = m_val
+		arr_griev[i] = g_val
+		arr_trust[i] = t_val
+		if (prev_g < 82.0) != (g_val < 82.0):
+			_shift_settled = false
+		sum_health += h_val
+		sum_morale += m_val
 		sum_grievance += g_val
+		sum_trust += t_val
 		if st == 0:
 			st_g0 += g_val
 			st_c0 += 1
@@ -641,32 +781,54 @@ func step_simulation(
 		else:
 			st_g2 += g_val
 			st_c2 += 1
-		if arr_roles[i] == ROLE_NONE and not revoked and g_val > best_g_val:
-			best_g_val = g_val
-			best_g_id = i
+		if arr_roles[i] == ROLE_NONE and not revoked:
+			if t_val < min_t_val:
+				min_t_val = t_val
+				min_t_id = i
+			if g_val > best_g_val:
+				best_g_val = g_val
+				best_g_id = i
+
+	# Exact per-room grievance sum (branchless tight loop; honors immediate out-of-band grievance edits!)
+	for i_g in range(count):
+		arr_gsum[arr_cur[i_g]] += arr_griev[i_g]
 
 	_coh_h[cohort] = sum_health
 	_coh_m[cohort] = sum_morale
 	_coh_t[cohort] = sum_trust
+	_coh_g[cohort] = sum_grievance
+	_coh_stg0[cohort] = st_g0
+	_coh_stg1[cohort] = st_g1
+	_coh_stg2[cohort] = st_g2
+	_coh_stc0[cohort] = st_c0
+	_coh_stc1[cohort] = st_c1
+	_coh_stc2[cohort] = st_c2
 	_min_t_id_p[cohort] = min_t_id
 	_min_t_val_p[cohort] = min_t_val
+	_max_g_id_p[cohort] = best_g_id
+	_max_g_val_p[cohort] = best_g_val
 
 	var inv_n := 1.0 / float(maxi(count, 1))
 	avg_health = (_coh_h[0] + _coh_h[1] + _coh_h[2] + _coh_h[3]) * inv_n
 	avg_morale = (_coh_m[0] + _coh_m[1] + _coh_m[2] + _coh_m[3]) * inv_n
-	avg_grievance = sum_grievance * inv_n
+	avg_grievance = (_coh_g[0] + _coh_g[1] + _coh_g[2] + _coh_g[3]) * inv_n
 	avg_trust_in_it = (_coh_t[0] + _coh_t[1] + _coh_t[2] + _coh_t[3]) * inv_n
-	stratum_grievance[0] = st_g0 / float(maxi(st_c0, 1))
-	stratum_grievance[1] = st_g1 / float(maxi(st_c1, 1))
-	stratum_grievance[2] = st_g2 / float(maxi(st_c2, 1))
-	max_unflagged_grievance_id = best_g_id
-	max_unflagged_grievance = best_g_val
+	stratum_grievance[0] = (_coh_stg0[0] + _coh_stg0[1] + _coh_stg0[2] + _coh_stg0[3]) / float(maxi(_coh_stc0[0] + _coh_stc0[1] + _coh_stc0[2] + _coh_stc0[3], 1))
+	stratum_grievance[1] = (_coh_stg1[0] + _coh_stg1[1] + _coh_stg1[2] + _coh_stg1[3]) / float(maxi(_coh_stc1[0] + _coh_stc1[1] + _coh_stc1[2] + _coh_stc1[3], 1))
+	stratum_grievance[2] = (_coh_stg2[0] + _coh_stg2[1] + _coh_stg2[2] + _coh_stg2[3]) / float(maxi(_coh_stc2[0] + _coh_stc2[1] + _coh_stc2[2] + _coh_stc2[3], 1))
+	var best_g := -1.0
+	var best_gid := -1
 	var best_t := 101.0
 	var best_tid := -1
 	for c_idx in range(4):
+		if _max_g_val_p[c_idx] > best_g:
+			best_g = _max_g_val_p[c_idx]
+			best_gid = _max_g_id_p[c_idx]
 		if _min_t_val_p[c_idx] < best_t:
 			best_t = _min_t_val_p[c_idx]
 			best_tid = _min_t_id_p[c_idx]
+	max_unflagged_grievance_id = best_gid
+	max_unflagged_grievance = best_g
 	min_unflagged_trust_id = best_tid
 	min_unflagged_trust = best_t
 
@@ -961,54 +1123,59 @@ func get_worker_room_id(dweller_id: int) -> String:
 
 func rebuild_systemic_porter_pools(rooms_dict: Dictionary) -> void:
 	## Deterministic semantic porter-pool rebuild for SaveManager v2 blueprint restoration.
-	var num_rooms := room_ids.size()
-	if num_rooms <= 0 or room_id_to_idx.has("l03_it_core"):
+	if room_ids.is_empty():
 		return
-	var sem_homes: Array[int] = []
-	var sem_works: Array[int] = []
-	var sem_supply: Array[int] = []
-	for r_i in range(num_rooms):
-		var rd: Dictionary = rooms_dict.get(room_ids[r_i], {})
-		var rtags: Array = rd.get("tags", [])
-		if "housing" in rtags or "hab_mid" in rtags:
-			sem_homes.append(r_i)
-		if "supply_warehouse" in rtags or "porter_hub" in rtags:
-			sem_supply.append(r_i)
-			sem_works.append(r_i)
-		elif not ("housing" in rtags):
-			sem_works.append(r_i)
-	if sem_homes.is_empty():
-		sem_homes.append(0)
-	if sem_works.is_empty():
-		for r_i in range(num_rooms):
-			sem_works.append(r_i)
-	_porter_stops_all.clear()
-	for r_i in range(num_rooms):
-		_porter_stops_all.append(r_i)
-	_porter_stops_parts = PackedInt32Array(sem_works)
-	_porter_stops_rations = PackedInt32Array(sem_homes + sem_supply)
-	_room_is_parts_stop.resize(num_rooms)
-	_room_is_ration_stop.resize(num_rooms)
-	_room_is_parts_stop.fill(0)
-	_room_is_ration_stop.fill(0)
-	_room_stress_buf.resize(num_rooms)
+	_build_porter_pools(rooms_dict)
+	_room_stress_buf.resize(room_ids.size())
 
 
-func _build_porter_pools() -> void:
-	_porter_stops_parts = PackedInt32Array(_idxs([
-		"l04_porter_hub", "l04_supply_warehouse", "l06_water_reservoir_tanks",
-		"l08_engineering_shop", "l08_foundry_reclamation", "l09_main_generator_cavern"
-	]))
-	_porter_stops_rations = PackedInt32Array(_idxs([
-		"l04_porter_hub", "l05_agro_farm_atrium", "l01_crown_cafeteria",
-		"l03_mid_canteen", "l07_deep_mess_hall"
-	]))
-	_porter_stops_all = PackedInt32Array(_idxs([
-		"l01_crown_cafeteria", "l03_mid_canteen", "l04_porter_hub",
-		"l04_supply_warehouse", "l05_agro_farm_atrium", "l06_water_reservoir_tanks",
-		"l07_deep_mess_hall", "l08_engineering_shop", "l09_main_generator_cavern"
-	]))
+func _room_tags(rd: Dictionary) -> Array:
+	var t: Variant = rd.get("tags", [])
+	if t is Array and not (t as Array).is_empty():
+		return t as Array
+	return BlueprintSchema._infer_legacy_tags(rd)
+
+
+func _first_idx_by_tag(rooms_dict: Dictionary, tag: String, fallback: int) -> int:
+	for r_i in range(room_ids.size()):
+		if tag in _room_tags(rooms_dict.get(room_ids[r_i], {})):
+			return r_i
+	return fallback
+
+
+func _idxs_by_tags(rooms_dict: Dictionary, tags: Array[String]) -> Array[int]:
+	var out: Array[int] = []
+	var seen: Dictionary = {}
+	for t in tags:
+		for r_i in range(room_ids.size()):
+			if seen.has(r_i):
+				continue
+			var rtags := _room_tags(rooms_dict.get(room_ids[r_i], {}))
+			if t in rtags:
+				seen[r_i] = true
+				out.append(r_i)
+	return out
+
+
+func _build_porter_pools(rooms_dict: Dictionary = {}) -> void:
 	var n_rooms := room_ids.size()
+	var parts_arr := _idxs_by_tags(rooms_dict, ["porter_hub", "supply_warehouse", "water_reservoir", "engineering_shop", "foundry", "power_gen"])
+	var rat_arr := _idxs_by_tags(rooms_dict, ["porter_hub", "agro_farm", "crown_cafeteria", "mid_canteen", "deep_mess"])
+	var all_arr := _idxs_by_tags(rooms_dict, ["crown_cafeteria", "mid_canteen", "porter_hub", "supply_warehouse", "agro_farm", "water_reservoir", "deep_mess", "engineering_shop", "power_gen"])
+	if parts_arr.size() < 2:
+		parts_arr.clear()
+		for r_i in range(n_rooms):
+			if not ("housing" in _room_tags(rooms_dict.get(room_ids[r_i], {}))):
+				parts_arr.append(r_i)
+	if rat_arr.size() < 2:
+		rat_arr = _idxs_by_tags(rooms_dict, ["housing", "supply_warehouse", "porter_hub", "canteen"])
+	if all_arr.size() < 2:
+		all_arr.clear()
+		for r_i in range(n_rooms):
+			all_arr.append(r_i)
+	_porter_stops_parts = PackedInt32Array(parts_arr)
+	_porter_stops_rations = PackedInt32Array(rat_arr)
+	_porter_stops_all = PackedInt32Array(all_arr)
 	_room_is_parts_stop.resize(n_rooms)
 	_room_is_ration_stop.resize(n_rooms)
 	_room_is_parts_stop.fill(0)
@@ -1081,17 +1248,17 @@ func _recompute_aggregates() -> void:
 	_coh_h.fill(0.0)
 	_coh_m.fill(0.0)
 	_coh_t.fill(0.0)
+	_coh_g.fill(0.0)
+	_coh_stg0.fill(0.0)
+	_coh_stg1.fill(0.0)
+	_coh_stg2.fill(0.0)
+	_coh_stc0.fill(0)
+	_coh_stc1.fill(0)
+	_coh_stc2.fill(0)
+	_max_g_id_p.fill(-1)
+	_max_g_val_p.fill(-1.0)
 	_min_t_id_p.fill(-1)
 	_min_t_val_p.fill(101.0)
-	var sum_g := 0.0
-	var sg0 := 0.0
-	var sg1 := 0.0
-	var sg2 := 0.0
-	var sc0 := 0
-	var sc1 := 0
-	var sc2 := 0
-	var best_g_id := -1
-	var best_g := -1.0
 
 	for i in range(count):
 		var p := i & 3
@@ -1106,40 +1273,48 @@ func _recompute_aggregates() -> void:
 		_coh_m[p] += morale[i]
 		var t := trust_in_it[i]
 		_coh_t[p] += t
-		sum_g += g
+		_coh_g[p] += g
 		var st := stratum[i]
 		if st == 0:
-			sg0 += g
-			sc0 += 1
+			_coh_stg0[p] += g
+			_coh_stc0[p] += 1
 		elif st == 1:
-			sg1 += g
-			sc1 += 1
+			_coh_stg1[p] += g
+			_coh_stc1[p] += 1
 		else:
-			sg2 += g
-			sc2 += 1
+			_coh_stg2[p] += g
+			_coh_stc2[p] += 1
 		if role_flags[i] == ROLE_NONE and not revoked:
-			if g > best_g:
-				best_g = g
-				best_g_id = i
+			if g > _max_g_val_p[p]:
+				_max_g_val_p[p] = g
+				_max_g_id_p[p] = i
 			if t < _min_t_val_p[p]:
 				_min_t_val_p[p] = t
 				_min_t_id_p[p] = i
 	var inv := 1.0 / float(maxi(count, 1))
 	avg_health = (_coh_h[0] + _coh_h[1] + _coh_h[2] + _coh_h[3]) * inv
 	avg_morale = (_coh_m[0] + _coh_m[1] + _coh_m[2] + _coh_m[3]) * inv
-	avg_grievance = sum_g * inv
+	avg_grievance = (_coh_g[0] + _coh_g[1] + _coh_g[2] + _coh_g[3]) * inv
 	avg_trust_in_it = (_coh_t[0] + _coh_t[1] + _coh_t[2] + _coh_t[3]) * inv
-	stratum_grievance[0] = sg0 / float(maxi(sc0, 1))
-	stratum_grievance[1] = sg1 / float(maxi(sc1, 1))
-	stratum_grievance[2] = sg2 / float(maxi(sc2, 1))
-	max_unflagged_grievance_id = best_g_id
-	max_unflagged_grievance = best_g
+	stratum_grievance[0] = (_coh_stg0[0] + _coh_stg0[1] + _coh_stg0[2] + _coh_stg0[3]) / float(maxi(_coh_stc0[0] + _coh_stc0[1] + _coh_stc0[2] + _coh_stc0[3], 1))
+	stratum_grievance[1] = (_coh_stg1[0] + _coh_stg1[1] + _coh_stg1[2] + _coh_stg1[3]) / float(maxi(_coh_stc1[0] + _coh_stc1[1] + _coh_stc1[2] + _coh_stc1[3], 1))
+	stratum_grievance[2] = (_coh_stg2[0] + _coh_stg2[1] + _coh_stg2[2] + _coh_stg2[3]) / float(maxi(_coh_stc2[0] + _coh_stc2[1] + _coh_stc2[2] + _coh_stc2[3], 1))
+	var best_g := -1.0
+	var best_gid := -1
 	var best_t := 101.0
 	var best_tid := -1
 	for c_idx in range(4):
+		if _max_g_val_p[c_idx] > best_g:
+			best_g = _max_g_val_p[c_idx]
+			best_gid = _max_g_id_p[c_idx]
 		if _min_t_val_p[c_idx] < best_t:
 			best_t = _min_t_val_p[c_idx]
 			best_tid = _min_t_id_p[c_idx]
+	max_unflagged_grievance_id = best_gid
+	max_unflagged_grievance = best_g
 	min_unflagged_trust_id = best_tid
 	min_unflagged_trust = best_t
+	_shift_settled = false
+	_last_shift_key = -1
+	_last_locked_sig = -1
 	_coh_ready = true

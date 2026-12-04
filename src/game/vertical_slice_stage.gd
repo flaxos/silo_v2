@@ -1,17 +1,23 @@
 class_name VerticalSliceStage
 extends Node2D
-## V3-2 Playable Asymmetric Two-Role Vertical Slice Stage (Human Fun Gate #1).
-## Boots slice_subsector_06_fault.json on Seed 6001 and lets the player experience the exact same
-## crisis as Chief Engineer (Power/Air Lenses + tactile Equipment Cutaway Workbench @ 0.25x slow-mo)
-## OR as Head of IT (Epistemic Blind Spots + Data Lens + sparking Signal Traces + Disclosure Card).
+## Unified Systemic Silo Playable Stage (V3-2 / V3-3 / V3-4, ADR-040/041/042).
+## Runs BOTH full 31-room canonical SILO-09 30-Cycle Campaign (Seed 9001, 800 pop)
+## AND compact 7-room Sub-Sector 06 Quick Slice (Seed 6001, 48 pop) as Chief Engineer,
+## Head of IT, or Autonomous Observer AI — with a plain-English Guided Objective Banner!
 
-const SCENARIO_PATH := "res://data/scenarios/slice_subsector_06_fault.json"
+const SCENARIO_SUBSECTOR_06 := "res://data/scenarios/slice_subsector_06_fault.json"
+const SCENARIO_SILO_09 := "res://data/scenarios/silo_09_campaign.json"
+const SCENARIO_PATH := SCENARIO_SUBSECTOR_06 # Preserved alias for V3-2/V3-3 compat
 const SIM_CONFIG_PATH := "res://data/sim_config.json"
 const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
 const SLICE_SAVE_PATH := "user://saves/v3_slice_slot.json"
 
+static var pending_scenario_path: String = ""
+static var pending_role_id: String = ""
+
 var world_state: WorldState
 var catalog: EquipmentCatalog
+var active_scenario_path: String = SCENARIO_SUBSECTOR_06
 var selected_eq_id: String = ""
 var selected_room_id: String = ""
 var active_lens: String = "role_default" # "normal" | "power" | "air" | "data" | "role_default"
@@ -36,9 +42,13 @@ var _doors_overlay: CutawayDoorsOverlay
 var _spine_view: SpineShaftView
 var _shaft_rect: Rect2 = Rect2()
 var _outer_rect: Rect2 = Rect2()
+var _overview_center: Vector2 = Vector2.ZERO
+var _overview_zoom: float = 0.25
 
 var _ui_layer: CanvasLayer
 var _top_bar: PanelContainer
+var _silo09_sc_btn: Button
+var _sub06_sc_btn: Button
 var _eng_role_btn: Button
 var _it_role_btn: Button
 var _obs_role_btn: Button
@@ -47,6 +57,13 @@ var _save_status_lbl: Label
 var _speed_btns: Dictionary = {}
 var _lens_btns: Dictionary = {}
 var _drawer_toggle_btn: Button
+var _guide_panel: PanelContainer
+var _guide_title_lbl: Label
+var _guide_body_lbl: Label
+var _guide_focus_btn: Button
+var _guide_focus_room: String = ""
+var _guide_dismissed: bool = false
+var _level_rail: VBoxContainer
 var _role_panel: RoleSlicePanel
 var _workbench_modal: EquipmentWorkbenchModal
 
@@ -67,7 +84,7 @@ func _ready() -> void:
 
 	_ambient_modulate = CanvasModulate.new()
 	_ambient_modulate.name = "AmbientModulate"
-	_ambient_modulate.color = Color(0.56, 0.60, 0.66, 1.0)
+	_ambient_modulate.color = Color(0.58, 0.62, 0.68, 1.0)
 	add_child(_ambient_modulate)
 
 	_cutaway_root = Node2D.new()
@@ -88,36 +105,59 @@ func _ready() -> void:
 	_camera.make_current()
 
 	_build_ui()
-	start_role_scenario(KnowledgeStore.ROLE_ENG, 6001)
+
+	var launch_sc := pending_scenario_path if not pending_scenario_path.is_empty() else SCENARIO_SUBSECTOR_06
+	var launch_role := pending_role_id if not pending_role_id.is_empty() else KnowledgeStore.ROLE_ENG
+	pending_scenario_path = ""
+	pending_role_id = ""
+	var launch_seed := 9001 if launch_sc == SCENARIO_SILO_09 else 6001
+	start_role_scenario(launch_role, launch_seed, launch_sc)
 
 
-func start_role_scenario(role_id: String, seed_val: int = 6001) -> Dictionary:
-	## Cleanly starts or restarts Sub-Sector 06 on the exact same seed as Chief Engineer or Head of IT!
+func start_silo09_campaign(role_id: String = KnowledgeStore.ROLE_ENG, seed_val: int = 9001) -> Dictionary:
+	return start_role_scenario(role_id, seed_val, SCENARIO_SILO_09)
+
+
+func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: String = "") -> Dictionary:
+	## Cleanly starts or restarts either Sub-Sector 06 (Seed 6001) or full 31-room SILO-09 (Seed 9001)!
 	if _workbench_modal != null and _workbench_modal.visible:
 		_workbench_modal.close_workbench()
 	if world_state != null:
 		world_state.dispose()
 
-	world_state = WorldState.new(seed_val)
-	var res := world_state.load_scenario(SCENARIO_PATH, role_id, seed_val, _sim_cfg, _bal_cfg)
+	if not scenario_path.is_empty():
+		active_scenario_path = scenario_path
+	elif seed_val == 6001:
+		active_scenario_path = SCENARIO_SUBSECTOR_06
+	elif seed_val == 9001:
+		active_scenario_path = SCENARIO_SILO_09
+
+	var use_seed := seed_val if seed_val > 0 else (9001 if active_scenario_path == SCENARIO_SILO_09 else 6001)
+	world_state = WorldState.new(use_seed)
+	var res := world_state.load_scenario(active_scenario_path, role_id, use_seed, _sim_cfg, _bal_cfg)
 	_last_trace_count = 0
+	_guide_dismissed = false
 	_rebuild_cutaway(true)
+	_rebuild_level_rail()
 	_net_overlay.view_role_id = role_id
 	_apply_lens("role_default")
 
+	var fault_eq := world_state.get_primary_fault_target()
+	var relay_eq := world_state.get_primary_relay_target()
 	if role_id == KnowledgeStore.ROLE_ENG or role_id == KnowledgeStore.ROLE_OBSERVER:
-		selected_eq_id = "eq_scrubber_01"
-		selected_room_id = "r_scrubber_bay"
+		selected_eq_id = fault_eq
+		selected_room_id = str(world_state.equipment.get_instance(fault_eq).get("room_id", ""))
 	else:
-		selected_eq_id = "eq_relay_l03"
-		selected_room_id = "r_breaker_room"
-		# Immediately fire a live diagnostic trace showing the crimson broken hop at Spine Data Relay!
-		call_deferred("trace_signal_to", "eq_scrubber_01")
+		selected_eq_id = relay_eq if not relay_eq.is_empty() else fault_eq
+		selected_room_id = str(world_state.equipment.get_instance(selected_eq_id).get("room_id", ""))
+		if not fault_eq.is_empty():
+			call_deferred("trace_signal_to", fault_eq)
 
 	if _save_status_lbl != null:
 		_save_status_lbl.text = ""
 	_sync_role_buttons()
 	_refresh_visuals(0.0)
+	_refresh_guide_banner()
 	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	return res
 
@@ -135,11 +175,18 @@ func save_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 	if world_state == null:
 		return false
+	var prev_bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
 	var ok := SaveManager.load_from_file(world_state, path)
 	if ok:
+		var next_bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
+		active_scenario_path = SCENARIO_SILO_09 if next_bp_id == "silo_09_canonical" else SCENARIO_SUBSECTOR_06
+		if next_bp_id != prev_bp_id:
+			_rebuild_cutaway(true)
+			_rebuild_level_rail()
 		_net_overlay.view_role_id = world_state.active_role_id
 		_sync_role_buttons()
 		_refresh_visuals(0.0)
+		_refresh_guide_banner()
 		_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 		if _workbench_modal.visible:
 			_workbench_modal.refresh(world_state)
@@ -147,6 +194,53 @@ func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 		_save_status_lbl.text = "LOADED v2" if ok else "NO SAVE"
 		_save_status_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL if ok else SiloUITheme.COL_WARN)
 	return ok
+
+
+func focus_room(room_id: String) -> void:
+	if room_id.is_empty() or not _room_rect_map.has(room_id) or _camera == null:
+		return
+	var r: Rect2 = _room_rect_map[room_id]
+	var target_zoom := 0.56 if world_state.resolver.level_count >= 6 else 0.48
+	var offset_x := 220.0 / maxf(target_zoom, 0.25) if _role_panel.visible else 0.0
+	_camera.fly_to(r.get_center() + Vector2(offset_x, 0.0), target_zoom)
+
+
+func fly_to_level(lvl: int) -> void:
+	if world_state == null or _camera == null:
+		return
+	var grid: Dictionary = world_state.active_blueprint.get("grid", BlueprintSchema.DEFAULT_GRID)
+	var lh := float(grid.get("level_height", 576.0))
+	var sg := float(grid.get("slab_gap", 18.0))
+	var y_mid := float(lvl - 1) * (lh + sg) + lh * 0.5
+	var z := 0.34
+	var offset_x := 220.0 / z if _role_panel.visible else 0.0
+	_camera.fly_to(Vector2(offset_x, y_mid), z)
+
+
+func focus_haul_route(src_room_id: String, dst_room_id: String) -> void:
+	## Frames the Double-Helix Spine stair route between source warehouse and destination bay
+	## so the player immediately sees the glowing amber Porter cargo tag descend the stairs!
+	if world_state == null or _camera == null:
+		return
+	var src_lvl := int(world_state.rooms.get(src_room_id, {}).get("level", 0))
+	var dst_lvl := int(world_state.rooms.get(dst_room_id, {}).get("level", 0))
+	if src_lvl <= 0 or dst_lvl <= 0 or src_lvl == dst_lvl:
+		focus_room(dst_room_id)
+		return
+	var grid: Dictionary = world_state.active_blueprint.get("grid", BlueprintSchema.DEFAULT_GRID)
+	var lh := float(grid.get("level_height", 576.0))
+	var sg := float(grid.get("slab_gap", 18.0))
+	var mid_lvl := (float(src_lvl) + float(dst_lvl)) * 0.5
+	var y_mid := (mid_lvl - 1.0) * (lh + sg) + lh * 0.5
+	var span := maxf(1.0, absf(float(dst_lvl - src_lvl)) + 1.0)
+	var z := clampf(0.88 / span, 0.24, 0.36)
+	var offset_x := 220.0 / z if _role_panel.visible else 0.0
+	_camera.fly_to(Vector2(offset_x, y_mid), z)
+
+
+func fly_to_overview() -> void:
+	if _camera != null:
+		_camera.fly_to(_overview_center, _overview_zoom)
 
 
 func open_equipment_workbench(eq_id: String) -> void:
@@ -173,14 +267,17 @@ func trace_signal_to(target_id: String) -> Dictionary:
 	if pts.size() >= 2:
 		var ok := bool(trace.get("reachable", false))
 		var col := SiloUITheme.COL_INTEL if ok else SiloUITheme.COL_CRIT
-		var tag := "LINK LIVE" if ok else "SIGNAL LOST @ %s" % str(trace.get("failed_at_eq_id", "LINK")).to_upper()
+		var fhop := str(trace.get("failed_at_eq_id", ""))
+		var fhop_name := str(world_state.equipment.get_instance(fhop).get("name", "LINK")) if not fhop.is_empty() else "LINK"
+		var tag := "LINK LIVE" if ok else "SIGNAL LOST @ %s" % fhop_name.to_upper()
 		_signal_overlay.emit_traced_pulse(pts, col, not ok, tag)
 	return trace
 
 
 func _build_ui() -> void:
 	var is_mobile := OS.has_feature("mobile") or OS.has_feature("android")
-	SiloUITheme.touch_mode = is_mobile
+	if is_mobile:
+		SiloUITheme.touch_mode = true
 
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.name = "SliceUI"
@@ -192,37 +289,51 @@ func _build_ui() -> void:
 	root.theme = SiloUITheme.build_theme()
 	_ui_layer.add_child(root)
 
-	# Top Bar: Navigation + Same-Seed Role Fork + Speed/Slow-Mo
+	# Top Bar: Scenario Switcher + Role Fork + Save/Load + Clock/Speed
 	_top_bar = PanelContainer.new()
 	_top_bar.anchor_left = 0.0
 	_top_bar.anchor_right = 1.0
 	_top_bar.anchor_top = 0.0
 	_top_bar.anchor_bottom = 0.0
 	_top_bar.offset_bottom = SiloUITheme.btn_h(56.0) + 12.0
-	_top_bar.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 0, 10, 6))
+	_top_bar.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 0, 8, 6))
 	root.add_child(_top_bar)
 
 	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 6)
+	tb.add_theme_constant_override("separation", 5)
 	_top_bar.add_child(tb)
 
-	var b_back := SiloUITheme.make_btn("← SILO-09", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Return to canonical SILO-09 cutaway.")
+	var b_back := SiloUITheme.make_btn("← MENU", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Return to Classic Legacy SILO-09 cutaway.")
 	b_back.pressed.connect(func() -> void:
 		if get_tree() != null:
 			get_tree().change_scene_to_file("res://src/game/silo_stage.tscn")
 	)
 	tb.add_child(b_back)
 
-	_eng_role_btn = SiloUITheme.make_btn("CHIEF ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play Sub-Sector 06 Seed 6001 as Chief Engineer (Breakers, Porter Hauls & Workbench).", "parts")
-	_eng_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_ENG, 6001))
+	_silo09_sc_btn = SiloUITheme.make_btn("SILO-09 (31R)", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_META, "Launch full 31-room canonical SILO-09 30-Cycle Systemic Campaign (800 dwellers, Seed 9001).")
+	_silo09_sc_btn.pressed.connect(func() -> void:
+		var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
+		start_role_scenario(r, 9001, SCENARIO_SILO_09)
+	)
+	tb.add_child(_silo09_sc_btn)
+
+	_sub06_sc_btn = SiloUITheme.make_btn("SUB-06 (7R)", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Launch compact 7-room Sub-Sector 06 Quick Slice (48 dwellers, Seed 6001).")
+	_sub06_sc_btn.pressed.connect(func() -> void:
+		var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
+		start_role_scenario(r, 6001, SCENARIO_SUBSECTOR_06)
+	)
+	tb.add_child(_sub06_sc_btn)
+
+	_eng_role_btn = SiloUITheme.make_btn("ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play as Chief Engineer (Breakers, Standing Policies, Porter Spine Hauls & Workbench).", "parts")
+	_eng_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_ENG, -1, active_scenario_path))
 	tb.add_child(_eng_role_btn)
 
-	_it_role_btn = SiloUITheme.make_btn("HEAD OF IT", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Replay exact same Seed 6001 as Head of IT (Blind Spots, Data Relays & Disclosure).", "monitor")
-	_it_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_IT, 6001))
+	_it_role_btn = SiloUITheme.make_btn("HEAD OF IT", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Play as Head of IT (Blind Spots, Data Relays, Informants & Disclosure).", "monitor")
+	_it_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_IT, -1, active_scenario_path))
 	tb.add_child(_it_role_btn)
 
-	_obs_role_btn = SiloUITheme.make_btn("OBSERVER AI", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering AI solve Seed 6001 with live Spine hauls.", "population")
-	_obs_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_OBSERVER, 6001))
+	_obs_role_btn = SiloUITheme.make_btn("OBSERVER AI", SiloUITheme.COL_OK, 36.0, SiloUITheme.FS_META, "Watch zero-player Autonomous IT + Engineering AI solve this silo live.", "population")
+	_obs_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_OBSERVER, -1, active_scenario_path))
 	tb.add_child(_obs_role_btn)
 
 	var sp := Control.new()
@@ -235,7 +346,7 @@ func _build_ui() -> void:
 	_save_status_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 	tb.add_child(_save_status_lbl)
 
-	var b_save := SiloUITheme.make_btn("SAVE", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_META, "Save full v2 snapshot (including mid-haul Porters, KnowledgeStore & CausalLog).")
+	var b_save := SiloUITheme.make_btn("SAVE", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_META, "Save full v2 snapshot (including mid-haul Porters, Standing Policies & Campaign state).")
 	b_save.pressed.connect(func() -> void: save_slice_snapshot())
 	tb.add_child(b_save)
 
@@ -244,7 +355,7 @@ func _build_ui() -> void:
 	tb.add_child(b_load)
 
 	_clock_lbl = Label.new()
-	_clock_lbl.text = "SEED #6001 · 1.0x"
+	_clock_lbl.text = "SEED #6001 · 1x"
 	_clock_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
 	_clock_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 	_clock_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
@@ -262,7 +373,7 @@ func _build_ui() -> void:
 		tb.add_child(sb)
 		_speed_btns[int(sv)] = sb
 
-	var b_edit := SiloUITheme.make_btn("WORKBENCH", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Open blueprint editor & Dev Sim Lab.")
+	var b_edit := SiloUITheme.make_btn("EDITOR", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Open blueprint editor & Dev Sim Lab.")
 	b_edit.pressed.connect(func() -> void:
 		if get_tree() != null:
 			get_tree().change_scene_to_file("res://src/tools_runtime/silo_workbench.tscn")
@@ -273,13 +384,77 @@ func _build_ui() -> void:
 	_drawer_toggle_btn.pressed.connect(func() -> void: _role_panel.visible = not _role_panel.visible)
 	tb.add_child(_drawer_toggle_btn)
 
+	# Plain-English Guided Objective Banner (top-left below Top Bar — directly solves gameplay clarity!)
+	_guide_panel = PanelContainer.new()
+	_guide_panel.anchor_left = 0.0
+	_guide_panel.anchor_right = 0.0
+	_guide_panel.anchor_top = 0.0
+	_guide_panel.anchor_bottom = 0.0
+	_guide_panel.offset_left = 74.0
+	_guide_panel.offset_top = _top_bar.offset_bottom + 10.0
+	_guide_panel.offset_right = 650.0
+	_guide_panel.offset_bottom = _top_bar.offset_bottom + 94.0
+	_guide_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(Color(0.05, 0.07, 0.09, 0.94), SiloUITheme.COL_AMBER_HDR, 2, 4, 12, 8))
+	root.add_child(_guide_panel)
+
+	var gh := HBoxContainer.new()
+	gh.add_theme_constant_override("separation", 10)
+	_guide_panel.add_child(gh)
+
+	var gv := VBoxContainer.new()
+	gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gv.add_theme_constant_override("separation", 3)
+	gh.add_child(gv)
+
+	_guide_title_lbl = Label.new()
+	_guide_title_lbl.text = "CURRENT OBJECTIVE"
+	_guide_title_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
+	_guide_title_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_BODY)
+	_guide_title_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
+	gv.add_child(_guide_title_lbl)
+
+	_guide_body_lbl = Label.new()
+	_guide_body_lbl.text = ""
+	_guide_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_body_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	_guide_body_lbl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
+	gv.add_child(_guide_body_lbl)
+
+	var gbtn_v := VBoxContainer.new()
+	gbtn_v.add_theme_constant_override("separation", 4)
+	gh.add_child(gbtn_v)
+
+	_guide_focus_btn = SiloUITheme.make_btn("FOCUS BAY", SiloUITheme.COL_INTEL, 32.0, SiloUITheme.FS_META, "Zoom camera straight to the problem room.")
+	_guide_focus_btn.pressed.connect(func() -> void:
+		if not _guide_focus_room.is_empty():
+			focus_room(_guide_focus_room)
+	)
+	gbtn_v.add_child(_guide_focus_btn)
+
+	var b_ghide := SiloUITheme.make_btn("HIDE", SiloUITheme.COL_BORDER_STEEL, 26.0, SiloUITheme.FS_META, "Hide objective banner.")
+	b_ghide.pressed.connect(func() -> void:
+		_guide_dismissed = true
+		_guide_panel.visible = false
+	)
+	gbtn_v.add_child(b_ghide)
+
+	# Left Floor Jump Rail (shown automatically on full 10-level SILO-09!)
+	_level_rail = VBoxContainer.new()
+	_level_rail.anchor_left = 0.0
+	_level_rail.anchor_top = 0.0
+	_level_rail.offset_left = 10.0
+	_level_rail.offset_top = _top_bar.offset_bottom + 12.0
+	_level_rail.offset_right = 64.0
+	_level_rail.add_theme_constant_override("separation", 4)
+	root.add_child(_level_rail)
+
 	# Bottom Strategic Lens Bar (F1 Normal, F2 Power, F3 Air, F5 Data)
 	var lens_panel := PanelContainer.new()
 	lens_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	lens_panel.offset_left = 14.0
 	lens_panel.offset_bottom = -14.0
 	lens_panel.offset_top = -(SiloUITheme.btn_h(40.0) + 28.0)
-	lens_panel.offset_right = 520.0
+	lens_panel.offset_right = 590.0
 	lens_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 4, 8, 6))
 	root.add_child(lens_panel)
 
@@ -298,6 +473,10 @@ func _build_ui() -> void:
 		lh.add_child(lb)
 		_lens_btns[lid] = lb
 
+	var b_fit := SiloUITheme.make_btn("FULL VIEW", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Zoom out to see the entire Silo cutaway.")
+	b_fit.pressed.connect(fly_to_overview)
+	lh.add_child(b_fit)
+
 	# Right-Side Role Console Drawer
 	_role_panel = RoleSlicePanel.new()
 	_role_panel.anchor_left = 1.0
@@ -310,6 +489,8 @@ func _build_ui() -> void:
 	_role_panel.command_requested.connect(_dispatch_cmd)
 	_role_panel.open_workbench_requested.connect(open_equipment_workbench)
 	_role_panel.trace_signal_requested.connect(func(tid: String) -> void: trace_signal_to(tid))
+	_role_panel.focus_room_requested.connect(focus_room)
+	_role_panel.focus_haul_route_requested.connect(focus_haul_route)
 	_role_panel.close_drawer_requested.connect(func() -> void: _role_panel.visible = false)
 	root.add_child(_role_panel)
 
@@ -319,9 +500,54 @@ func _build_ui() -> void:
 	_workbench_modal.command_requested.connect(_dispatch_cmd)
 	_workbench_modal.closed.connect(func() -> void:
 		if world_state != null:
+			_refresh_guide_banner()
 			_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	)
 	root.add_child(_workbench_modal)
+
+
+func _rebuild_level_rail() -> void:
+	if _level_rail == null or world_state == null:
+		return
+	for c in _level_rail.get_children():
+		_level_rail.remove_child(c)
+		c.queue_free()
+	var lvls := world_state.resolver.level_count
+	_level_rail.visible = lvls >= 6
+	_guide_panel.offset_left = 74.0 if _level_rail.visible else 14.0
+	_guide_panel.offset_right = 650.0 if _level_rail.visible else 590.0
+	if not _level_rail.visible:
+		return
+	var b_all := SiloUITheme.make_btn("ALL", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META, "Overview of all %d levels." % lvls)
+	b_all.pressed.connect(fly_to_overview)
+	_level_rail.add_child(b_all)
+	for lvl in range(1, lvls + 1):
+		var cap_l := lvl
+		var bl := SiloUITheme.make_btn("L%02d" % lvl, SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Jump camera to Level %02d." % lvl)
+		bl.pressed.connect(func() -> void: fly_to_level(cap_l))
+		_level_rail.add_child(bl)
+
+
+func _refresh_guide_banner() -> void:
+	if _guide_panel == null or world_state == null:
+		return
+	if _guide_dismissed:
+		_guide_panel.visible = false
+		return
+	var g := world_state.sys_campaign.get_guided_objective(world_state)
+	var head := str(g.get("headline", ""))
+	if head.is_empty():
+		_guide_panel.visible = false
+		return
+	_guide_panel.visible = true
+	_guide_title_lbl.text = head
+	_guide_body_lbl.text = str(g.get("next_step", ""))
+	_guide_focus_room = str(g.get("focus_room_id", ""))
+	_guide_focus_btn.visible = not _guide_focus_room.is_empty()
+	var sev := str(g.get("severity", "info"))
+	var col := SiloUITheme.COL_CRIT if sev == "crit" else (SiloUITheme.COL_AMBER_HDR if sev == "warn" else (SiloUITheme.COL_INTEL if sev == "intel" else SiloUITheme.COL_OK))
+	_guide_title_lbl.add_theme_color_override("font_color", col)
+	_guide_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(Color(0.05, 0.07, 0.09, 0.94), col, 2, 4, 12, 8))
 
 
 func _rebuild_cutaway(reset_camera: bool = false) -> void:
@@ -361,8 +587,10 @@ func _rebuild_cutaway(reset_camera: bool = false) -> void:
 			vp = Vector2(1600.0, 900.0)
 		var usable_w := maxf(vp.x - 460.0, 480.0)
 		var usable_h := maxf(vp.y - 120.0, 360.0)
-		var z := clampf(minf(usable_w / maxf(_outer_rect.size.x, 1.0), usable_h / maxf(_outer_rect.size.y, 1.0)) * 0.94, 0.18, 0.55)
-		var center := _outer_rect.get_center() + Vector2(220.0 / maxf(z, 0.2), 0.0)
+		var z := clampf(minf(usable_w / maxf(_outer_rect.size.x, 1.0), usable_h / maxf(_outer_rect.size.y, 1.0)) * 0.94, 0.11, 0.55)
+		var center := _outer_rect.get_center() + Vector2(220.0 / maxf(z, 0.12), 0.0)
+		_overview_center = center
+		_overview_zoom = z
 		_camera.configure_bounds(_outer_rect, center, z)
 
 
@@ -401,6 +629,11 @@ func _sync_role_buttons() -> void:
 	if world_state == null:
 		return
 	var r := world_state.active_role_id
+	var is_silo09 := (active_scenario_path == SCENARIO_SILO_09)
+	if _silo09_sc_btn != null:
+		_silo09_sc_btn.modulate = SiloUITheme.COL_OK.lightened(0.22) if is_silo09 else Color(0.68, 0.72, 0.76, 1.0)
+	if _sub06_sc_btn != null:
+		_sub06_sc_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if not is_silo09 else Color(0.68, 0.72, 0.76, 1.0)
 	_eng_role_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.24) if r == KnowledgeStore.ROLE_ENG else Color(0.68, 0.72, 0.76, 1.0)
 	_it_role_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.24) if r == KnowledgeStore.ROLE_IT else Color(0.68, 0.72, 0.76, 1.0)
 	if _obs_role_btn != null:
@@ -413,6 +646,7 @@ func _dispatch_cmd(cmd_type: String, payload: Dictionary) -> void:
 	world_state.enqueue_command(cmd_type, payload)
 	world_state.step_fixed(0.0)
 	_refresh_visuals(0.0)
+	_refresh_guide_banner()
 	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	if _workbench_modal.visible:
 		_workbench_modal.refresh(world_state)
@@ -426,7 +660,6 @@ func _process(delta: float) -> void:
 	_refresh_visuals(delta)
 	_signal_overlay.update_pulses(delta)
 
-	# Fire traced visual pulses whenever sim commands record new signal traces!
 	while _last_trace_count < world_state.last_signal_traces.size():
 		var tr := world_state.last_signal_traces[_last_trace_count]
 		_last_trace_count += 1
@@ -441,6 +674,7 @@ func _process(delta: float) -> void:
 	_ui_accum += delta
 	if _ui_accum >= 0.25:
 		_ui_accum = 0.0
+		_refresh_guide_banner()
 		_role_panel.refresh(world_state, selected_eq_id, selected_room_id, false)
 		if _workbench_modal.visible:
 			_workbench_modal.refresh(world_state)
@@ -477,8 +711,11 @@ func _refresh_visuals(_delta: float) -> void:
 		_crowd_renderer.update_crowd(world_state.dwellers, _elapsed, world_state.rooms, interp_dt)
 
 	var eff := world_state.clock.get_effective_speed()
-	var spd_txt := "PAUSED" if world_state.clock.paused else ("0.25x FOCUS" if world_state.clock.tactical_slowmo else "%.0fx" % eff)
-	_clock_lbl.text = "SEED #%d · %.0fs · %s" % [world_state.scenario_seed, world_state.clock.sim_elapsed_seconds, spd_txt]
+	var spd_txt := "PAUSED" if world_state.clock.paused else ("0.25x" if world_state.clock.tactical_slowmo else "%.0fx" % eff)
+	if world_state.sys_campaign.enabled:
+		_clock_lbl.text = "C%02d/%d · %s" % [mini(world_state.clock.total_cycles + 1, world_state.sys_campaign.target_cycles), world_state.sys_campaign.target_cycles, spd_txt]
+	else:
+		_clock_lbl.text = "SEED #%d · %.0fs · %s" % [world_state.scenario_seed, world_state.clock.sim_elapsed_seconds, spd_txt]
 
 
 func _sync_door_locks() -> void:
@@ -550,6 +787,7 @@ func _handle_world_click(world_pos: Vector2) -> void:
 		if world_state.active_role_id == KnowledgeStore.ROLE_IT:
 			trace_signal_to(room_id)
 	_role_panel.visible = true
+	_refresh_guide_banner()
 	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 
 

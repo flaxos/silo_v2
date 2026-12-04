@@ -55,8 +55,8 @@ func configure(incidents_cfg: Dictionary, ws: WorldState) -> void:
 	if inc_def.is_empty():
 		return
 
-	var rid := str(inc_def.get("room_id", "l06_water_reservoir_tanks"))
-	var comp_rid := str(inc_def.get("competing_room_id", "l09_main_generator_cavern"))
+	var rid := str(inc_def.get("room_id", ws.resolve_room_tag("water_reservoir")))
+	var comp_rid := str(inc_def.get("competing_room_id", ws.resolve_room_tag("power_gen")))
 	var deadline := float(inc_def.get("deadline_cycles", 1.65))
 	var init_wear := float(inc_def.get("initial_pump_wear", 66.0))
 	var init_cctv := bool(inc_def.get("initial_cctv_online", false))
@@ -162,7 +162,7 @@ func check_evidence(ws: WorldState, channel: String) -> bool:
 	if str(active_incident.get("state", STATE_NONE)) != STATE_ACTIVE:
 		return false
 	var inc_def: Dictionary = _cfg.get("contested_parts_shipment", {})
-	var rid := str(active_incident.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(active_incident.get("room_id", ws.resolve_room_tag("water_reservoir")))
 
 	if channel == CHANNEL_CAMERA_BADGES:
 		if bool(active_incident.get("camera_badge_checked", false)):
@@ -202,7 +202,7 @@ func hold_report(ws: WorldState, extend_window: bool = false) -> bool:
 	ws.habitat.it_compute -= cost
 	active_incident["extended"] = true
 	active_incident["deadline_cycles"] = float(active_incident.get("deadline_cycles", 1.65)) + bonus
-	var rid := str(active_incident.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(active_incident.get("room_id", ws.resolve_room_tag("water_reservoir")))
 	if ws.rooms.has(rid):
 		ws.rooms[rid]["repair_hold_cycles"] = float(ws.rooms[rid].get("repair_hold_cycles", 0.0)) + bonus
 	ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "DEADLINE EXTENDED (+%.2f CYCLES)" % bonus, "Stalled cutoff briefly to cross-check evidence (-%d CMP)." % int(cost), rid)
@@ -248,6 +248,9 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 			else:
 				_apply_primary_fallout(ws)
 	elif st == STATE_RESOLVED:
+		# V3-4: Retire timer-spam recurring tickets in systemic blueprint mode (incidents emerge from CausalEventLog!)
+		if ws.blueprint_mode:
+			return
 		var rec_list: Array = _cfg.get("recurring_tickets", [])
 		if not rec_list.is_empty():
 			recurring_timer -= cycle_dt
@@ -263,8 +266,8 @@ func dismiss_opening_prompt() -> bool:
 
 func _file_primary_report(ws: WorldState, choice: String) -> bool:
 	var inc_def := get_active_incident_def()
-	var rid := str(active_incident.get("room_id", "l06_water_reservoir_tanks"))
-	var comp_rid := str(active_incident.get("competing_room_id", "l09_main_generator_cavern"))
+	var rid := str(active_incident.get("room_id", ws.resolve_room_tag("water_reservoir")))
+	var comp_rid := str(active_incident.get("competing_room_id", ws.resolve_room_tag("power_gen")))
 
 	if choice == CHOICE_HONEST:
 		var hcfg: Dictionary = inc_def.get("honest", {})
@@ -329,8 +332,8 @@ func _file_primary_report(ws: WorldState, choice: String) -> bool:
 func _resolve_primary_expired(ws: WorldState) -> void:
 	var inc_def := get_active_incident_def()
 	var ecfg: Dictionary = inc_def.get("expire", {})
-	var rid := str(active_incident.get("room_id", "l06_water_reservoir_tanks"))
-	var comp_rid := str(active_incident.get("competing_room_id", "l09_main_generator_cavern"))
+	var rid := str(active_incident.get("room_id", ws.resolve_room_tag("water_reservoir")))
+	var comp_rid := str(active_incident.get("competing_room_id", ws.resolve_room_tag("power_gen")))
 	opening_prompt_dismissed = true
 	if ws.rooms.has(rid):
 		ws.rooms[rid]["repair_hold_cycles"] = float(ecfg.get("repair_hold_cycles", 1.0))
@@ -347,7 +350,7 @@ func _apply_primary_fallout(ws: WorldState) -> void:
 	var inc_def := get_active_incident_def()
 	var choice := str(active_incident.get("choice", CHOICE_ALTER))
 	var fcfg: Dictionary = inc_def.get("expire" if choice == CHOICE_EXPIRED else "alter", {})
-	var rid := str(active_incident.get("room_id", "l06_water_reservoir_tanks"))
+	var rid := str(active_incident.get("room_id", ws.resolve_room_tag("water_reservoir")))
 	var w_surge := float(fcfg.get("l06_wear_surge", 14.0))
 	if ws.habitat.machines.has(rid):
 		ws.habitat.machines[rid]["wear"] = clampf(float(ws.habitat.machines[rid]["wear"]) + w_surge, 0.0, 96.0)
@@ -380,7 +383,7 @@ func _spawn_next_recurring(ws: WorldState) -> void:
 	var tidx := _recurring_cursor % rec_list.size()
 	_recurring_cursor += 1
 	var t: Dictionary = rec_list[tidx]
-	var rid := str(t.get("room_id", "l03_it_core"))
+	var rid := str(t.get("room_id", ws.resolve_room_tag("it_core")))
 	var deadline := float(t.get("deadline_cycles", 1.8))
 	active_incident = {
 		"id": str(t.get("id", "routine_ticket")),
@@ -388,7 +391,7 @@ func _spawn_next_recurring(ws: WorldState) -> void:
 		"template_idx": tidx,
 		"title": str(t.get("title", "ROUTINE IT TICKET")),
 		"room_id": rid,
-		"competing_room_id": "l09_main_generator_cavern",
+		"competing_room_id": ws.resolve_room_tag("power_gen"),
 		"state": STATE_ACTIVE,
 		"choice": "",
 		"elapsed_cycles": 0.0,

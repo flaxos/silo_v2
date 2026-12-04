@@ -125,7 +125,9 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 	var target_dept := str(dos.get("target_dept", "council"))
 	var h := ws.heads.get_head(target_dept)
 	var head_name := str(h.get("name", target_dept.to_upper()))
-	var office_rid := str(h.get("office_room", "l03_legacy_vault"))
+	var it_rid := ws.resolve_room_tag("it_core")
+	var vault_rid := ws.resolve_room_tag("legacy_vault", it_rid)
+	var office_rid := str(h.get("office_room", vault_rid))
 
 	if action == "coerce":
 		if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_BLACKMAIL):
@@ -148,13 +150,14 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 			audit_active = false
 			audit_progress = 0.0
 			ws.habitat.it_suspicion = maxf(25.0, ws.habitat.it_suspicion - 22.0)
-			ws.rooms["l03_it_core"]["crisis_state"] = CRISIS_NONE
+			if ws.rooms.has(it_rid):
+				ws.rooms[it_rid]["crisis_state"] = CRISIS_NONE
 			ws.shadow_ops.push_alert(
 				ws.clock.format_label(),
 				"ops",
 				"SECURITY RAID ABORTED VIA BLACKMAIL!",
 				"Coerced %s with '%s' — audit called off (-22%% IT Suspicion)!" % [head_name, str(dos["title"])],
-				"l03_it_core"
+				it_rid
 			)
 		else:
 			ws.shadow_ops.push_alert(
@@ -216,7 +219,7 @@ func execute_dossier_action(ws: WorldState, dossier_id: int, action: String) -> 
 			"info",
 			"SECRET BURIED IN LEGACY VAULT",
 			"Archived '%s' air-gapped for future generations (-2.5 Susp)." % str(dos["title"]),
-			"l03_legacy_vault"
+			vault_rid
 		)
 		return true
 
@@ -242,10 +245,12 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(rcfg.get("plant_suspicion", 3.5)), 0.0, 100.0)
 		relics.remove_at(idx)
 		var h := ws.heads.get_head(target_dept)
+		var it_rid := ws.resolve_room_tag("it_core")
+		var vault_rid := ws.resolve_room_tag("legacy_vault", it_rid)
 		var d_id := _add_dossier(
 			"Planted %s (%s)" % [str(rel["name"]), str(h.get("name", target_dept))],
 			target_dept,
-			str(h.get("office_room", "l03_it_core")),
+			str(h.get("office_room", it_rid)),
 			"contraband",
 			"planted_relic",
 			"IT planted pre-Silo contraband inside %s's office locker — ready to Coerce or Leak!" % str(h.get("name", target_dept)),
@@ -256,7 +261,7 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 			"ops",
 			"CONTRABAND PLANTED ON %s" % target_dept.to_upper(),
 			"Fabricated Dossier #%d in Legacy Vault [V]. Coerce or Leak to finish the Frame-Up!" % d_id,
-			str(h.get("office_room", "l03_legacy_vault"))
+			str(h.get("office_room", vault_rid))
 		)
 		return true
 
@@ -271,7 +276,7 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 			"ops",
 			"RELIC BARTERED UNDERGROUND",
 			"Traded %s for favors (+%d CMP, -%d Unrest)." % [str(rel["name"]), int(gain), int(relief)],
-			str(rel.get("room_id", "l04_supply_warehouse"))
+			str(rel.get("room_id", ws.resolve_room_tag("supply_warehouse")))
 		)
 		return true
 
@@ -288,7 +293,7 @@ func execute_relic_action(ws: WorldState, relic_id: int, action: String, target_
 			"info",
 			"CONTRABAND SUPPRESSED IN VAULT",
 			"Locked %s inside the Legacy Vault (-%.1f IT Suspicion)." % [str(rel["name"]), s_drop],
-			"l03_legacy_vault"
+			ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core"))
 		)
 		return true
 
@@ -299,7 +304,7 @@ func execute_topside_choice(ws: WorldState, choice: String) -> bool:
 	if active_topside_dilemma.is_empty():
 		return false
 	var tcfg: Dictionary = _cfg.get("topside", {})
-	var rid := str(active_topside_dilemma.get("room_id", "l01_crown_cafeteria"))
+	var rid := str(active_topside_dilemma.get("room_id", ws.resolve_room_tag("crown_cafeteria", ws.resolve_room_tag("canteen"))))
 
 	if choice == "filter":
 		var cost := float(tcfg.get("filter_compute", 14.0))
@@ -435,7 +440,13 @@ func _step_relics(ws: WorldState, cycle_dt: float) -> void:
 	if catalog.is_empty():
 		return
 	var pick: Dictionary = catalog[ws.rng.range_int(0, catalog.size() - 1)]
-	var sample_rooms: Array[String] = ["l04_supply_warehouse", "l07_deep_mess_hall", "l03_mid_hab_a", "l08_foundry_reclamation", "l02_holding_jail"]
+	var sample_rooms: Array[String] = []
+	for tag_k: String in ["supply_warehouse", "deep_mess", "hab_mid", "foundry", "jail"]:
+		var tr := ws.resolve_room_tag(tag_k, "")
+		if not tr.is_empty() and tr not in sample_rooms:
+			sample_rooms.append(tr)
+	if sample_rooms.is_empty() and not ws.room_order.is_empty():
+		sample_rooms.append(ws.room_order[0])
 	var found_rid := sample_rooms[ws.rng.range_int(0, sample_rooms.size() - 1)]
 	var r_id := _next_id
 	_next_id += 1
@@ -483,7 +494,7 @@ func _step_topside(ws: WorldState, cycle_dt: float) -> void:
 		"warn",
 		str(pick["title"]),
 		"Existential rumors spreading! Open VAULT [V] to Filter, Spin, or Censor.",
-		str(pick.get("room_id", "l01_crown_cafeteria"))
+		str(pick.get("room_id", ws.resolve_room_tag("crown_cafeteria", ws.resolve_room_tag("canteen"))))
 	)
 
 
@@ -501,12 +512,14 @@ func _step_strikes_and_riots(ws: WorldState, cycle_dt: float) -> void:
 	var gsum_arr := ws.dwellers.room_grievance_sum
 	var r_order := ws.room_order
 	var has_fast := occ_arr.size() == r_order.size() and gsum_arr.size() == r_order.size()
+	var it_rid := ws.habitat._it_core_room_id if not ws.habitat._it_core_room_id.is_empty() else ws.resolve_room_tag("it_core")
+	var locked_init := ws.habitat._locked_init_rooms
 	for r_i in range(r_order.size()):
 		var rid := r_order[r_i]
-		if rid == "l03_legacy_vault" or rid == "l10_sealed_bedrock_vault":
+		if locked_init.has(rid):
 			continue
 		var r: Dictionary = ws.rooms[rid]
-		if audit_active and rid == "l03_it_core":
+		if audit_active and rid == it_rid:
 			r["crisis_state"] = CRISIS_RAID
 			continue
 		if float(r.get("fake_hazard_cycles", 0.0)) > 0.0:
@@ -555,20 +568,21 @@ func _step_security_audit(ws: WorldState, cycle_dt: float) -> void:
 	var rate := float(ccfg.get("audit_progress_per_cycle", 34.0))
 	var lock_mult := float(ccfg.get("audit_locked_door_mult", 0.35))
 
+	var it_rid := ws.resolve_room_tag("it_core")
 	if not audit_active:
 		if ws.habitat.it_suspicion >= threshold:
 			audit_active = true
 			audit_progress = 12.0
-			if ws.rooms.has("l03_it_core"):
-				ws.rooms["l03_it_core"]["crisis_state"] = CRISIS_RAID
-				ws.rooms["l03_it_core"]["power_state"] = WorldState.POWER_EMERGENCY
+			if ws.rooms.has(it_rid):
+				ws.rooms[it_rid]["crisis_state"] = CRISIS_RAID
+				ws.rooms[it_rid]["power_state"] = WorldState.POWER_EMERGENCY
 			ws.heads.set_directive("security", "RAIDING IT CORE! Seizing telemetry terminals & Legacy Vault logs!")
 			ws.shadow_ops.push_alert(
 				ws.clock.format_label(),
 				"critical",
 				"SECURITY RAID ON IT CORE (>85% SUSP)!",
 				"Open VAULT [V]: Coerce Security Chief, Leak a Dossier, Seal IT Core doors, or Hand Over to Shadow!",
-				"l03_it_core"
+				it_rid
 			)
 		return
 
@@ -576,22 +590,22 @@ func _step_security_audit(ws: WorldState, cycle_dt: float) -> void:
 	if ws.habitat.it_suspicion < 72.0:
 		audit_active = false
 		audit_progress = 0.0
-		if ws.rooms.has("l03_it_core"):
-			ws.rooms["l03_it_core"]["crisis_state"] = CRISIS_NONE
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "SECURITY AUDIT STAND-DOWN", "IT Suspicion fell below 72% — Security squads withdrew from IT Core.", "l03_it_core")
+		if ws.rooms.has(it_rid):
+			ws.rooms[it_rid]["crisis_state"] = CRISIS_NONE
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "info", "SECURITY AUDIT STAND-DOWN", "IT Suspicion fell below 72% — Security squads withdrew from IT Core.", it_rid)
 		return
 
 	var stall := 1.0
-	if ws.is_room_door_locked("l03_it_core") or float(ws.get_room("l03_it_core").get("fake_hazard_cycles", 0.0)) > 0.0:
+	if ws.is_room_door_locked(it_rid) or float(ws.get_room(it_rid).get("fake_hazard_cycles", 0.0)) > 0.0:
 		stall = lock_mult
 	var pressure_mult := 1.45 if ws.habitat.it_suspicion >= 98.0 else 1.0
 	audit_progress = clampf(audit_progress + rate * stall * pressure_mult * cycle_dt, 0.0, 100.0)
-	if ws.rooms.has("l03_it_core"):
-		ws.rooms["l03_it_core"]["crisis_state"] = CRISIS_RAID
-		ws.rooms["l03_it_core"]["power_state"] = WorldState.POWER_EMERGENCY
+	if ws.rooms.has(it_rid):
+		ws.rooms[it_rid]["crisis_state"] = CRISIS_RAID
+		ws.rooms[it_rid]["power_state"] = WorldState.POWER_EMERGENCY
 	if audit_progress >= 100.0:
 		ws.habitat.outcome = HabitatSim.OUTCOME_PURGED
-		ws.shadow_ops.push_alert(ws.clock.format_label(), "critical", "IT CORE BREACHED BY SECURITY", "Audit raid hit 100% — Security seized the server core.", "l03_it_core")
+		ws.shadow_ops.push_alert(ws.clock.format_label(), "critical", "IT CORE BREACHED BY SECURITY", "Audit raid hit 100% — Security seized the server core.", it_rid)
 
 
 func _add_dossier(
@@ -637,7 +651,7 @@ func _record_play(ws: WorldState, play_id: String, play_name: String, detail: St
 	})
 	if completed_plays.size() > MAX_COMPLETED_PLAYS:
 		completed_plays.resize(MAX_COMPLETED_PLAYS)
-	ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "SMOKE & MIRRORS: %s" % play_name.to_upper(), detail, "l03_legacy_vault")
+	ws.shadow_ops.push_alert(ws.clock.format_label(), "ops", "SMOKE & MIRRORS: %s" % play_name.to_upper(), detail, ws.resolve_room_tag("legacy_vault", ws.resolve_room_tag("it_core")))
 
 
 func _find_dossier(dossier_id: int) -> Dictionary:

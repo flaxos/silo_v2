@@ -40,7 +40,7 @@ var _door_records: Array[Dictionary] = [] # {x_left, x_right, floor_y, room_a, r
 var _level_centers_y: Dictionary = {} # level_num (int) -> float
 
 var _hovered_room_id: String = ""
-var _selected_room_id: String = "l06_water_reservoir_tanks"
+var _selected_room_id: String = ""
 var _selected_dweller_id: int = -1
 
 var _shaft_rect: Rect2 = Rect2()
@@ -124,7 +124,8 @@ func _build_scene_graph() -> void:
 	_signal_pulses = SignalPulseOverlay.new()
 	_signal_pulses.name = "SignalPulseOverlay"
 	add_child(_signal_pulses)
-	var it_rect: Rect2 = _room_rect_map.get("l03_it_core", Rect2(0, 0, 100, 100))
+	var it_rid := world_state.resolve_room_tag("it_core")
+	var it_rect: Rect2 = _room_rect_map.get(it_rid, Rect2(0, 0, 100, 100))
 	_signal_pulses.setup(it_rect.get_center(), spine_w * 0.5, _room_rect_map)
 
 	_sync_door_locks()
@@ -195,10 +196,8 @@ func _emit_command_pulse(cmd_type: String, payload: Dictionary) -> void:
 			var r_idx := world_state.dwellers.current_room_idx[did]
 			if r_idx >= 0 and r_idx < world_state.dwellers.room_ids.size():
 				target_room = world_state.dwellers.room_ids[r_idx]
-	if target_room.is_empty() and cmd_type == WorldState.CMD_INCIDENT_FILE_REPORT:
-		target_room = "l06_water_reservoir_tanks"
-	if target_room.is_empty() and cmd_type == WorldState.CMD_INCIDENT_CHECK_EVIDENCE:
-		target_room = "l06_water_reservoir_tanks"
+	if target_room.is_empty() and (cmd_type == WorldState.CMD_INCIDENT_FILE_REPORT or cmd_type == WorldState.CMD_INCIDENT_CHECK_EVIDENCE):
+		target_room = str(world_state.it_ops.active_incident.get("room_id", world_state.resolve_room_tag("water_reservoir")))
 	if target_room.is_empty():
 		return
 
@@ -240,8 +239,9 @@ func apply_display_settings(p_brightness: float, p_ui_scale: float, p_touch: boo
 
 
 func _open_desk_incident(room_id: String) -> void:
-	if not room_id.is_empty():
-		_focus_room(room_id)
+	var rid := room_id if not room_id.is_empty() else world_state.resolve_room_tag("water_reservoir")
+	if not rid.is_empty():
+		_focus_room(rid)
 	_hud.open_tab(InspectorPanel.TAB_DESK)
 
 
@@ -259,7 +259,7 @@ func start_new_watch(
 	world_state.autosave_enabled = (DisplayServer.get_name() != "headless")
 	_selected_dweller_id = -1
 	_crowd_renderer.set_selected_dweller(-1)
-	_set_selected_room("l06_water_reservoir_tanks")
+	_set_selected_room(world_state.resolve_room_tag("water_reservoir", world_state.resolve_room_tag("it_core")))
 	_sync_door_locks()
 	_refresh_visuals(0.0)
 
@@ -290,11 +290,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_active_lens(ke.keycode - KEY_F1)
 				get_viewport().set_input_as_handled()
 			KEY_F9:
+				get_viewport().set_input_as_handled()
 				open_silo_workbench()
-				get_viewport().set_input_as_handled()
 			KEY_F10:
-				open_vertical_slice()
 				get_viewport().set_input_as_handled()
+				open_vertical_slice()
 			KEY_SPACE:
 				world_state.enqueue_command(WorldState.CMD_TOGGLE_PAUSE)
 				get_viewport().set_input_as_handled()

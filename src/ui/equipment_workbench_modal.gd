@@ -257,7 +257,11 @@ func refresh(ws: WorldState) -> void:
 
 	var isolated := bool(inst["isolated"])
 	var live_hot := bool(gauges.get("is_energized_live", false))
-	if isolated:
+	var all_healthy := ws.equipment.get_worst_component_health(active_eq_id) >= 85.0
+	if isolated and all_healthy:
+		_lockout_btn.text = "REPAIR DONE — CLICK TO CLEAR LOCKOUT & RE-ENERGIZE"
+		_lockout_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.18)
+	elif isolated:
 		_lockout_btn.text = "LOCKOUT ENGAGED (SAFE 0% ARC) — CLICK TO RE-ENERGIZE"
 		_lockout_btn.modulate = SiloUITheme.COL_OK.lightened(0.15)
 	elif live_hot:
@@ -408,13 +412,9 @@ static func _has_active_haul_for(ws: WorldState, item_id: String, dst_rid: Strin
 	return false
 
 
-static func _plain_breaker_name(eq_id: String) -> String:
-	if eq_id == "eq_breaker_life":
-		return "Life-Support Breaker"
-	if eq_id == "eq_breaker_main":
-		return "Main Power Breaker"
-	if eq_id == "eq_breaker_ops":
-		return "Operations Breaker"
+func _plain_breaker_name(eq_id: String) -> String:
+	if _ws != null and _ws.equipment.instances.has(eq_id):
+		return str(_ws.equipment.instances[eq_id].get("name", "Upstream Breaker"))
 	return "Upstream Breaker"
 
 
