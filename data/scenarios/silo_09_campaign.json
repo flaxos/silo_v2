@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0.0",
   "scenario_id": "silo_09_campaign",
+  "short_title": "SILO-09 (31R · 30C)",
   "title": "SILO-09 — 30-Cycle Systemic Campaign (Ticket #01: L06 Reservoir Pump)",
   "blueprint_id": "silo_09_canonical",
   "blueprint_path": "res://data/blueprints/silo_09_canonical.json",

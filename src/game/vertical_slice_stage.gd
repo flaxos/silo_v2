@@ -47,8 +47,8 @@ var _overview_zoom: float = 0.25
 
 var _ui_layer: CanvasLayer
 var _top_bar: PanelContainer
-var _silo09_sc_btn: Button
-var _sub06_sc_btn: Button
+var _scenario_opt: OptionButton
+var _discovered_scenarios: Array[String] = []
 var _eng_role_btn: Button
 var _it_role_btn: Button
 var _obs_role_btn: Button
@@ -110,8 +110,7 @@ func _ready() -> void:
 	var launch_role := pending_role_id if not pending_role_id.is_empty() else KnowledgeStore.ROLE_ENG
 	pending_scenario_path = ""
 	pending_role_id = ""
-	var launch_seed := 9001 if launch_sc == SCENARIO_SILO_09 else 6001
-	start_role_scenario(launch_role, launch_seed, launch_sc)
+	start_role_scenario(launch_role, -1, launch_sc)
 
 
 func start_silo09_campaign(role_id: String = KnowledgeStore.ROLE_ENG, seed_val: int = 9001) -> Dictionary:
@@ -119,7 +118,7 @@ func start_silo09_campaign(role_id: String = KnowledgeStore.ROLE_ENG, seed_val: 
 
 
 func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: String = "") -> Dictionary:
-	## Cleanly starts or restarts either Sub-Sector 06 (Seed 6001) or full 31-room SILO-09 (Seed 9001)!
+	## Cleanly starts or restarts any data-driven scenario JSON (SILO-09, Sub-Sector 06, Cold Reserve, or user scenarios)!
 	if _workbench_modal != null and _workbench_modal.visible:
 		_workbench_modal.close_workbench()
 	if world_state != null:
@@ -132,7 +131,8 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 	elif seed_val == 9001:
 		active_scenario_path = SCENARIO_SILO_09
 
-	var use_seed := seed_val if seed_val > 0 else (9001 if active_scenario_path == SCENARIO_SILO_09 else 6001)
+	var sc_meta := _load_json(active_scenario_path)
+	var use_seed := seed_val if seed_val > 0 else int(sc_meta.get("default_seed", 6001))
 	world_state = WorldState.new(use_seed)
 	var res := world_state.load_scenario(active_scenario_path, role_id, use_seed, _sim_cfg, _bal_cfg)
 	_last_trace_count = 0
@@ -179,7 +179,11 @@ func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 	var ok := SaveManager.load_from_file(world_state, path)
 	if ok:
 		var next_bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
-		active_scenario_path = SCENARIO_SILO_09 if next_bp_id == "silo_09_canonical" else SCENARIO_SUBSECTOR_06
+		var matched_sc := _find_scenario_for_blueprint(next_bp_id)
+		if not matched_sc.is_empty():
+			active_scenario_path = matched_sc
+		else:
+			active_scenario_path = SCENARIO_SILO_09 if next_bp_id == "silo_09_canonical" else SCENARIO_SUBSECTOR_06
 		if next_bp_id != prev_bp_id:
 			_rebuild_cutaway(true)
 			_rebuild_level_rail()
@@ -310,19 +314,21 @@ func _build_ui() -> void:
 	)
 	tb.add_child(b_back)
 
-	_silo09_sc_btn = SiloUITheme.make_btn("SILO-09 (31R)", SiloUITheme.COL_OK, 34.0, SiloUITheme.FS_META, "Launch full 31-room canonical SILO-09 30-Cycle Systemic Campaign (800 dwellers, Seed 9001).")
-	_silo09_sc_btn.pressed.connect(func() -> void:
-		var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
-		start_role_scenario(r, 9001, SCENARIO_SILO_09)
+	_scenario_opt = OptionButton.new()
+	_scenario_opt.custom_minimum_size = Vector2(210.0, SiloUITheme.btn_h(34.0))
+	_scenario_opt.clip_text = true
+	_scenario_opt.tooltip_text = "Switch between any data-driven Silo scenario (including custom scenarios authored in SiloWorkbench)."
+	_scenario_opt.add_theme_font_override("font", SiloUITheme.sans_bold())
+	_scenario_opt.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	_scenario_opt.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < _discovered_scenarios.size():
+			var sc_p := _discovered_scenarios[idx]
+			if sc_p != active_scenario_path:
+				var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
+				start_role_scenario(r, -1, sc_p)
 	)
-	tb.add_child(_silo09_sc_btn)
-
-	_sub06_sc_btn = SiloUITheme.make_btn("SUB-06 (7R)", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Launch compact 7-room Sub-Sector 06 Quick Slice (48 dwellers, Seed 6001).")
-	_sub06_sc_btn.pressed.connect(func() -> void:
-		var r := world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG
-		start_role_scenario(r, 6001, SCENARIO_SUBSECTOR_06)
-	)
-	tb.add_child(_sub06_sc_btn)
+	tb.add_child(_scenario_opt)
+	_refresh_scenario_picker()
 
 	_eng_role_btn = SiloUITheme.make_btn("ENGINEER", SiloUITheme.COL_AMBER_HDR, 36.0, SiloUITheme.FS_META, "Play as Chief Engineer (Breakers, Standing Policies, Porter Spine Hauls & Workbench).", "parts")
 	_eng_role_btn.pressed.connect(func() -> void: start_role_scenario(KnowledgeStore.ROLE_ENG, -1, active_scenario_path))
@@ -625,15 +631,37 @@ func _apply_lens(lens_id: String) -> void:
 		b.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if active else Color(0.76, 0.80, 0.84, 1.0)
 
 
+func _refresh_scenario_picker() -> void:
+	_discovered_scenarios = ScenarioSchema.list_scenario_paths(true)
+	if _scenario_opt == null:
+		return
+	_scenario_opt.clear()
+	for i in range(_discovered_scenarios.size()):
+		var p := _discovered_scenarios[i]
+		var sc := _load_json(p)
+		var short_lbl := str(sc.get("short_title", sc.get("title", p.get_file())))
+		if short_lbl.length() > 28:
+			short_lbl = short_lbl.substr(0, 27) + "…"
+		if p.begins_with("user://"):
+			short_lbl = "[USER] " + short_lbl
+		_scenario_opt.add_item(short_lbl, i)
+		if p == active_scenario_path:
+			_scenario_opt.select(i)
+
+
+func _find_scenario_for_blueprint(bp_id: String) -> String:
+	for p in ScenarioSchema.list_scenario_paths(true):
+		var sc := _load_json(p)
+		if str(sc.get("blueprint_id", "")) == bp_id:
+			return p
+	return ""
+
+
 func _sync_role_buttons() -> void:
 	if world_state == null:
 		return
 	var r := world_state.active_role_id
-	var is_silo09 := (active_scenario_path == SCENARIO_SILO_09)
-	if _silo09_sc_btn != null:
-		_silo09_sc_btn.modulate = SiloUITheme.COL_OK.lightened(0.22) if is_silo09 else Color(0.68, 0.72, 0.76, 1.0)
-	if _sub06_sc_btn != null:
-		_sub06_sc_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if not is_silo09 else Color(0.68, 0.72, 0.76, 1.0)
+	_refresh_scenario_picker()
 	_eng_role_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.24) if r == KnowledgeStore.ROLE_ENG else Color(0.68, 0.72, 0.76, 1.0)
 	_it_role_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.24) if r == KnowledgeStore.ROLE_IT else Color(0.68, 0.72, 0.76, 1.0)
 	if _obs_role_btn != null:

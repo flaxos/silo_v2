@@ -411,7 +411,10 @@ def process_single_image(
             # Leave 4px clean transparent breathing room around prop silhouettes
             work.thumbnail((tw - 8, th - 8), Image.Resampling.LANCZOS)
             framed = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-            framed.paste(work, ((tw - work.width) // 2, th - 4 - work.height))
+            if entry.get("center_in_frame", False):
+                framed.paste(work, ((tw - work.width) // 2, (th - work.height) // 2))
+            else:
+                framed.paste(work, ((tw - work.width) // 2, th - 4 - work.height))
             work = framed
         else:
             work = fit_and_crop(work, tw, th)
@@ -456,7 +459,7 @@ def process_single_image(
 
     eq_meta_map = entry.get("equipment_meta", {})
     if isinstance(eq_meta_map, dict) and asset_id in eq_meta_map:
-        comp_path = save_composite_equipment_qa(asset_id, work, eq_meta_map[asset_id])
+        comp_path = save_composite_equipment_qa(asset_id, work, eq_meta_map[asset_id], normal_img, emission_img)
         if comp_path is not None:
             outputs["composite_qa"] = str(comp_path.relative_to(REPO_ROOT))
     return outputs
@@ -466,8 +469,10 @@ def save_composite_equipment_qa(
     asset_id: str,
     sprite_rgba: Image.Image,
     meta: dict[str, Any],
+    normal_img: Image.Image | None = None,
+    emission_img: Image.Image | None = None,
 ) -> Path | None:
-    """Composites an equipment sprite onto real Style-A backdrops with hitbox & port socket overlays."""
+    """Composites an equipment sprite onto real Style-A backdrops with simulated Godot 2D lighting, hitbox & non-overlapping port callouts."""
     backdrops = [
         ("DEEP PUMP STATION", REPO_ROOT / "assets/rooms/deep_mechanical/room_deep_pump_station.png"),
         ("DEEP WORKSHOP", REPO_ROOT / "assets/rooms/deep_mechanical/room_deep_workshop.png"),
@@ -493,7 +498,13 @@ def save_composite_equipment_qa(
     fp = meta.get("footprint_tiles", [2, 2])
     target_w = max(48, int(round(float(fp[0]) * 32.0)))
     target_h = max(48, int(round(float(fp[1]) * 32.0)))
-    spr_scaled = sprite_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    # Simulate Godot 2D warm-sodium directional lighting on the sprite using its compiled normal + emission maps!
+    if normal_img is not None and emission_img is not None:
+        lit_rgb = simulate_godot_lighting(sprite_rgba, normal_img, emission_img)
+        lit_rgba = Image.merge("RGBA", (*lit_rgb.split(), sprite_rgba.split()[3]))
+        spr_scaled = lit_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    else:
+        spr_scaled = sprite_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
     anchor = str(meta.get("anchor", "floor_center"))
 
     for idx, (lbl, bg_path) in enumerate(available):
@@ -522,22 +533,84 @@ def save_composite_equipment_qa(
             hx1 = hx0 + int(round(float(hb[2]) * target_w))
             hy1 = hy0 + int(round(float(hb[3]) * target_h))
             pdraw.rectangle([hx0, hy0, hx1, hy1], outline=(80, 230, 150), width=1)
-        # Port socket crosshairs
+        # Non-overlapping directional port socket callouts
         for port in meta.get("ports", []):
             npos = port.get("norm", [0.0, 0.0])
-            px = cx + int(round(float(npos[0]) * target_w))
-            py = cy + int(round(float(npos[1]) * target_h))
+            nx_v = float(npos[0])
+            ny_v = float(npos[1])
+            px = cx + int(round(nx_v * target_w))
+            py = cy + int(round(ny_v * target_h))
             col = port_colors.get(str(port.get("type", "power")), (255, 255, 255))
-            pdraw.ellipse([px - 5, py - 5, px + 5, py + 5], fill=col, outline=(10, 14, 18))
-            pdraw.text((px + 7, py - 6), str(port.get("id", "")), fill=col)
+            pdraw.line([(px - 7, py), (px + 7, py)], fill=col, width=1)
+            pdraw.line([(px, py - 7), (px, py + 7)], fill=col, width=1)
+            pdraw.ellipse([px - 4, py - 4, px + 4, py + 4], fill=col, outline=(10, 14, 18))
+            tag = f"{port.get('id', '')} [{str(port.get('dir', '')).upper()}]"
+            tw_est = len(tag) * 6 + 6
+            if nx_v < -0.05:
+                tx = max(4, px - 10 - tw_est)
+                ty = py - 7
+            elif nx_v > 0.05:
+                tx = min(pw - tw_est - 4, px + 10)
+                ty = py - 7
+            else:
+                tx = max(4, min(pw - tw_est - 4, px - tw_est // 2))
+                ty = (py - 20) if ny_v < 0.0 else (py + 9)
+            pdraw.rectangle([tx - 2, ty - 1, tx + tw_est, ty + 12], fill=(12, 16, 20), outline=col)
+            pdraw.text((tx + 2, ty), tag, fill=col)
 
         x = pad + idx * (pw + pad)
         y = pad
         draw.rectangle([x, y, x + pw, y + header_h - 2], fill=(28, 34, 40))
-        draw.text((x + 8, y + 6), f"{asset_id} on {lbl} ({anchor})", fill=(220, 232, 240))
+        draw.text((x + 8, y + 6), f"{asset_id} on {lbl} ({anchor}, {fp[0]}x{fp[1]}t)", fill=(220, 232, 240))
         canvas.paste(panel, (x, y + header_h))
 
     out_path = QA_DIR / f"{asset_id}_composite_qa.png"
+    canvas.save(out_path)
+    return out_path
+
+
+def save_workbench_components_composite_qa(sheet_id: str, out_dir: Path, cell_ids: list[str]) -> Path | None:
+    """Renders all compiled workbench component modules mounted in simulated dark UI cards for instant visual QA."""
+    QA_DIR.mkdir(parents=True, exist_ok=True)
+    cols = 3
+    rows = max(1, math.ceil(len(cell_ids) / cols))
+    card_w, card_h = 260, 220
+    pad = 12
+    hdr_h = 28
+    canvas = Image.new("RGB", (cols * (card_w + pad) + pad, hdr_h + rows * (card_h + pad) + pad), (14, 18, 22))
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle([0, 0, canvas.width, hdr_h], fill=(26, 32, 38))
+    draw.text((12, 8), f"{sheet_id} :: WORKBENCH COMPONENT MODULE QA SHEET (STYLE-A LIT)", fill=(238, 178, 78))
+
+    for idx, cid in enumerate(cell_ids):
+        diff_p = out_dir / f"{cid}.png"
+        if not diff_p.exists():
+            continue
+        diff = Image.open(diff_p).convert("RGBA")
+        norm_p = out_dir / f"{cid}_n.png"
+        em_p = out_dir / f"{cid}_e.png"
+        if norm_p.exists() and em_p.exists():
+            lit = simulate_godot_lighting(diff, Image.open(norm_p).convert("RGB"), Image.open(em_p).convert("RGB"))
+            thumb = Image.merge("RGBA", (*lit.split(), diff.split()[3]))
+        else:
+            thumb = diff
+        thumb.thumbnail((156, 156), Image.Resampling.LANCZOS)
+
+        c = idx % cols
+        r = idx // cols
+        x = pad + c * (card_w + pad)
+        y = hdr_h + pad + r * (card_h + pad)
+        draw.rectangle([x, y, x + card_w, y + card_h], fill=(20, 25, 31), outline=(66, 82, 94), width=2)
+        draw.rectangle([x + 2, y + 2, x + card_w - 2, y + 26], fill=(30, 38, 46))
+        draw.text((x + 10, y + 8), cid.upper(), fill=(75, 200, 214))
+
+        card_bg = Image.new("RGBA", (card_w - 16, card_h - 40), (16, 20, 25, 255))
+        px = (card_bg.width - thumb.width) // 2
+        py = (card_bg.height - thumb.height) // 2
+        card_bg.alpha_composite(thumb, (px, py))
+        canvas.paste(card_bg.convert("RGB"), (x + 8, y + 32))
+
+    out_path = QA_DIR / f"{sheet_id}_composite_qa.png"
     canvas.save(out_path)
     return out_path
 
@@ -549,12 +622,18 @@ def validate_manifest(only_id: str | None = None) -> int:
     checked = 0
 
     all_compiled_ids: set[str] = set()
+    all_eq_meta: dict[str, dict[str, Any]] = {}
     for entry in manifest.get("assets", []):
         eid = entry["id"]
         kind = entry["kind"]
         out_dir = REPO_ROOT / entry["out_dir"]
         ids = list(entry.get("cells", [])) if kind in ("prop_sheet", "portrait_sheet") else [eid]
         all_compiled_ids.update(ids)
+        eq_meta_map = entry.get("equipment_meta", {})
+        if isinstance(eq_meta_map, dict):
+            for mk, mv in eq_meta_map.items():
+                if isinstance(mv, dict):
+                    all_eq_meta[mk] = mv
         if only_id and eid != only_id and only_id not in ids:
             continue
         raw_path = REPO_ROOT / entry["raw_path"]
@@ -563,7 +642,6 @@ def validate_manifest(only_id: str | None = None) -> int:
 
         tw, th = entry.get("target_size", [0, 0])
         is_prop = kind in ("prop_sheet", "prop")
-        eq_meta_map = entry.get("equipment_meta", {})
 
         for cid in ids:
             checked += 1
@@ -599,8 +677,11 @@ def validate_manifest(only_id: str | None = None) -> int:
                     npos = p.get("norm", [])
                     if len(npos) != 2 or abs(float(npos[0])) > 0.5 or abs(float(npos[1])) > 0.5:
                         errors.append(f"{cid}: port '{p.get('id', '?')}' norm {npos} outside [-0.5, 0.5]")
+                comp_qa = QA_DIR / f"{cid}_composite_qa.png"
+                if not comp_qa.exists():
+                    errors.append(f"{cid}: missing composite QA sheet {comp_qa.relative_to(REPO_ROOT)}")
 
-    # Cross-check data/equipment_catalog.json if present
+    # Cross-check data/equipment_catalog.json (asset_id, port IDs, and component art_id sync)
     catalog_path = REPO_ROOT / "data" / "equipment_catalog.json"
     if catalog_path.exists():
         cat = load_json(catalog_path)
@@ -608,13 +689,77 @@ def validate_manifest(only_id: str | None = None) -> int:
             aid = str(eq_def.get("asset_id", ""))
             if aid and aid not in all_compiled_ids:
                 errors.append(f"equipment_catalog:{def_id}: references unknown asset_id '{aid}'")
+            elif aid and aid in all_eq_meta:
+                manifest_ports = {str(p.get("id", "")) for p in all_eq_meta[aid].get("ports", []) if isinstance(p, dict)}
+                for cp in eq_def.get("ports", []):
+                    if isinstance(cp, dict):
+                        pid = str(cp.get("id", ""))
+                        if pid and pid not in manifest_ports:
+                            errors.append(f"equipment_catalog:{def_id}: port '{pid}' missing from manifest equipment_meta['{aid}']")
+            for comp in eq_def.get("components", []):
+                if isinstance(comp, dict):
+                    cart = str(comp.get("art_id", ""))
+                    if cart and cart not in all_compiled_ids:
+                        errors.append(f"equipment_catalog:{def_id}:{comp.get('id', '?')}: unknown component art_id '{cart}'")
 
     if errors:
         print(f"[VALIDATE FAIL] {len(errors)} error(s) across {checked} checked asset(s):", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    print(f"[VALIDATE PASS] {checked} asset(s) verified (dimensions, maps, chroma fringe <= 0.5%, port bounds).")
+    print(f"[VALIDATE PASS] {checked} asset(s) verified (dimensions, maps, chroma fringe <= 0.5%, port bounds, composite QA & catalog sync).")
+    return 0
+
+
+def sync_catalog_anchors() -> int:
+    """Checks strict 1-to-1 sync between data/equipment_catalog.json ports/anchors/art_ids and art/manifest.json."""
+    manifest = load_json(MANIFEST_PATH)
+    catalog_path = REPO_ROOT / "data" / "equipment_catalog.json"
+    if not catalog_path.exists():
+        print("[SYNC FAIL] data/equipment_catalog.json missing.", file=sys.stderr)
+        return 1
+    cat = load_json(catalog_path)
+    meta_by_asset: dict[str, dict[str, Any]] = {}
+    all_assets: set[str] = set()
+    for entry in manifest.get("assets", []):
+        kind = entry["kind"]
+        ids = list(entry.get("cells", [])) if kind in ("prop_sheet", "portrait_sheet") else [entry["id"]]
+        all_assets.update(ids)
+        for mk, mv in entry.get("equipment_meta", {}).items():
+            if isinstance(mv, dict):
+                meta_by_asset[mk] = mv
+
+    issues: list[str] = []
+    synced = 0
+    for def_id, eq_def in cat.get("equipment_defs", {}).items():
+        aid = str(eq_def.get("asset_id", ""))
+        if aid not in meta_by_asset:
+            issues.append(f"{def_id}: asset_id '{aid}' has no equipment_meta in manifest.json")
+            continue
+        meta = meta_by_asset[aid]
+        if str(eq_def.get("anchor", "floor_center")) != str(meta.get("anchor", "floor_center")):
+            issues.append(f"{def_id}: anchor mismatch catalog='{eq_def.get('anchor')}' vs manifest='{meta.get('anchor')}'")
+        mports = {str(p["id"]): p for p in meta.get("ports", []) if isinstance(p, dict)}
+        for cp in eq_def.get("ports", []):
+            pid = str(cp.get("id", ""))
+            if pid not in mports:
+                issues.append(f"{def_id}: port '{pid}' missing in manifest '{aid}'")
+            else:
+                mp = mports[pid]
+                if str(cp.get("type", "")) != str(mp.get("type", "")) or str(cp.get("dir", "")) != str(mp.get("dir", "")):
+                    issues.append(f"{def_id}: port '{pid}' type/dir mismatch with manifest '{aid}'")
+        for comp in eq_def.get("components", []):
+            cart = str(comp.get("art_id", ""))
+            if cart and cart not in all_assets:
+                issues.append(f"{def_id}.{comp.get('id', '?')}: component art_id '{cart}' not in manifest.json")
+        synced += 1
+
+    if issues:
+        print(f"[SYNC FAIL] {len(issues)} catalog anchor issue(s):", file=sys.stderr)
+        for iss in issues:
+            print(f"  - {iss}", file=sys.stderr)
+        return 1
+    print(f"[SYNC PASS] {synced} equipment_catalog definition(s) match art/manifest.json anchors, ports & component art.")
     return 0
 
 
@@ -642,6 +787,7 @@ def compile_manifest(only_id: str | None = None) -> int:
 
         if kind == "prop_sheet":
             cols, rows = entry["grid"]
+            inset = int(entry.get("cell_inset_px", 0))
             keyed_sheet = raw_img.convert("RGBA")
             if entry.get("chroma_key"):
                 keyed_sheet = remove_chroma_background(
@@ -649,15 +795,25 @@ def compile_manifest(only_id: str | None = None) -> int:
                     key_hex=entry.get("chroma_key", "#FF00FF"),
                     tolerance=float(entry.get("chroma_tolerance", 0.28)),
                 )
-            alpha_arr = np.asarray(keyed_sheet, dtype=np.float32)[..., 3] / 255.0
-            xs, ys = find_grid_splits(alpha_arr, cols, rows)
+            if inset > 0:
+                cw = keyed_sheet.width / float(cols)
+                ch = keyed_sheet.height / float(rows)
+                xs = [int(round(c * cw)) for c in range(cols + 1)]
+                ys = [int(round(r * ch)) for r in range(rows + 1)]
+            else:
+                alpha_arr = np.asarray(keyed_sheet, dtype=np.float32)[..., 3] / 255.0
+                xs, ys = find_grid_splits(alpha_arr, cols, rows)
             cell_ids: list[str] = entry["cells"]
             for idx, cid in enumerate(cell_ids):
                 r = idx // cols
                 c = idx % cols
                 if r >= rows:
                     break
-                crop = keyed_sheet.crop((xs[c], ys[r], xs[c + 1], ys[r + 1]))
+                x0 = xs[c] + inset
+                y0 = ys[r] + inset
+                x1 = xs[c + 1] - inset
+                y1 = ys[r + 1] - inset
+                crop = keyed_sheet.crop((x0, y0, x1, y1))
                 res = process_single_image(
                     crop,
                     cid,
@@ -667,8 +823,12 @@ def compile_manifest(only_id: str | None = None) -> int:
                     is_prop=True,
                     already_keyed=True,
                 )
-                print(f"[OK] {cid} ({kind}, cell=[{xs[c]}:{xs[c+1]}, {ys[r]}:{ys[r+1]}]) -> {res}")
+                print(f"[OK] {cid} ({kind}, cell=[{x0}:{x1}, {y0}:{y1}]) -> {res}")
                 compiled_count += 1
+            if entry.get("workbench_component_sheet", False):
+                wqa = save_workbench_components_composite_qa(asset_id, out_dir, cell_ids)
+                if wqa is not None:
+                    print(f"[OK] {asset_id} workbench composite QA -> {wqa.relative_to(REPO_ROOT)}")
         elif kind == "portrait_sheet":
             cols, rows = entry["grid"]
             cw = raw_img.width / float(cols)
@@ -737,10 +897,13 @@ def main() -> int:
     parser.add_argument("--print-prompt", metavar="ASSET_ID", help="Print the style-locked generation prompt for an asset")
     parser.add_argument("--validate", action="store_true", help="Validate compiled asset sizes, maps, chroma fringe, port bounds, and catalog links")
     parser.add_argument("--validate-only", action="store_true", help="Run validation only without recompiling")
+    parser.add_argument("--sync-catalog-anchors", action="store_true", help="Verify 1:1 sync between data/equipment_catalog.json and art/manifest.json")
     args = parser.parse_args()
 
     if args.print_prompt:
         return print_prompt(args.print_prompt)
+    if args.sync_catalog_anchors:
+        return sync_catalog_anchors()
     if args.validate_only:
         return validate_manifest(only_id=args.id)
     rc = compile_manifest(only_id=args.id)

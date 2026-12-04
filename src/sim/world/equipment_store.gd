@@ -58,6 +58,7 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			comps[cid] = {
 				"id": cid,
 				"name": str(cdef.get("name", cid)),
+				"art_id": str(cdef.get("art_id", "")),
 				"health": h,
 				"wear_rate": float(cdef.get("wear_per_cycle", 1.5)),
 				"repair_item": str(cdef.get("repair_item", "part_relay")),

@@ -71,6 +71,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_3()
 	# V3-4 UAT suite mounts full 31-room canonical SILO-09 systemic campaign, verifies Ticket #01, Standing Policies, Guided Banner & Touch/Fonts!
 	await _run_uat_v3_4()
+	# V3-5 UAT suite exercises ScenarioEditor drawer inside SiloWorkbench, Style-A Component Workbench artwork, and 12-room Cold Reserve Zero-Code Proof!
+	await _run_uat_v3_5()
 	_finish(report_path)
 
 
@@ -1617,6 +1619,118 @@ func _run_uat_v3_4() -> void:
 
 	root.remove_child(sl_t)
 	sl_t.free()
+
+
+func _run_uat_v3_5() -> void:
+	_log("\n--- UAT SUITE V3-5: Component Workbench Art, ScenarioEditor & 12-Room Cold Reserve Zero-Code Proof ---")
+	# 1. SiloWorkbench + ScenarioEditor Drawer: load Cold Reserve, add override, validate, save, launch Sim Lab!
+	var wb_packed: PackedScene = load("res://src/tools_runtime/silo_workbench.tscn")
+	var wb: SiloWorkbench = wb_packed.instantiate() as SiloWorkbench
+	root.add_child(wb)
+	await process_frame
+
+	var lbp := wb.load_blueprint_file("res://data/blueprints/cold_reserve_09.json")
+	wb.set_scenario_drawer_open(true)
+	await process_frame
+	var drw := wb._scenario_drawer
+	var lsc := drw.load_scenario_file("res://data/scenarios/cold_reserve_09.json", false)
+	var tmp_sc := "user://scenarios/uat_v3_5_cold_reserve.json"
+	var sv_sc := drw.save_current_scenario(tmp_sc)
+	var tr_res := wb.enter_test_run_scenario(drw.scenario)
+	for _i in range(25):
+		wb._process(0.20)
+	await process_frame
+	var sim_ok := bool(tr_res.get("ok", false)) and wb.world_state != null and wb.world_state.room_order.size() == 12 and ("eq_cr_breaker_life" in wb.world_state.power_net.tripped_breakers)
+	_check(
+		bool(lbp.get("ok", false)) and bool(lsc.get("ok", false)) and bool(sv_sc.get("ok", false)) and sim_ok,
+		"V3-5-ScenarioEditor",
+		"SiloWorkbench ScenarioEditor loads, validates, saves & Sim-Lab tests 12-room Cold Reserve (trip verified)"
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_sc))
+	wb.exit_test_run()
+
+	# Audit ScenarioEditor touch targets & fonts (>= 12px)
+	SiloUITheme.touch_mode = true
+	var wb_t: SiloWorkbench = wb_packed.instantiate() as SiloWorkbench
+	root.add_child(wb_t)
+	await process_frame
+	wb_t.set_scenario_drawer_open(true)
+	await process_frame
+	var wb_fstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(wb_t._ui_layer, wb_fstats)
+	SiloUITheme.touch_mode = false
+	_check(
+		int(wb_fstats["min_font"]) >= 12 and (wb_fstats["bad"] as Array).is_empty(),
+		"V3-5-EditorFonts",
+		"SiloWorkbench + ScenarioEditor enforces >=12px typography (min_font=%dpx)" % int(wb_fstats["min_font"])
+	)
+	root.remove_child(wb_t)
+	wb_t.free()
+	root.remove_child(wb)
+	wb.free()
+
+	# 2. Data-driven discovery of 12-room Cold Reserve in VerticalSliceStage + Style-A Component Workbench artwork!
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	var discovered_cr := "res://data/scenarios/cold_reserve_09.json" in sl._discovered_scenarios
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 9090, "res://data/scenarios/cold_reserve_09.json")
+	await process_frame
+	sl.open_equipment_workbench("eq_cr_scrubber_01")
+	await process_frame
+	var strip_cnt := sl._workbench_modal._comp_strip.get_child_count()
+	var comp_art_ok := strip_cnt == 3 and _count_textured_rects(sl._workbench_modal._comp_box) >= 3
+	var wb_fonts := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._workbench_modal, wb_fonts)
+	_check(
+		discovered_cr and sl._room_views.size() == 12 and comp_art_ok and int(wb_fonts["min_font"]) >= 12,
+		"V3-5-WorkbenchCompArt",
+		"Cold Reserve auto-discovered in Live Stage (12 rooms); Cryo-Scrubber Workbench mounts %d Style-A component illustrations (min_font=%dpx)" % [strip_cnt, int(wb_fonts["min_font"])]
+	)
+
+	# 3. Play 12-room Cold Reserve as Chief Engineer & Head of IT end-to-end!
+	sl.close_equipment_workbench()
+	for _i in range(25):
+		sl._process(0.20)
+	sl._dispatch_cmd(WorldState.CMD_DISPATCH_REPAIR_JOB, {"eq_id": "eq_cr_scrubber_01", "comp_id": "impeller_seal"})
+	for _i in range(180):
+		sl._process(0.20)
+	if "eq_cr_breaker_life" in sl.world_state.power_net.tripped_breakers:
+		sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": "eq_cr_breaker_life"})
+		sl._process(0.20)
+	var eng_cr_ok := sl.world_state.sys_campaign.ticket_01_resolved and bool(sl.world_state.logistics.verify_conservation(sl.world_state.dwellers)["ok"])
+	_check(
+		eng_cr_ok,
+		"V3-5-ColdReserveEng",
+		"Chief Engineer resolves Cold Reserve Cryo-Scrubber crisis via 6-level Spine haul (100% conservation)"
+	)
+
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 9090, "res://data/scenarios/cold_reserve_09.json")
+	await process_frame
+	var it_blind := str(sl.world_state.get_role_view(KnowledgeStore.ROLE_IT, "cr_l05_scrubber").get("signal_status", "")) == KnowledgeStore.SIG_NO_SIGNAL
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_cr_relay_mid"})
+	sl._process(0.20)
+	await process_frame
+	var it_live := str(sl.world_state.get_role_view(KnowledgeStore.ROLE_IT, "cr_l05_scrubber").get("signal_status", "")) == KnowledgeStore.SIG_LIVE
+	var it_fits := _all_buttons_within_x(sl._role_panel, 1600.0)
+	_check(
+		it_blind and it_live and it_fits,
+		"V3-5-ColdReserveIT",
+		"Head of IT sees Cryo-Scrubber blind spot, restores Mid-Spine Relay & Disclosure fits cleanly inside 1600px"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _count_textured_rects(node: Node) -> int:
+	var n := 0
+	if node is TextureRect and (node as TextureRect).texture != null and (node as TextureRect).custom_minimum_size.x >= 48.0:
+		n += 1
+	for child in node.get_children():
+		n += _count_textured_rects(child)
+	return n
 
 
 func _step_stage(stage: SiloStage, frames: int, dt: float) -> void:

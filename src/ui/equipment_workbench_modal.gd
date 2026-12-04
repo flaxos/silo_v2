@@ -13,6 +13,7 @@ var _ws: WorldState
 var _title_lbl: Label
 var _slowmo_pill: Label
 var _sprite_preview: TextureRect
+var _comp_strip: HBoxContainer
 var _state_badge: Label
 var _gauges_rt: RichTextLabel
 var _clues_rt: RichTextLabel
@@ -121,7 +122,7 @@ func setup() -> void:
 	img_card.add_child(img_v)
 
 	_sprite_preview = TextureRect.new()
-	_sprite_preview.custom_minimum_size = Vector2(180.0, 150.0)
+	_sprite_preview.custom_minimum_size = Vector2(164.0, 134.0)
 	_sprite_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_sprite_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img_v.add_child(_sprite_preview)
@@ -131,6 +132,11 @@ func setup() -> void:
 	_state_badge.add_theme_font_override("font", SiloUITheme.mono_bold())
 	_state_badge.add_theme_font_size_override("font_size", SiloUITheme.FS_CARD)
 	img_v.add_child(_state_badge)
+
+	_comp_strip = HBoxContainer.new()
+	_comp_strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	_comp_strip.add_theme_constant_override("separation", 8)
+	img_v.add_child(_comp_strip)
 
 	var gauge_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
 	left_v.add_child(gauge_card)
@@ -298,6 +304,10 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 	for c in _comp_box.get_children():
 		_comp_box.remove_child(c)
 		c.queue_free()
+	if _comp_strip != null:
+		for sc_node in _comp_strip.get_children():
+			_comp_strip.remove_child(sc_node)
+			sc_node.queue_free()
 
 	var comps: Dictionary = inst["components"]
 	var eq_room_id := str(inst["room_id"])
@@ -306,21 +316,68 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 		var comp: Dictionary = comps[cid]
 		var part_id := str(comp.get("repair_item", "part_relay"))
 		var part_name := DwellerStore.item_display_name(part_id)
+		var comp_art_path := EquipmentCatalog.get_component_art_path(str(comp.get("art_id", "")), cid)
+		var comp_tex: Texture2D = load(comp_art_path) as Texture2D if (not comp_art_path.is_empty() and ResourceLoader.exists(comp_art_path)) else null
 		var local_stock := ws.logistics.get_room_available(eq_room_id, part_id)
 		var silo_stock := ws.logistics.get_silo_available(part_id)
 		var haul_in_flight := _has_active_haul_for(ws, part_id, eq_room_id)
 		var sym: Dictionary = comp.get("symptom", {})
 		var sym_lbl := str(sym.get("label", "Internal assembly"))
 
+		# Left-pane Cutaway Assembly Schematic chip (neutral steel framing — never spoils hidden fault health!)
+		if _comp_strip != null and comp_tex != null:
+			var bay_chip := PanelContainer.new()
+			bay_chip.add_theme_stylebox_override("panel", SiloUITheme.panel_style(Color(0.06, 0.08, 0.10, 0.96), SiloUITheme.COL_BORDER_STEEL, 1, 3, 5, 4))
+			bay_chip.tooltip_text = "%s — Internal assembly" % str(comp["name"])
+			_comp_strip.add_child(bay_chip)
+			var bv := VBoxContainer.new()
+			bv.alignment = BoxContainer.ALIGNMENT_CENTER
+			bv.add_theme_constant_override("separation", 2)
+			bay_chip.add_child(bv)
+			var btr := TextureRect.new()
+			btr.texture = comp_tex
+			btr.custom_minimum_size = Vector2(50.0, 50.0)
+			btr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			btr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bv.add_child(btr)
+			var blbl := Label.new()
+			var name_parts := str(comp["name"]).split(" ", false)
+			blbl.text = (name_parts[name_parts.size() - 1] if not name_parts.is_empty() else str(comp["name"])).to_upper()
+			blbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			blbl.add_theme_font_override("font", SiloUITheme.mono_bold())
+			blbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+			blbl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
+			bv.add_child(blbl)
+
 		var card := SiloUITheme.make_card(SiloUITheme.COL_OK if local_stock > 0 else SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_CARD)
 		_comp_box.add_child(card)
 		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 4)
+		cv.add_theme_constant_override("separation", 6)
 		card.add_child(cv)
+
+		var body_h := HBoxContainer.new()
+		body_h.add_theme_constant_override("separation", 10)
+		cv.add_child(body_h)
+
+		if comp_tex != null:
+			var art_frame := PanelContainer.new()
+			art_frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_INSET, SiloUITheme.COL_BORDER_STEEL, 1, 3, 4, 4))
+			body_h.add_child(art_frame)
+			var art_tr := TextureRect.new()
+			art_tr.texture = comp_tex
+			art_tr.custom_minimum_size = Vector2(58.0, 58.0)
+			art_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art_frame.add_child(art_tr)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 3)
+		body_h.add_child(info_v)
 
 		var top_r := HBoxContainer.new()
 		top_r.add_theme_constant_override("separation", 6)
-		cv.add_child(top_r)
+		info_v.add_child(top_r)
 
 		var p_icon := SiloUITheme.icon("item_" + part_id)
 		if p_icon != null:
@@ -335,6 +392,8 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 		var nl := Label.new()
 		nl.text = str(comp["name"]).to_upper()
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nl.add_theme_font_override("font", SiloUITheme.sans_bold())
 		nl.add_theme_font_size_override("font_size", SiloUITheme.FS_CARD)
 		nl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
@@ -352,14 +411,14 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 			pl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR if silo_stock > 0 else SiloUITheme.COL_CRIT)
 		pl.add_theme_font_override("font", SiloUITheme.mono_bold())
 		pl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
-		top_r.add_child(pl)
+		info_v.add_child(pl)
 
 		var sl := Label.new()
 		sl.text = "Failure signature: %s" % sym_lbl
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		sl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
-		cv.add_child(sl)
+		info_v.add_child(sl)
 
 		var cap_cid := cid
 		var cap_part := part_id

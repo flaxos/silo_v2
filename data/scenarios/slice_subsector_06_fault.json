@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0.0",
   "scenario_id": "slice_subsector_06_fault",
+  "short_title": "SUB-SECTOR 06 (7R)",
   "title": "Sub-Sector 06 — Seized Scrubber & Overload Cascade",
   "blueprint_id": "testbed_subsector_06",
   "blueprint_path": "res://data/blueprints/testbed_subsector_06.json",

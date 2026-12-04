@@ -269,7 +269,16 @@ func _solve_pass(
 		if bool(equipment.instances[iid]["breaker_tripped"]):
 			tripped_breakers.append(iid)
 
-	# 5. Update edge flow & energization readouts using memoized subtree loads
+	# 5. Update edge flow & energization readouts using memoized subtree loads (proportional share for parallel generator feeders!)
+	var incoming_gen_supply: Dictionary = {} # to_eq -> total active supply MW of incoming generator edges
+	for edge in edges:
+		var u := str(edge["from_eq"])
+		var v := str(edge["to_eq"])
+		if bool(conducting.get(u, false)) and bool(conducting.get(v, false)):
+			var s_u := equipment.get_effective_supply_mw(u)
+			if s_u > 0.0:
+				incoming_gen_supply[v] = float(incoming_gen_supply.get(v, 0.0)) + s_u
+
 	for edge in edges:
 		var u := str(edge["from_eq"])
 		var v := str(edge["to_eq"])
@@ -278,6 +287,10 @@ func _solve_pass(
 			var p_v := float(equipment.instances[v]["powered_ratio"])
 			if p_u > 0.0 and p_v > 0.0:
 				var flow := _sum_downstream_cached(v, out_edges, node_own_mw, subtree_cache) * p_v
+				var s_u := equipment.get_effective_supply_mw(u)
+				var tot_s := float(incoming_gen_supply.get(v, 0.0))
+				if s_u > 0.0 and tot_s > s_u + 0.001:
+					flow *= (s_u / tot_s)
 				edge["energized"] = true
 				edge["flow_mw"] = flow
 				edge["load_ratio"] = flow / maxf(float(edge["rated_mw"]), 0.01)

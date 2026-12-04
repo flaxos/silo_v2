@@ -1,0 +1,57 @@
+{
+  "blueprint_id": "cold_reserve_09",
+  "blueprint_path": "res://data/blueprints/cold_reserve_09.json",
+  "campaign_cycles": 10,
+  "default_role": "engineering",
+  "default_seed": 9090,
+  "difficulty": "director",
+  "initial_overrides": [
+    {
+      "authority": "scenario_init",
+      "cmd": "inject_comp_wear",
+      "payload": {
+        "comp_id": "impeller_seal",
+        "eq_id": "eq_cr_scrubber_01",
+        "health": 12.0
+      }
+    },
+    {
+      "authority": "scenario_init",
+      "cmd": "inject_comp_wear",
+      "payload": {
+        "comp_id": "signal_repeater",
+        "eq_id": "eq_cr_relay_mid",
+        "health": 5.0
+      }
+    }
+  ],
+  "objectives": {
+    "engineering": [
+      "stabilize_cryo_scrubber_and_breaker",
+      "maintain_air_above_75_across_cold_reserve"
+    ],
+    "it": [
+      "restore_mid_spine_relay_and_file_disclosure",
+      "keep_suspicion_below_70"
+    ]
+  },
+  "playable_roles": [
+    "engineering",
+    "it",
+    "observer"
+  ],
+  "population": 140,
+  "scenario_id": "cold_reserve_09",
+  "schema_version": "1.0.0",
+  "short_title": "COLD RESERVE (12R)",
+  "ticket_01": {
+    "divert_eq_id": "eq_cr_aux_bank",
+    "id": "cold_reserve_cryo_seal",
+    "relay_eq_id": "eq_cr_relay_mid",
+    "required_item_id": "part_seal",
+    "target_eq_id": "eq_cr_scrubber_01",
+    "title": "COLD RESERVE — CRYO-SCRUBBER OVERLOAD & BLIND TRUNK",
+    "warehouse_room_id": "cr_l03_supply"
+  },
+  "title": "Sub-Sector 09 Cold Reserve — Cryo-Scrubber Fault & Severed Trunk"
+}

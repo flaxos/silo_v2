@@ -277,7 +277,9 @@ static func _infer_legacy_tags(rd: Dictionary) -> Array:
 
 static func to_canonical_json(bp: Dictionary) -> String:
 	## Produces deterministic canonical JSON with sorted object keys so save -> load -> re-export is byte-identical.
-	return JSON.stringify(bp, "  ", true, false) + "\n"
+	var roundtrip: Variant = JSON.parse_string(JSON.stringify(bp, "", true, false))
+	var target: Variant = roundtrip if roundtrip is Dictionary else bp
+	return JSON.stringify(target, "  ", true, false) + "\n"
 
 
 static func compute_blueprint_hash(bp: Dictionary) -> String:

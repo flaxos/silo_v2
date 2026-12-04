@@ -26,6 +26,79 @@ func load_from_dict(raw: Dictionary, p_source_path: String = "") -> void:
 	_redo_stack.clear()
 
 
+func create_blank_blueprint(
+	bp_id: String,
+	silo_name: String,
+	levels: int = 4,
+	wing_slots: int = 1,
+	allow_lifts: bool = false
+) -> Dictionary:
+	var clamped_levels := clampi(levels, 3, 12)
+	var grid := BlueprintSchema.DEFAULT_GRID.duplicate(true)
+	grid["wing_slots"] = clampi(wing_slots, 1, 3)
+	var raw := {
+		"schema_version": BlueprintSchema.CURRENT_SCHEMA_VERSION,
+		"blueprint_id": bp_id,
+		"silo_name": silo_name,
+		"rules": {"allow_lifts": allow_lifts, "min_levels": 3, "max_levels": 12},
+		"grid": grid,
+		"spine": {
+			"spine_levels": clamped_levels,
+			"has_generator_gantry": false,
+			"chasm_tres": "res://assets/rooms/spine/spine_chasm_backdrop.tres",
+			"chasm_emission": "res://assets/rooms/spine/spine_chasm_backdrop_e.png",
+		},
+		"level_labels": [],
+		"rooms": [],
+		"equipment": [],
+		"networks": {"power": [], "data": []},
+		"initial_inventories": {},
+	}
+	load_from_dict(raw, "")
+	dirty = true
+	return {"ok": true, "blueprint_id": bp_id}
+
+
+func set_metadata(patch: Dictionary) -> Dictionary:
+	_push_undo_snapshot()
+	for k in ["blueprint_id", "silo_name"]:
+		if patch.has(k) and not str(patch[k]).is_empty():
+			blueprint[k] = str(patch[k])
+	if patch.has("rules") and patch["rules"] is Dictionary:
+		for rk in (patch["rules"] as Dictionary).keys():
+			blueprint["rules"][rk] = patch["rules"][rk]
+	if patch.has("grid") and patch["grid"] is Dictionary:
+		for gk in (patch["grid"] as Dictionary).keys():
+			blueprint["grid"][gk] = patch["grid"][gk]
+	if patch.has("spine") and patch["spine"] is Dictionary:
+		for sk in (patch["spine"] as Dictionary).keys():
+			blueprint["spine"][sk] = patch["spine"][sk]
+	if patch.has("level_labels") and patch["level_labels"] is Array:
+		blueprint["level_labels"] = (patch["level_labels"] as Array).duplicate(true)
+	return {"ok": true}
+
+
+func set_initial_inventory(room_id: String, items: Dictionary, max_slots: int = 24) -> Dictionary:
+	if _find_room_index(room_id) == -1:
+		return {"ok": false, "error": "Room '%s' does not exist." % room_id}
+	var clean_items: Dictionary = {}
+	for item_id in items.keys():
+		var iid := str(item_id)
+		if catalog != null and not catalog.has_item(iid):
+			return {"ok": false, "error": "Unknown inventory item_id '%s'." % iid}
+		var qty := int(items[item_id])
+		if qty > 0:
+			clean_items[iid] = qty
+	_push_undo_snapshot()
+	if not (blueprint.get("initial_inventories") is Dictionary):
+		blueprint["initial_inventories"] = {}
+	blueprint["initial_inventories"][room_id] = {
+		"max_slots": maxi(max_slots, 4),
+		"items": clean_items,
+	}
+	return {"ok": true, "room_id": room_id}
+
+
 func load_from_file(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -58,11 +131,12 @@ func save_to_file(path: String = "", require_valid: bool = true) -> Dictionary:
 
 
 func export_canonical_json() -> String:
+	blueprint = BlueprintSchema.normalize_blueprint(blueprint)
 	return BlueprintSchema.to_canonical_json(blueprint)
 
 
 func get_hash() -> String:
-	return BlueprintSchema.compute_blueprint_hash(blueprint)
+	return BlueprintSchema.compute_blueprint_hash(BlueprintSchema.normalize_blueprint(blueprint))
 
 
 func validate(check_disk_assets: bool = true) -> Dictionary:
@@ -173,7 +247,7 @@ func set_room_meta(room_id: String, patch: Dictionary) -> Dictionary:
 	return {"ok": true, "room_id": room_id}
 
 
-func place_equipment(instance_id: String, def_id: String, room_id: String, local_pos: Array = [0.0, 0.24], initial_state: Dictionary = {}) -> Dictionary:
+func place_equipment(instance_id: String, def_id: String, room_id: String, local_pos: Array = [0.0, 0.24], initial_state: Dictionary = {}, label: String = "") -> Dictionary:
 	if instance_id.is_empty() or _find_eq_index(instance_id) != -1:
 		return {"ok": false, "error": "Invalid or duplicate equipment instance_id '%s'." % instance_id}
 	if _find_room_index(room_id) == -1:
@@ -190,6 +264,8 @@ func place_equipment(instance_id: String, def_id: String, room_id: String, local
 		"local_pos": [snappedf(lx, 0.01), snappedf(ly, 0.01)],
 		"initial_state": initial_state.duplicate(true),
 	}
+	if not label.is_empty():
+		entry["label"] = label
 	(blueprint["equipment"] as Array).append(entry)
 	return {"ok": true, "instance_id": instance_id}
 
@@ -292,7 +368,7 @@ func apply_ops_batch(ops: Array, validate_after: bool = true) -> Dictionary:
 			"set_room_meta":
 				res = set_room_meta(str(op.get("id", "")), op.get("patch", {}))
 			"place_equipment":
-				res = place_equipment(str(op.get("instance_id", "")), str(op.get("def_id", "")), str(op.get("room_id", "")), op.get("local_pos", [0.0, 0.24]), op.get("initial_state", {}))
+				res = place_equipment(str(op.get("instance_id", "")), str(op.get("def_id", "")), str(op.get("room_id", "")), op.get("local_pos", [0.0, 0.24]), op.get("initial_state", {}), str(op.get("label", "")))
 			"move_equipment":
 				res = move_equipment(str(op.get("instance_id", "")), str(op.get("room_id", "")), op.get("local_pos", [0.0, 0.24]))
 			"delete_equipment":
@@ -301,6 +377,10 @@ func apply_ops_batch(ops: Array, validate_after: bool = true) -> Dictionary:
 				res = connect_ports(str(op.get("network", "power")), str(op.get("from_eq", "")), str(op.get("from_port", "")), str(op.get("to_eq", "")), str(op.get("to_port", "")), float(op.get("rated_mw", 24.0)), str(op.get("edge_id", "")))
 			"disconnect_edge":
 				res = disconnect_edge(str(op.get("edge_id", "")))
+			"set_metadata":
+				res = set_metadata(op.get("patch", {}))
+			"set_initial_inventory":
+				res = set_initial_inventory(str(op.get("room_id", "")), op.get("items", {}), int(op.get("max_slots", 24)))
 		results.append(res)
 		if not bool(res.get("ok", false)):
 			blueprint = snap

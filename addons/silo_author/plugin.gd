@@ -40,10 +40,17 @@ func _on_launch_workbench() -> void:
 
 
 func _on_validate_blueprint() -> void:
-	var svc := BlueprintService.new()
-	var load_res := svc.load_from_file(DEFAULT_BLUEPRINT)
-	if not bool(load_res.get("ok", false)):
-		push_error("[SILO Author] %s" % str(load_res.get("error", "load failed")))
-		return
-	var val := svc.validate(true)
-	print("[SILO Author] %s -> ok=%s (%d errors, %d warnings)" % [DEFAULT_BLUEPRINT, str(val["ok"]), int(val["error_count"]), int(val["warning_count"])])
+	var cat := EquipmentCatalog.load_from_file()
+	var svc := BlueprintService.new(cat)
+	for bp_path in ScenarioSchema.list_blueprint_paths(false):
+		var lr := svc.load_from_file(bp_path)
+		if not bool(lr.get("ok", false)):
+			push_error("[SILO Author] %s" % str(lr.get("error", "load failed")))
+			continue
+		var val := svc.validate(true)
+		print("[SILO Author] BP %s -> ok=%s (%d errors, %d warnings)" % [bp_path.get_file(), str(val["ok"]), int(val["error_count"]), int(val["warning_count"])])
+	for sc_path in ScenarioSchema.list_scenario_paths(false):
+		var lsc := ScenarioSchema.load_from_file(sc_path)
+		if bool(lsc.get("ok", false)):
+			var sval := ScenarioSchema.validate_scenario(lsc["scenario"], cat, true)
+			print("[SILO Author] SC %s -> ok=%s (%d errors, %d warnings)" % [sc_path.get_file(), str(sval["ok"]), int(sval["error_count"]), int(sval["warning_count"])])

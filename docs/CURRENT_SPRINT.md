@@ -1,21 +1,47 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-4 (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence (LOCKED — OWNER PLAYTEST PASSED)
-NEXT SPRINT:   V3-5 (Phase P4B) — Art Pipeline Maturity, Complete Blueprint CLI, ScenarioEditor & Zero-Code Content Proof
-BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 / PR #15)
+ACTIVE SPRINT: V3-5 (Phase P4B) — Authoring Maturity, Component Art QA, Complete Agent CLI & Zero-Code Content Proof (LOCKED — OWNER PLAYTEST PASSED)
+NEXT SPRINT:   V3-6 (Phase P5)  — Silo Architect Mode & Observer Survival Laboratory (HUMAN FUN GATE #2)
+BRANCH:        feat/pivot-v3-systemic-silo (off v0.9.0-sprint9 / 01efbc8; V3-1 81e1db6 / PR #14; V3-2 9204de3 + V3-3 5c64d81 + V3-4 cba4401 / PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-4 spent 0 / 0 AI generations (61/61 --validate-only PASS)
-TESTS:         730 passed, 0 failed across 19 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 convergence/30-cycle/lockout/perf tests; 0 script errors)
-AUTO UAT:      116 passed, 0 failed across S0-S9 + V3-1 + V3-2 + V3-3 + V3-4 live-scene UAT suites (`builds/uat_report_latest.txt`)
+ART QUOTA:     V3-5 spent 2 / 2 AI generations (`props_components_workbench_sheet` + `props_pipes_tanks_sheet`; 73/73 `--validate-only PASS`, 11/11 `--sync-catalog-anchors PASS`)
+TESTS:         827 passed, 0 failed across 20 suites (470 legacy Sprint 0-9 + 50 V3-1 + 74 V3-2 + 60 V3-3 + 76 V3-4 + 97 V3-5 authoring/art/CLI/Cold Reserve tests; 0 script errors)
+AUTO UAT:      121 passed, 0 failed across S0-S9 + V3-1..V3-5 live-scene UAT suites (`builds/uat_report_latest.txt`)
 ANDROID APK:   Skipped per owner preference until requested (last published APK: v0.11.0-v3-2)
-PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.209 ms (legacy) / 1.359 ms (31-room systemic SILO-09, < 2.500 ms budget) | Live Vulkan 31-room 1,200-dweller: Desktop 1600x900 90.1 FPS (1.388 ms sim), Android Touch 1.4x 85.8 FPS | Legacy Vulkan: 78.6 FPS Desktop / 78.1 FPS Touch (1.375 ms sim)
-SIGN-OFF:      PASSED — Owner Desktop Playtest Approved; Locking V3-4 & Advancing to V3-5
+PERF:          1,200-dweller WorldState.step_fixed(0.20) avg = 1.064 ms (legacy) / 1.125 ms (31-room systemic SILO-09, < 2.500 ms budget)
+SIGN-OFF:      PASSED — Owner Approved V3-5; Locking V3-5 & Advancing to V3-6 (Silo Architect Mode & Observer Survival Lab)
 ```
 
 ---
 
-## Completed Sprint: `V3-4` (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence *(LOCKED — OWNER PLAYTEST PASSED)*
+## Completed Sprint: `V3-5` (Phase P4B) — Authoring Maturity, Component Art QA & Complete AI Agent CLI *(LOCKED — OWNER APPROVED)*
+
+### Completed Deliverables
+- [x] **Style-A Component Workbench Artwork, Reserve Infrastructure Sheet & Lit Composite QA (`2 / 2` Quota, `art/manifest.json` v0.4.0, `tools/art_pipeline/compile_assets.py`, `src/ui/equipment_workbench_modal.gd`):**
+  - Generated 2 Style-A `3×2` chroma-key sheets anchored to `room_deep_pump_station.png`: `props_components_workbench_sheet` (`6` close-up component modules compiled to `assets/components/` with `_n.png`, `_e.png`, `.tres`) and `props_pipes_tanks_sheet` (`6` cutaway infrastructure props with full `equipment_meta` anchors & ports).
+  - Upgraded `compile_assets.py` with Godot-2D-lit multi-backdrop composite QA (`art/qa/*_composite_qa.png`) with non-overlapping directional port callouts, workbench component dark-card QA (`art/qa/props_components_workbench_sheet_composite_qa.png`), `--sync-catalog-anchors` (`11/11` PASS), and strict catalog/component art cross-validation inside `--validate-only` (`73/73` PASS).
+  - Wired compiled Style-A component artwork cleanly into `EquipmentWorkbenchModal` (both left cutaway assembly strip `SEAL`/`WINDING`/`GAUGE` with zero fault spoiling and right component swap cards, `>= 12px` typography).
+- [x] **Complete `tools/blueprint_cli.gd` (`validate`, `mutate`, `simulate`, `compare`, `preview`) & `ScenarioSchema` (`src/sim/blueprint/scenario_schema.gd`, `blueprint_service.gd`, `tools/blueprint_cli.gd`, `tools/blueprint_preview_renderer.gd`):**
+  - Built SceneTree-free `ScenarioSchema` (normalization, positive/negative validation, deterministic sorted-key JSON export, `res://data/` + `user://` discovery) and extended `BlueprintService` with `create_blank_blueprint()`, `set_metadata()`, `set_initial_inventory()`, optional equipment `label`, and bit-exact save -> reload SHA-256 hash parity.
+  - Completed all 5 CLI subcommands: `validate` (`--blueprint` & `--scenario`), `mutate` (`--blueprint` or `--new-blueprint`), `simulate` (`--role`, hauls/repairs/conservation), `compare` (3-way default counterfactual AND explicit `--script-a` / `--script-b` JSON scripts), and `preview` (real Vulkan GPU cutaway PNG capture + pure-CPU headless schematic PNG fallback).
+- [x] **Runtime `ScenarioEditor` Drawer in `SiloWorkbench` & Data-Driven Live Stage Scenario Discovery (`src/tools_runtime/scenario_editor_drawer.gd`, `silo_workbench.gd`, `workbench_toolbar.gd`, `src/game/vertical_slice_stage.gd`, `addons/silo_author/plugin.gd`):**
+  - Added `SWITCH BP` and `SCENARIO` buttons to `WorkbenchToolbar`, opening `ScenarioEditorDrawer` (load/create/edit metadata, seed, dwellers, cycles, default role, component wear overrides, primary target dropdowns, live validation, canonical save to `user://scenarios/`, 1-click `▶ TEST IN SIM LAB`, and `PLAY LIVE STAGE`).
+  - Replaced hardcoded scenario buttons in `VerticalSliceStage` with a data-driven scenario dropdown scanning `res://data/scenarios/` and `user://scenarios/` automatically (zero hardcoded scenario IDs!).
+- [x] **12-Room Zero-Code Content Proof: *"Sub-Sector 09 Cold Reserve"* (`data/equipment_catalog.json`, `data/blueprints/cold_reserve_09.json`, `data/scenarios/cold_reserve_09.json`, `src/sim/world/power_network_sim.gd`):**
+  - Added 2 brand-new data-driven equipment variants (`eq_def_cold_reserve_scrubber` -> `prop_reserve_scrubber`, `eq_def_aux_capacitor_bank` -> `prop_aux_capacitor_bank`) and authored the 12-room, 6-level, zero-lift **Sub-Sector 09 Cold Reserve** blueprint purely via `blueprint_cli.gd -- mutate` (`0` errors, `0` warnings, `140` dwellers, `68.0 MW` dual-generator grid, balanced parallel-generator feeder flow conservation).
+  - Verified end-to-end playability across **Chief Engineer**, **Head of IT** (blind spot -> relay repair -> verified vs. altered counterfactual audit), and **Autonomous Observer AI** (`100%` part conservation, bit-exact determinism) with zero GDScript edits per content item!
+- [x] **Regression Tests, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_5_authoring_content_proof.gd`, `tools/uat_runner.gd`):**
+  - Added `97` `V3-5` tests (`827/827` across `20` suites, `0` failed, `0` script errors) + `5` live-scene `V3-5` UAT checks (`121/121` PASS) and visually inspected live Vulkan `1600×900` screenshots of Cryo-Reserve Workbench component art, `ScenarioEditorDrawer`, Cold Reserve Chief Engineer, and Cold Reserve Head of IT Disclosure.
+
+### Verification Split & Known Issues
+- **Automated Regression, All 5 CLI Subcommands, Art Validation/Sync, Vulkan Visual QA & Live-Scene UAT:** **PASSED** (`827/827` tests across `20` suites, `121/121` UAT, `73/73` art `--validate-only`, `11/11` `--sync-catalog-anchors`, `blueprint_cli.gd` `validate`/`mutate`/`simulate`/`compare` default & scripted/`preview` GPU & headless PASS, `0` bare global `rand*`, `0` audio references, `0` hardcoded SILO-09 room IDs, `2 / 2` AI quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off (Desktop):** **PASSED** — Owner approved `V3-5`; locking `V3-5` (`0.14.0-v3-5`) on `feat/pivot-v3-systemic-silo` (PR `#15`) and advancing to **`V3-6` (Silo Architect Mode & Observer Survival Laboratory — Human Fun Gate #2)**.
+
+---
+
+## Completed Sprint: `V3-4` (Phase P4A) — Full Canonical SILO-09 Systemic Migration & Engine Convergence *(LOCKED — OWNER PLAYTEST PASSED, commit `cba4401`, PR `#15`)*
 
 ### Completed Deliverables
 - [x] **Canonical 31-Room `SILO-09` Blueprint & 30-Cycle Campaign Scenario (`data/blueprints/silo_09_canonical.json`, `data/scenarios/silo_09_campaign.json`):**
