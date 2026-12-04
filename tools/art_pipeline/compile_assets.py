@@ -492,6 +492,7 @@ def save_composite_equipment_qa(
         "power": (242, 180, 73),
         "data": (75, 200, 214),
         "air": (69, 214, 138),
+        "water": (82, 168, 250),
         "fluid": (82, 160, 245),
     }
 

@@ -69,6 +69,9 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			comp_order.append(cid)
 
 		var prole := str(eq_def.get("power_role", "none"))
+		var wrole := str(eq_def.get("water_role", "none"))
+		var cis_cap := float(init_st.get("cistern_capacity_l", eq_def.get("cistern_capacity_l", 0.0)))
+		var cis_init := float(init_st.get("cistern_stored_l", cis_cap * 0.80))
 		var eq_label := str(ed.get("label", init_st.get("label", eq_def.get("name", iid))))
 		instances[iid] = {
 			"instance_id": iid,
@@ -81,9 +84,21 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			"local_pos": lpos,
 			"power_role": prole,
 			"data_role": str(eq_def.get("data_role", "none")),
+			"water_role": wrole,
 			"rated_supply_mw": float(init_st.get("rated_supply_mw", eq_def.get("rated_supply_mw", 0.0))),
 			"base_demand_mw": float(init_st.get("power_demand_mw", eq_def.get("power_demand_mw", 0.0))),
 			"air_scrub_output": float(init_st.get("air_scrub_output", eq_def.get("air_scrub_output", 0.0))),
+			"rated_water_lpm": float(init_st.get("rated_water_lpm", eq_def.get("rated_water_lpm", 0.0))),
+			"water_demand_lpm": float(init_st.get("water_demand_lpm", eq_def.get("water_demand_lpm", 0.0))),
+			"cistern_capacity_l": cis_cap,
+			"cistern_stored_l": clampf(cis_init, 0.0, maxf(cis_cap, 0.0)),
+			"cistern_max_discharge_lpm": float(init_st.get("cistern_max_discharge_lpm", eq_def.get("cistern_max_discharge_lpm", 36.0))),
+			"valve_open": bool(init_st.get("valve_open", true)),
+			"water_ratio": 1.0 if wrole == "pump" else 0.0,
+			"water_purity_pct": 100.0,
+			"water_leaking": false,
+			"heat_output_kw": float(init_st.get("heat_output_kw", eq_def.get("heat_output_kw", 0.0))),
+			"cooling_kw": float(init_st.get("cooling_kw", eq_def.get("cooling_kw", 0.0))),
 			"trip_rating_mw": float(init_st.get("trip_rating_mw", eq_def.get("trip_rating_mw", 24.0))),
 			"trip_delay_s": float(init_st.get("trip_delay_s", eq_def.get("trip_delay_s", 3.0))),
 			"isolated": bool(init_st.get("isolated", false)),
@@ -224,6 +239,112 @@ func get_effective_air_output(iid: String) -> float:
 	if p_ratio < 0.45:
 		return 0.0
 	return base_air * p_ratio * _compute_output_efficiency(inst)
+
+
+func is_fluid_conducting(iid: String) -> bool:
+	if not instances.has(iid):
+		return false
+	var inst: Dictionary = instances[iid]
+	if bool(inst.get("isolated", false)):
+		return false
+	if str(inst.get("water_role", "none")) == "valve":
+		return bool(inst.get("valve_open", true))
+	return true
+
+
+func get_effective_water_supply_lpm(iid: String) -> float:
+	if not instances.has(iid):
+		return 0.0
+	var inst: Dictionary = instances[iid]
+	if str(inst.get("water_role", "none")) != "pump" or bool(inst.get("isolated", false)):
+		return 0.0
+	var p_ratio := float(inst.get("powered_ratio", 0.0))
+	if str(inst.get("power_role", "none")) != "none" and p_ratio < 0.45:
+		return 0.0
+	return float(inst.get("rated_water_lpm", 0.0)) * maxf(p_ratio, 0.45 if str(inst.get("power_role", "none")) == "none" else 0.0) * _compute_output_efficiency(inst)
+
+
+func get_effective_water_demand_lpm(iid: String) -> float:
+	if not instances.has(iid):
+		return 0.0
+	var inst: Dictionary = instances[iid]
+	if bool(inst.get("isolated", false)):
+		return 0.0
+	var base := float(inst.get("water_demand_lpm", 0.0))
+	if base <= 0.0:
+		return 0.0
+	if str(inst.get("power_role", "none")) == "consumer" and float(inst.get("powered_ratio", 0.0)) < 0.45:
+		return 0.0
+	return base
+
+
+func get_water_leak_lpm(iid: String) -> float:
+	if not instances.has(iid):
+		return 0.0
+	var inst: Dictionary = instances[iid]
+	if bool(inst.get("isolated", false)) or str(inst.get("water_role", "none")) == "none":
+		return 0.0
+	var leak := 0.0
+	var comps: Dictionary = inst["components"]
+	for cid in inst["component_order"]:
+		var c: Dictionary = comps[cid]
+		var sym: Dictionary = c.get("symptom", {})
+		var is_seal_leak := bool(sym.get("water_leak", false)) or (str(cid) == "impeller_seal" and str(inst.get("water_role", "none")) == "pump")
+		if not is_seal_leak:
+			continue
+		var st := str(c["fault_state"])
+		if st == COMP_FAILED:
+			leak += FluidNetworkSim.FAILED_SEAL_LEAK_LPM
+		elif st == COMP_DEGRADED:
+			leak += FluidNetworkSim.DEGRADED_SEAL_LEAK_LPM
+	return leak
+
+
+func toggle_fluid_valve(iid: String) -> bool:
+	if not instances.has(iid):
+		return false
+	var inst: Dictionary = instances[iid]
+	if str(inst.get("water_role", "none")) != "valve":
+		return false
+	inst["valve_open"] = not bool(inst.get("valve_open", true))
+	_refresh_operational_state(inst)
+	return true
+
+
+func get_effective_heat_output_kw(iid: String) -> float:
+	if not instances.has(iid):
+		return 0.0
+	var inst: Dictionary = instances[iid]
+	var base_h := float(inst.get("heat_output_kw", 0.0))
+	if base_h <= 0.0 or bool(inst.get("isolated", false)):
+		return 0.0
+	var prole := str(inst.get("power_role", "none"))
+	var active_scale := 1.0
+	if prole == "consumer":
+		var pr := float(inst.get("powered_ratio", 0.0))
+		if pr < 0.45:
+			return 0.0
+		active_scale = pr
+	elif prole == "generator":
+		active_scale = maxf(0.35, _compute_output_efficiency(inst))
+	var fault_mult := 1.35 if str(inst.get("operational_state", "")) == STATE_FAULTED else 1.0
+	return base_h * active_scale * fault_mult
+
+
+func get_effective_cooling_kw(iid: String) -> float:
+	if not instances.has(iid):
+		return 0.0
+	var inst: Dictionary = instances[iid]
+	var base_c := float(inst.get("cooling_kw", 0.0))
+	if base_c <= 0.0 or bool(inst.get("isolated", false)):
+		return 0.0
+	var prole := str(inst.get("power_role", "none"))
+	if prole == "consumer" and float(inst.get("powered_ratio", 0.0)) < 0.45:
+		return 0.0
+	var water_mult := 1.0
+	if str(inst.get("water_role", "none")) in ["consumer", "valve"]:
+		water_mult = 0.45 + 0.55 * clampf(float(inst.get("water_ratio", 0.0)), 0.0, 1.0)
+	return base_c * water_mult * _compute_output_efficiency(inst)
 
 
 func is_sensor_corrupted(iid: String) -> bool:

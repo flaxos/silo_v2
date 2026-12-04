@@ -99,6 +99,13 @@ const CMD_DISPATCH_HAUL_PART := "dispatch_haul_part"
 const CMD_DISPATCH_REPAIR_JOB := "dispatch_repair_job"
 const CMD_CANCEL_WORK_JOB := "cancel_work_job"
 const CMD_SET_STANDING_POLICY := "set_standing_policy"
+# V3-7: Water Valve Isolation & Quartermaster Role #3 (Supply & Logistics) Commands (ADR-045)
+const CMD_TOGGLE_FLUID_VALVE := "toggle_fluid_valve"
+const CMD_QM_SET_RESERVE_QUOTA := "qm_set_reserve_quota"
+const CMD_QM_ASSIGN_SQUAD := "qm_assign_squad"
+const CMD_QM_SET_PRIORITY_LANE := "qm_set_priority_lane"
+const CMD_QM_CRAFT_ITEM := "qm_craft_item"
+const CMD_QM_DISPATCH_RATIONS := "qm_dispatch_rations"
 
 const FIXED_STEP_SECONDS := 0.20 # 5 Hz fixed simulation tick (frame-rate & speed invariant; CrowdRenderer interpolates per frame)
 const MAX_FIXED_STEPS_PER_CALL := 256
@@ -129,9 +136,11 @@ var catalog: EquipmentCatalog
 var resolver: BlueprintResolver
 var equipment: EquipmentStore
 var power_net: PowerNetworkSim
+var fluid_net: FluidNetworkSim
 var atmosphere: RoomAtmosphereSim
 var data_net: DataNetworkSim
 var logistics: LogisticsSim
+var quartermaster: QuartermasterState
 var causal_log: CausalEventLog
 var knowledge: KnowledgeStore
 var dept_ai: DeptAIController
@@ -183,9 +192,11 @@ func _init(seed_value: int = 1337) -> void:
 	resolver = BlueprintResolver.new()
 	equipment = EquipmentStore.new()
 	power_net = PowerNetworkSim.new()
+	fluid_net = FluidNetworkSim.new()
 	atmosphere = RoomAtmosphereSim.new()
 	data_net = DataNetworkSim.new()
 	logistics = LogisticsSim.new()
+	quartermaster = QuartermasterState.new()
 	causal_log = CausalEventLog.new()
 	knowledge = KnowledgeStore.new()
 	dept_ai = DeptAIController.new()
@@ -264,16 +275,28 @@ func _register_default_handlers() -> void:
 	command_bus.register_handler(CMD_DISPATCH_REPAIR_JOB, _handle_dispatch_repair_job)
 	command_bus.register_handler(CMD_CANCEL_WORK_JOB, _handle_cancel_work_job)
 	command_bus.register_handler(CMD_SET_STANDING_POLICY, _handle_set_standing_policy)
+	command_bus.register_handler(CMD_TOGGLE_FLUID_VALVE, _handle_toggle_fluid_valve)
+	command_bus.register_handler(CMD_QM_SET_RESERVE_QUOTA, _handle_qm_set_reserve_quota)
+	command_bus.register_handler(CMD_QM_ASSIGN_SQUAD, _handle_qm_assign_squad)
+	command_bus.register_handler(CMD_QM_SET_PRIORITY_LANE, _handle_qm_set_priority_lane)
+	command_bus.register_handler(CMD_QM_CRAFT_ITEM, _handle_qm_craft_item)
+	command_bus.register_handler(CMD_QM_DISPATCH_RATIONS, _handle_qm_dispatch_rations)
 
-	# V3-2, V3-3 & V3-4 Strict Role Authority Permission Specs (ADR-034 — active when blueprint_mode == true)
+	# V3-2..V3-7 Strict Role Authority Permission Specs (ADR-034, ADR-045 — active when blueprint_mode == true)
 	command_bus.register_permission(CMD_TOGGLE_EQUIP_BREAKER, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_TOGGLE_FLUID_VALVE, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_SET_EQUIP_ISOLATED, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_REPAIR_EQUIP_COMPONENT, ["engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_DISPATCH_ENG_INSPECT, ["engineering", "dev_lab"])
-	command_bus.register_permission(CMD_DISPATCH_HAUL_PART, ["engineering", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_DISPATCH_HAUL_PART, ["engineering", "quartermaster", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_DISPATCH_REPAIR_JOB, ["engineering", "architect", "dev_lab"])
-	command_bus.register_permission(CMD_CANCEL_WORK_JOB, ["engineering", "dev_lab"])
+	command_bus.register_permission(CMD_CANCEL_WORK_JOB, ["engineering", "quartermaster", "dev_lab"])
 	command_bus.register_permission(CMD_SET_STANDING_POLICY, ["engineering", "dev_lab"])
+	command_bus.register_permission(CMD_QM_SET_RESERVE_QUOTA, ["quartermaster", "dev_lab", "ai_dept"])
+	command_bus.register_permission(CMD_QM_ASSIGN_SQUAD, ["quartermaster", "dev_lab", "ai_dept"])
+	command_bus.register_permission(CMD_QM_SET_PRIORITY_LANE, ["quartermaster", "dev_lab", "ai_dept"])
+	command_bus.register_permission(CMD_QM_CRAFT_ITEM, ["quartermaster", "dev_lab", "ai_dept"])
+	command_bus.register_permission(CMD_QM_DISPATCH_RATIONS, ["quartermaster", "dev_lab", "ai_dept"])
 	command_bus.register_permission(CMD_REPAIR_DATA_RELAY, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_FILE_IT_DISCLOSURE, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_QUERY_INFORMANT, ["it", "dev_lab"])
@@ -283,12 +306,12 @@ func _register_default_handlers() -> void:
 	command_bus.register_permission(CMD_SPOOF_MASK_FAULT, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_SPOOF_FAKE_HAZARD, ["it", "dev_lab"])
 	command_bus.register_permission(CMD_INJECT_COMP_WEAR, ["dev_lab", "scenario_init"])
-	command_bus.register_permission(CMD_SET_TACTICAL_SLOWMO, ["it", "engineering", "observer", "architect", "dev_lab"])
-	command_bus.register_permission(CMD_TOGGLE_PAUSE, ["it", "engineering", "observer", "architect", "dev_lab"])
-	command_bus.register_permission(CMD_SET_CLOCK_SPEED, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SET_TACTICAL_SLOWMO, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_TOGGLE_PAUSE, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SET_CLOCK_SPEED, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_TOGGLE_DOOR_LOCK, ["it", "engineering", "architect", "dev_lab"])
-	command_bus.register_permission(CMD_SAVE_SNAPSHOT, ["it", "engineering", "observer", "architect", "dev_lab"])
-	command_bus.register_permission(CMD_LOAD_SNAPSHOT, ["it", "engineering", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_SAVE_SNAPSHOT, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_LOAD_SNAPSHOT, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
 
 
 func load_configs(
@@ -468,9 +491,11 @@ func load_blueprint(
 	last_signal_traces.clear()
 	equipment.configure(active_blueprint, catalog)
 	power_net.configure(active_blueprint)
+	fluid_net.configure(active_blueprint, room_order, rooms)
 	atmosphere.configure(resolver, rooms)
 	data_net.configure(active_blueprint)
 	logistics.configure(active_blueprint, room_order)
+	quartermaster.reset()
 	systemic_inventory = logistics.get_inventory_summary()
 	causal_log.reset()
 	knowledge.reset()
@@ -485,6 +510,7 @@ func load_blueprint(
 
 	# Initial authoritative network solves & knowledge projection so frame 0 is exact!
 	power_net.solve(0.0, equipment, rooms, room_order)
+	fluid_net.solve(0.0, equipment, rooms, room_order)
 	data_net.solve(equipment, rooms, room_order)
 	SystemicOps.track_causal_events(self)
 	knowledge.update_from_world(self, 0.0)
@@ -497,6 +523,7 @@ func load_blueprint(
 		"equipment": equipment.order.size(),
 		"power_edges": power_net.edges.size(),
 		"data_edges": data_net.edges.size(),
+		"water_edges": fluid_net.edges.size(),
 	}
 
 
@@ -556,6 +583,7 @@ func load_scenario(
 			command_bus.enqueue(cmd, pl, {"role_id": "dev_lab", "authority": auth})
 	command_bus.process_all()
 	power_net.solve(0.0, equipment, rooms, room_order)
+	fluid_net.solve(0.0, equipment, rooms, room_order)
 	data_net.solve(equipment, rooms, room_order)
 	causal_log.reset()
 	knowledge.reset()
@@ -578,7 +606,7 @@ func enter_role_from_observer(target_role: String, checkpoint_path: String = "")
 	## preserves 100% of elapsed world state, and enforces strict role CommandBus & KnowledgeStore isolation!
 	if not blueprint_mode:
 		return {"ok": false, "error": "not_in_blueprint_mode"}
-	if target_role not in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT]:
+	if target_role not in [KnowledgeStore.ROLE_ENG, KnowledgeStore.ROLE_IT, KnowledgeStore.ROLE_QM]:
 		return {"ok": false, "error": "invalid_target_role"}
 
 	var cp_path := checkpoint_path
@@ -779,9 +807,11 @@ func _advance_live_sim(sim_dt: float) -> void:
 				"Overload %.1f / %.1f MW tripped downstream branch." % [float(trip.get("load_mw", 0.0)), float(trip.get("trip_rating_mw", 0.0))],
 				str(trip.get("room_id", ""))
 			)
+		fluid_net.solve(sim_dt, equipment, rooms, room_order)
 		atmosphere.step(sim_dt, equipment, rooms, room_order, dwellers)
 		data_net.solve(equipment, rooms, room_order)
 		logistics.step(self, sim_dt)
+		quartermaster.step(self, sim_dt)
 		if logistics.inventory_dirty:
 			systemic_inventory = logistics.get_inventory_summary()
 			logistics.inventory_dirty = false
@@ -793,7 +823,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 				break
 		if any_root_online:
 			habitat.it_compute = minf(50.0, habitat.it_compute + sim_dt * 0.35)
-		var net_changed := power_net.did_recompute or data_net.did_recompute or not power_net.last_trip_events.is_empty()
+		var net_changed := power_net.did_recompute or fluid_net.did_recompute or data_net.did_recompute or not power_net.last_trip_events.is_empty()
 		if net_changed or (tick_count % 5) == 0:
 			SystemicOps.track_causal_events(self)
 		if dwellers.count > 0:
@@ -958,11 +988,13 @@ func compute_state_signature() -> String:
 		telemetry.event_log.size(),
 	]
 	if blueprint_mode:
-		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d" % [
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|t%.1f|w%.1f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d|qm:%s.%d.%d" % [
 			power_net.total_supply_mw,
 			power_net.total_demand_mw,
 			power_net.total_allocated_mw,
 			atmosphere.avg_air_quality_pct,
+			atmosphere.avg_temp_c,
+			fluid_net.avg_water_pressure_pct,
 			power_net.tripped_breakers.size(),
 			data_net.get_online_edge_count(),
 			causal_log.events.size(),
@@ -973,17 +1005,23 @@ func compute_state_signature() -> String:
 			logistics.completed_repairs,
 			logistics.completed_inspections,
 			logistics.get_active_jobs().size(),
+			quartermaster.priority_lane,
+			quartermaster.completed_crafts,
+			quartermaster.craft_queue.size(),
 		]
 	return acc
 
 
 func _sync_systemic_rollups() -> void:
-	## Single-source-of-truth read-only rollups into HabitatSim summary fields (ADR-032).
+	## Single-source-of-truth read-only rollups into HabitatSim summary fields (ADR-032, ADR-045).
 	habitat.power_output_mw = power_net.total_supply_mw
 	habitat.power_demand_mw = power_net.total_demand_mw
-	habitat.water_air_pct = atmosphere.avg_air_quality_pct
+	if fluid_net.has_water_network:
+		habitat.water_air_pct = clampf(atmosphere.avg_air_quality_pct * 0.65 + fluid_net.avg_water_pressure_pct * 0.35, 0.0, 100.0)
+	else:
+		habitat.water_air_pct = atmosphere.avg_air_quality_pct
 	var power_ratio := clampf(power_net.total_supply_mw / maxf(power_net.total_demand_mw, 0.01), 0.0, 1.0)
-	habitat.habitat_integrity = clampf(power_ratio * 50.0 + atmosphere.avg_air_quality_pct * 0.50, 0.0, 100.0)
+	habitat.habitat_integrity = clampf(power_ratio * 50.0 + habitat.water_air_pct * 0.50, 0.0, 100.0)
 
 
 func _fill_room_buffers() -> void:
@@ -1275,6 +1313,7 @@ func _handle_toggle_equip_breaker(p: Dictionary) -> bool:
 		if not bool(equipment.instances[eq_id]["breaker_tripped"]):
 			causal_log.resolve_dedup("breaker_tripped:%s" % eq_id)
 		power_net.solve(0.0, equipment, rooms, room_order)
+		fluid_net.solve(0.0, equipment, rooms, room_order)
 		data_net.solve(equipment, rooms, room_order)
 		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
@@ -1287,6 +1326,7 @@ func _handle_set_equip_isolated(p: Dictionary) -> bool:
 	var ok := equipment.set_isolated(str(p.get("eq_id", "")), bool(p.get("isolated", false)))
 	if ok:
 		power_net.solve(0.0, equipment, rooms, room_order)
+		fluid_net.solve(0.0, equipment, rooms, room_order)
 		data_net.solve(equipment, rooms, room_order)
 		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
@@ -1305,6 +1345,7 @@ func _handle_inject_comp_wear(p: Dictionary) -> bool:
 	var ok := equipment.inject_component_health(str(p.get("eq_id", "")), str(p.get("comp_id", "")), float(p.get("health", 0.0)))
 	if ok:
 		power_net.solve(0.0, equipment, rooms, room_order)
+		fluid_net.solve(0.0, equipment, rooms, room_order)
 		data_net.solve(equipment, rooms, room_order)
 		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		_sync_systemic_rollups()
@@ -1354,6 +1395,50 @@ func _handle_set_standing_policy(p: Dictionary) -> bool:
 	var pid := str(p.get("policy_id", ""))
 	var en := bool(p.get("enabled", not standing_policies.get_policy(pid)))
 	return standing_policies.set_policy(pid, en)
+
+
+func _handle_toggle_fluid_valve(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var eq_id := str(p.get("eq_id", ""))
+	var ok := equipment.toggle_fluid_valve(eq_id)
+	if ok:
+		fluid_net.solve(0.0, equipment, rooms, room_order)
+		knowledge.update_from_world(self, clock.sim_elapsed_seconds)
+		_sync_systemic_rollups()
+	return ok
+
+
+func _handle_qm_set_reserve_quota(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	return quartermaster.set_reserve_quota(str(p.get("item_id", "")), int(p.get("qty", 2)))
+
+
+func _handle_qm_assign_squad(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	return quartermaster.assign_squad_delta(str(p.get("squad_id", "")), int(p.get("delta", 0)))
+
+
+func _handle_qm_set_priority_lane(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	return quartermaster.set_priority_lane(str(p.get("lane_id", QuartermasterState.LANE_BALANCED)))
+
+
+func _handle_qm_craft_item(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var res := quartermaster.enqueue_craft(self, str(p.get("output_item", "")))
+	return bool(res.get("ok", false))
+
+
+func _handle_qm_dispatch_rations(p: Dictionary) -> bool:
+	if not blueprint_mode:
+		return false
+	var res := quartermaster.dispatch_ration_relief(self, str(p.get("room_id", "")), str(p.get("item_id", "crate_rations")))
+	return bool(res.get("ok", false))
 
 
 func dispose() -> void:

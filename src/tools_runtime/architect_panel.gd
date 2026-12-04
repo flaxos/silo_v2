@@ -218,8 +218,16 @@ func setup() -> void:
 
 	_launch_it_btn = SiloUITheme.make_btn("ENTER AS HEAD OF IT", SiloUITheme.COL_INTEL, SiloUITheme.btn_h(42.0), SiloUITheme.FS_META, "Enter this silo directly as Head of IT with strict data-link blind spots.")
 	_launch_it_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_launch_it_btn.clip_text = true
 	_launch_it_btn.pressed.connect(func() -> void: launch_role_requested.emit(KnowledgeStore.ROLE_IT, starting_seed, starting_pop))
 	role_row.add_child(_launch_it_btn)
+
+	var b_qm := SiloUITheme.make_btn("ENTER AS QUARTERMASTER (SUPPLY & LOGISTICS)", QuartermasterPanelBuilder.COL_QM_GOLD, SiloUITheme.btn_h(40.0), SiloUITheme.FS_META, "Enter this silo directly as Quartermaster: manage Porter Spine squads, Workshop part crafting & reserve quotas.")
+	b_qm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_qm.clip_text = true
+	b_qm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b_qm.pressed.connect(func() -> void: launch_role_requested.emit(KnowledgeStore.ROLE_QM, starting_seed, starting_pop))
+	_root_vb.add_child(b_qm)
 
 
 func set_status_message(msg: String, col: Color = SiloUITheme.COL_INTEL) -> void:

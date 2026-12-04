@@ -19,6 +19,7 @@ const TOOL_ADD_ROOM := "add_room"
 const TOOL_PLACE_EQ := "place_eq"
 const TOOL_WIRE_POWER := "wire_power"
 const TOOL_WIRE_DATA := "wire_data"
+const TOOL_WIRE_WATER := "wire_water"
 const TOOL_DELETE := "delete"
 
 static var pending_blueprint_path: String = ""
@@ -164,6 +165,7 @@ func _build_ui() -> void:
 		[TOOL_PLACE_EQ, "+MACHINE"],
 		[TOOL_WIRE_POWER, "WIRE PWR"],
 		[TOOL_WIRE_DATA, "WIRE DATA"],
+		[TOOL_WIRE_WATER, "WIRE H2O"],
 		[TOOL_DELETE, "DEL"],
 	]:
 		var tid := str(spec[0])
@@ -208,7 +210,7 @@ func _build_ui() -> void:
 		_lab_row.add_child(sb)
 		_speed_btns[int(sv)] = sb
 
-	for lspec in [["PWR", "power"], ["AIR", "air"], ["DATA", "data"]]:
+	for lspec in [["PWR", "power"], ["AIR", "air"], ["H2O", "water"], ["HEAT", "heat"], ["DATA", "data"]]:
 		var lid := str(lspec[1])
 		var lb := SiloUITheme.make_btn(str(lspec[0]), SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_META)
 		lb.pressed.connect(func() -> void: _toggle_lab_overlay(lid))
@@ -500,9 +502,10 @@ func set_active_tool(tool_id: String) -> void:
 	active_tool = tool_id
 	_net_overlay.wire_active = false
 	_net_overlay.wire_from_port = {}
-	_net_overlay.show_ports = (tool_id == TOOL_WIRE_POWER or tool_id == TOOL_WIRE_DATA)
+	_net_overlay.show_ports = (tool_id == TOOL_WIRE_POWER or tool_id == TOOL_WIRE_DATA or tool_id == TOOL_WIRE_WATER)
 	_net_overlay.show_data_graph = (tool_id == TOOL_WIRE_DATA)
-	_net_overlay.wire_network = "data" if tool_id == TOOL_WIRE_DATA else "power"
+	_net_overlay.show_water_graph = (tool_id == TOOL_WIRE_WATER)
+	_net_overlay.wire_network = "data" if tool_id == TOOL_WIRE_DATA else ("water" if tool_id == TOOL_WIRE_WATER else "power")
 	_grid_overlay.show_empty_slots = (tool_id == TOOL_ADD_ROOM)
 	_grid_overlay.show_subgrid_room_id = ""
 	for tid in _tool_btns.keys():
@@ -620,8 +623,8 @@ func _handle_world_tap(wpos: Vector2) -> void:
 					_arch_panel.set_status_message(str(res.get("error", "")), SiloUITheme.COL_CRIT)
 				_arch_panel.invalidate_cache()
 				_refresh_architect_ui()
-		TOOL_WIRE_POWER, TOOL_WIRE_DATA:
-			var net := "data" if active_tool == TOOL_WIRE_DATA else "power"
+		TOOL_WIRE_POWER, TOOL_WIRE_DATA, TOOL_WIRE_WATER:
+			var net := "data" if active_tool == TOOL_WIRE_DATA else ("water" if active_tool == TOOL_WIRE_WATER else "power")
 			var pick_r := (42.0 if SiloUITheme.touch_mode else 30.0) / maxf(_camera.zoom.x, 0.30)
 			var port := _net_overlay.pick_port_at_world(wpos, pick_r, net)
 			if port.is_empty():
@@ -643,7 +646,7 @@ func _handle_world_tap(wpos: Vector2) -> void:
 				_net_overlay.wire_from_port = {}
 				if bool(res["ok"]):
 					_net_overlay.set_blueprint_edges(service.blueprint)
-					_arch_panel.set_status_message("Connected %s line." % ("power" if net == "power" else "data"), SiloUITheme.COL_OK)
+					_arch_panel.set_status_message("Connected %s line." % net, SiloUITheme.COL_OK)
 				else:
 					_arch_panel.set_status_message(str(res.get("error", "")), SiloUITheme.COL_CRIT)
 				_arch_panel.invalidate_cache()
@@ -712,8 +715,8 @@ func _update_edit_hover() -> void:
 	elif active_tool == TOOL_PLACE_EQ:
 		_grid_overlay.show_subgrid_room_id = _pick_room_at_world(wpos)
 		_grid_overlay.queue_redraw()
-	elif active_tool == TOOL_WIRE_POWER or active_tool == TOOL_WIRE_DATA:
-		var net := "data" if active_tool == TOOL_WIRE_DATA else "power"
+	elif active_tool == TOOL_WIRE_POWER or active_tool == TOOL_WIRE_DATA or active_tool == TOOL_WIRE_WATER:
+		var net := "data" if active_tool == TOOL_WIRE_DATA else ("water" if active_tool == TOOL_WIRE_WATER else "power")
 		_net_overlay.wire_cursor_world = wpos
 		var hp := _net_overlay.pick_port_at_world(wpos, 32.0 / maxf(_camera.zoom.x, 0.30), net)
 		_net_overlay.wire_hover_port = hp
@@ -766,6 +769,10 @@ func _toggle_lab_overlay(kind: String) -> void:
 		_net_overlay.show_power_graph = not _net_overlay.show_power_graph
 	elif kind == "air":
 		_net_overlay.show_air_overlay = not _net_overlay.show_air_overlay
+	elif kind == "water":
+		_net_overlay.show_water_graph = not _net_overlay.show_water_graph
+	elif kind == "heat":
+		_net_overlay.show_thermal_overlay = not _net_overlay.show_thermal_overlay
 	elif kind == "data":
 		_net_overlay.show_data_graph = not _net_overlay.show_data_graph
 	_net_overlay.queue_redraw()

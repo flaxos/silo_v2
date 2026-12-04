@@ -1,0 +1,932 @@
+{
+  "blueprint_id": "hydro_thermal_07",
+  "equipment": [
+    {
+      "def_id": "eq_def_it_mainframe",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_it_core",
+      "label": "IT Core Mainframe",
+      "local_pos": [
+        0.1,
+        0.24
+      ],
+      "room_id": "ht_l01_it"
+    },
+    {
+      "def_id": "eq_def_supply_rack",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_supply_rack",
+      "label": "Warehouse Parts Rack",
+      "local_pos": [
+        -0.3,
+        0.24
+      ],
+      "room_id": "ht_l02_supply"
+    },
+    {
+      "def_id": "eq_def_cargo_dispatch",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_dispatch_desk",
+      "label": "Quartermaster Dispatch Console",
+      "local_pos": [
+        0.02,
+        0.24
+      ],
+      "room_id": "ht_l02_supply"
+    },
+    {
+      "def_id": "eq_def_ration_station",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_ration_station",
+      "label": "Potable Water & Ration Station",
+      "local_pos": [
+        0.33,
+        0.24
+      ],
+      "room_id": "ht_l02_supply"
+    },
+    {
+      "def_id": "eq_def_water_valve",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_valve_main",
+      "label": "Main Water Shutoff Valve",
+      "local_pos": [
+        -0.26,
+        0.24
+      ],
+      "room_id": "ht_l03_cistern"
+    },
+    {
+      "def_id": "eq_def_water_cistern",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_cistern",
+      "label": "Reserve Water Cistern",
+      "local_pos": [
+        0.18,
+        0.24
+      ],
+      "room_id": "ht_l03_cistern"
+    },
+    {
+      "def_id": "eq_def_water_filter",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_filter",
+      "label": "Dual-Stage Water Filter Bank",
+      "local_pos": [
+        -0.2,
+        0.24
+      ],
+      "room_id": "ht_l03_filter"
+    },
+    {
+      "def_id": "eq_def_coolant_chiller",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_chiller",
+      "label": "Thermal Coolant Chiller",
+      "local_pos": [
+        0.22,
+        0.24
+      ],
+      "room_id": "ht_l03_filter"
+    },
+    {
+      "def_id": "eq_def_data_relay",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_relay_mid",
+      "label": "Mid-Spine Data Relay",
+      "local_pos": [
+        0.36,
+        -0.18
+      ],
+      "room_id": "ht_l03_filter"
+    },
+    {
+      "def_id": "eq_def_water_pump",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_pump",
+      "label": "Deep Centrifugal Water Pump",
+      "local_pos": [
+        -0.2,
+        0.24
+      ],
+      "room_id": "ht_l04_pump"
+    },
+    {
+      "def_id": "eq_def_cold_reserve_scrubber",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_scrubber",
+      "label": "Deep Air Scrubber",
+      "local_pos": [
+        0.22,
+        0.24
+      ],
+      "room_id": "ht_l04_pump"
+    },
+    {
+      "def_id": "eq_def_parts_lathe",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_lathe",
+      "label": "Parts Fabrication Lathe",
+      "local_pos": [
+        -0.28,
+        0.24
+      ],
+      "room_id": "ht_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 74.0
+      },
+      "instance_id": "ht_brk_main",
+      "label": "Main HV Switchboard",
+      "local_pos": [
+        0.02,
+        0.24
+      ],
+      "room_id": "ht_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 45.5
+      },
+      "instance_id": "ht_brk_life",
+      "label": "Life & Water Breaker",
+      "local_pos": [
+        0.2,
+        0.24
+      ],
+      "room_id": "ht_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 30.0
+      },
+      "instance_id": "ht_brk_ops",
+      "label": "Depot & IT Breaker",
+      "local_pos": [
+        0.36,
+        0.24
+      ],
+      "room_id": "ht_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_aux_capacitor_bank",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_cap_bank",
+      "label": "Auxiliary Capacitor Bank",
+      "local_pos": [
+        0.0,
+        0.24
+      ],
+      "room_id": "ht_l05_aux"
+    },
+    {
+      "def_id": "eq_def_generator_turbine",
+      "initial_state": {
+        "rated_supply_mw": 52.0
+      },
+      "instance_id": "ht_gen",
+      "label": "Primary Steam Turbine",
+      "local_pos": [
+        -0.18,
+        0.24
+      ],
+      "room_id": "ht_l05_gen"
+    },
+    {
+      "def_id": "eq_def_heat_exchanger",
+      "initial_state": {
+
+      },
+      "instance_id": "ht_exchanger",
+      "label": "Turbine Heat Exchanger",
+      "local_pos": [
+        0.26,
+        0.24
+      ],
+      "room_id": "ht_l05_gen"
+    }
+  ],
+  "grid": {
+    "bay_gap": 12.0,
+    "bay_width": 1024.0,
+    "bedrock_floor_height": 240.0,
+    "crown_cap_height": 240.0,
+    "level_height": 576.0,
+    "slab_gap": 18.0,
+    "spine_width": 768.0,
+    "wall_margin": 340.0,
+    "wing_slots": 1.0
+  },
+  "initial_inventories": {
+    "ht_l02_supply": {
+      "items": {
+        "crate_rations": 6.0,
+        "kit_medical": 2.0,
+        "part_coil": 1.0,
+        "part_relay": 2.0,
+        "part_seal": 1.0,
+        "scrap_stock": 6.0
+      },
+      "max_slots": 32.0
+    }
+  },
+  "level_labels": [
+    {
+      "label": "L01 · CROWN QUARTERS & IT CORE",
+      "level": 1.0,
+      "tier": "crown"
+    },
+    {
+      "label": "L02 · QUARTERMASTER DEPOT & CLINIC",
+      "level": 2.0,
+      "tier": "mid_deck"
+    },
+    {
+      "label": "L03 · WATER CISTERN, FILTERS & CHILLER",
+      "level": 3.0,
+      "tier": "mid_deck"
+    },
+    {
+      "label": "L04 · DEEP PUMP, SCRUBBER & LATHE",
+      "level": 4.0,
+      "tier": "deep_mechanical"
+    },
+    {
+      "label": "L05 · TURBINE GENERATOR & EXCHANGER",
+      "level": 5.0,
+      "tier": "deep_mechanical"
+    }
+  ],
+  "networks": {
+    "data": [
+      {
+        "edge_id": "de_001",
+        "from_eq": "ht_it_core",
+        "from_port": "data_trunk_a",
+        "to_eq": "ht_dispatch_desk",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_002",
+        "from_eq": "ht_it_core",
+        "from_port": "data_trunk_a",
+        "to_eq": "ht_supply_rack",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_003",
+        "from_eq": "ht_it_core",
+        "from_port": "data_trunk_b",
+        "to_eq": "ht_relay_mid",
+        "to_port": "data_in"
+      },
+      {
+        "edge_id": "de_004",
+        "from_eq": "ht_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "ht_filter",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_005",
+        "from_eq": "ht_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "ht_pump",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_006",
+        "from_eq": "ht_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "ht_scrubber",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_007",
+        "from_eq": "ht_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "ht_gen",
+        "to_port": "data_tap"
+      }
+    ],
+    "power": [
+      {
+        "edge_id": "pe_001",
+        "from_eq": "ht_gen",
+        "from_port": "pwr_out",
+        "rated_mw": 58.0,
+        "to_eq": "ht_brk_main",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_002",
+        "from_eq": "ht_cap_bank",
+        "from_port": "pwr_out",
+        "rated_mw": 28.0,
+        "to_eq": "ht_brk_main",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_003",
+        "from_eq": "ht_brk_main",
+        "from_port": "pwr_out_a",
+        "rated_mw": 52.0,
+        "to_eq": "ht_brk_life",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_004",
+        "from_eq": "ht_brk_main",
+        "from_port": "pwr_out_b",
+        "rated_mw": 34.0,
+        "to_eq": "ht_brk_ops",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_005",
+        "from_eq": "ht_brk_life",
+        "from_port": "pwr_out_a",
+        "rated_mw": 20.0,
+        "to_eq": "ht_scrubber",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_006",
+        "from_eq": "ht_brk_life",
+        "from_port": "pwr_out_a",
+        "rated_mw": 18.0,
+        "to_eq": "ht_pump",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_007",
+        "from_eq": "ht_brk_life",
+        "from_port": "pwr_out_b",
+        "rated_mw": 10.0,
+        "to_eq": "ht_filter",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_008",
+        "from_eq": "ht_brk_life",
+        "from_port": "pwr_out_b",
+        "rated_mw": 12.0,
+        "to_eq": "ht_chiller",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_009",
+        "from_eq": "ht_brk_life",
+        "from_port": "pwr_out_b",
+        "rated_mw": 10.0,
+        "to_eq": "ht_exchanger",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_010",
+        "from_eq": "ht_brk_ops",
+        "from_port": "pwr_out_a",
+        "rated_mw": 16.0,
+        "to_eq": "ht_it_core",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_011",
+        "from_eq": "ht_brk_ops",
+        "from_port": "pwr_out_a",
+        "rated_mw": 8.0,
+        "to_eq": "ht_relay_mid",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_012",
+        "from_eq": "ht_brk_ops",
+        "from_port": "pwr_out_b",
+        "rated_mw": 10.0,
+        "to_eq": "ht_lathe",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_013",
+        "from_eq": "ht_brk_ops",
+        "from_port": "pwr_out_b",
+        "rated_mw": 6.0,
+        "to_eq": "ht_dispatch_desk",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "pe_014",
+        "from_eq": "ht_brk_ops",
+        "from_port": "pwr_out_b",
+        "rated_mw": 8.0,
+        "to_eq": "ht_ration_station",
+        "to_port": "pwr_in"
+      }
+    ],
+    "water": [
+      {
+        "edge_id": "we_001",
+        "from_eq": "ht_pump",
+        "from_port": "water_out",
+        "rated_lpm": 60.0,
+        "to_eq": "ht_valve_main",
+        "to_port": "water_in"
+      },
+      {
+        "edge_id": "we_002",
+        "from_eq": "ht_valve_main",
+        "from_port": "water_out",
+        "rated_lpm": 60.0,
+        "to_eq": "ht_cistern",
+        "to_port": "water_in"
+      },
+      {
+        "edge_id": "we_003",
+        "from_eq": "ht_cistern",
+        "from_port": "water_out",
+        "rated_lpm": 60.0,
+        "to_eq": "ht_filter",
+        "to_port": "water_in"
+      },
+      {
+        "edge_id": "we_004",
+        "from_eq": "ht_filter",
+        "from_port": "water_out",
+        "rated_lpm": 24.0,
+        "to_eq": "ht_ration_station",
+        "to_port": "water_in"
+      },
+      {
+        "edge_id": "we_005",
+        "from_eq": "ht_filter",
+        "from_port": "water_out",
+        "rated_lpm": 24.0,
+        "to_eq": "ht_chiller",
+        "to_port": "water_in"
+      },
+      {
+        "edge_id": "we_006",
+        "from_eq": "ht_filter",
+        "from_port": "water_out",
+        "rated_lpm": 24.0,
+        "to_eq": "ht_exchanger",
+        "to_port": "water_in"
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "id": "ht_l01_hab",
+      "level": 1.0,
+      "lighting_breaker_eq": "ht_brk_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Crown Habitation L01",
+      "props": [],
+      "room_light_mw": 2.0,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "housing",
+        "hab_crown"
+      ],
+      "tier": "mid_deck",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/it_core/room_it_vault.tres",
+      "col_span": 1.0,
+      "department": "it",
+      "emission_png": "res://assets/rooms/it_core/room_it_vault_e.png",
+      "id": "ht_l01_it",
+      "level": 1.0,
+      "lighting_breaker_eq": "ht_brk_ops",
+      "lights": [
+        {
+          "color": "#4BC8D6",
+          "energy": 1.1,
+          "pos": [
+            -0.2,
+            -0.22
+          ],
+          "scale": 2.1
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.05,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "IT Relay Core L01",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "it_core",
+        "workplace_it"
+      ],
+      "tier": "it_core",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_hydroponics.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_hydroponics_e.png",
+      "id": "ht_l02_supply",
+      "level": 2.0,
+      "lighting_breaker_eq": "ht_brk_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            0.0,
+            -0.22
+          ],
+          "scale": 2.3
+        }
+      ],
+      "name": "Quartermaster Supply Depot L02",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "supply_warehouse",
+        "canteen",
+        "workplace_mid"
+      ],
+      "tier": "mid_deck",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "id": "ht_l02_hab_mid",
+      "level": 2.0,
+      "lighting_breaker_eq": "ht_brk_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Mid Quarters & Clinic L02",
+      "props": [],
+      "room_light_mw": 2.0,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "housing",
+        "medical",
+        "hab_mid"
+      ],
+      "tier": "mid_deck",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/shared/room_modular_shell.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/shared/room_modular_shell_e.png",
+      "id": "ht_l03_cistern",
+      "level": 3.0,
+      "lighting_breaker_eq": "ht_brk_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            -0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.2,
+          "pos": [
+            0.0,
+            -0.26
+          ],
+          "scale": 2.1
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Reserve Water Cistern Bay L03",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "water_reservoir",
+        "workplace_mid"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/shared/room_modular_shell.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/shared/room_modular_shell_e.png",
+      "id": "ht_l03_filter",
+      "level": 3.0,
+      "lighting_breaker_eq": "ht_brk_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            -0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.2,
+          "pos": [
+            0.0,
+            -0.26
+          ],
+          "scale": 2.1
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Water Filtration & Chiller Bay L03",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "water_filtration",
+        "life_support",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "id": "ht_l04_pump",
+      "level": 4.0,
+      "lighting_breaker_eq": "ht_brk_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.24
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#4BC8D6",
+          "energy": 0.85,
+          "pos": [
+            0.26,
+            -0.2
+          ],
+          "scale": 1.7
+        }
+      ],
+      "name": "Deep Water Pump & Scrubber Bay L04",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "water_pump",
+        "air_scrubber",
+        "life_support",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_workshop.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_workshop_e.png",
+      "id": "ht_l04_workshop",
+      "level": 4.0,
+      "lighting_breaker_eq": "ht_brk_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.3,
+          "pos": [
+            -0.22,
+            -0.22
+          ],
+          "scale": 2.2
+        }
+      ],
+      "name": "Fabrication Lathe & Switchboard L04",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "engineering_shop",
+        "breaker_room",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/shared/room_modular_shell.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/shared/room_modular_shell_e.png",
+      "id": "ht_l05_aux",
+      "level": 5.0,
+      "lighting_breaker_eq": "ht_brk_main",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            -0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.2,
+          "pos": [
+            0.0,
+            -0.26
+          ],
+          "scale": 2.1
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.26,
+            -0.26
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Auxiliary Capacitor Vault L05",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "power_gen",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_foundry.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_foundry_e.png",
+      "id": "ht_l05_gen",
+      "level": 5.0,
+      "lighting_breaker_eq": "ht_brk_main",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.35,
+          "pos": [
+            0.0,
+            -0.22
+          ],
+          "scale": 2.4
+        }
+      ],
+      "name": "Main Turbine & Heat Exchanger L05",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "power_gen",
+        "foundry",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    }
+  ],
+  "rules": {
+    "allow_lifts": false,
+    "max_levels": 12.0,
+    "min_levels": 3.0
+  },
+  "schema_version": "1.0.0",
+  "silo_name": "HYDRO-THERMAL DEPOT 07",
+  "spine": {
+    "chasm_emission": "res://assets/rooms/spine/spine_chasm_backdrop_e.png",
+    "chasm_tres": "res://assets/rooms/spine/spine_chasm_backdrop.tres",
+    "has_generator_gantry": false,
+    "spine_levels": 5.0
+  }
+}

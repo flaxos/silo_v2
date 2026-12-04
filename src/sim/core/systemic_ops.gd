@@ -134,6 +134,7 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 		}
 
 	ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+	ws.fluid_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
 	ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
 	ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
 	ws._sync_systemic_rollups()
@@ -413,6 +414,41 @@ static func track_causal_events(ws: WorldState) -> void:
 			)
 		elif air >= 90.0 and ws.causal_log.has_active_dedup(dk_air):
 			ws.causal_log.resolve_dedup(dk_air)
+
+	# 4. Water leaks / pressure drops & room overheating alerts (V3-7, zero-allocation fast path!)
+	if ws.fluid_net.has_water_network:
+		for rid in ws.room_order:
+			var leak := bool(ws.fluid_net.room_water_leak.get(rid, false))
+			var wp := float(ws.fluid_net.room_water_pressure.get(rid, 100.0))
+			if not leak and wp >= 65.0 and not has_active_dedup:
+				continue
+			var dk_w := "water_pressure:%s" % rid
+			if leak or wp < 65.0:
+				ws.causal_log.emit_event(
+					sim_t, clbl, "water_fault", "crit" if (leak or wp < 35.0) else "warn",
+					rid, "",
+					"WATER LEAK: %s" % str(ws.rooms[rid]["name"]) if leak else "WATER PRESSURE LOW: %s" % str(ws.rooms[rid]["name"]),
+					"Pipe leak detected or pressure dropped to %d%% — inspect water pump, seal, or isolation valve." % int(round(wp)),
+					"", dk_w
+				)
+			elif wp >= 82.0 and ws.causal_log.has_active_dedup(dk_w):
+				ws.causal_log.resolve_dedup(dk_w)
+
+	for rid in ws.room_order:
+		var tc := float(ws.atmosphere.room_temp_c.get(rid, RoomAtmosphereSim.INITIAL_TEMP_C))
+		if tc < RoomAtmosphereSim.HEAT_WARN_C and not has_active_dedup:
+			continue
+		var dk_h := "room_overheat:%s" % rid
+		if tc >= RoomAtmosphereSim.HEAT_WARN_C:
+			ws.causal_log.emit_event(
+				sim_t, clbl, "room_overheat", "crit" if tc >= RoomAtmosphereSim.HEAT_CRIT_C else "warn",
+				rid, "",
+				"OVERHEATING BAY: %s (%.0f°C)" % [str(ws.rooms[rid]["name"]), tc],
+				"Thermal load climbed to %.1f°C — power coolant chiller or isolate hot bay." % tc,
+				"", dk_h
+			)
+		elif tc <= 30.0 and ws.causal_log.has_active_dedup(dk_h):
+			ws.causal_log.resolve_dedup(dk_h)
 
 
 static func _trip_upstream_breaker(ws: WorldState, eq_id: String) -> String:

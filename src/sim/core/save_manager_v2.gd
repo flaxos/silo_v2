@@ -46,8 +46,10 @@ static func serialize_systemic(ws: WorldState) -> Dictionary:
 	return {
 		"active_blueprint": ws.active_blueprint.duplicate(true),
 		"equipment": ws.equipment.to_dict(),
+		"fluid_net": ws.fluid_net.to_dict(),
 		"atmosphere": ws.atmosphere.to_dict(),
 		"logistics": ws.logistics.to_dict(),
+		"quartermaster": ws.quartermaster.to_dict(),
 		"causal_log": ws.causal_log.to_dict(),
 		"knowledge": ws.knowledge.to_dict(),
 		"dept_ai": ws.dept_ai.to_dict(),
@@ -126,12 +128,20 @@ static func deserialize_systemic(ws: WorldState, data: Dictionary) -> void:
 	ws.equipment.from_dict(sys["equipment"])
 	ws.power_net.configure(ws.active_blueprint)
 	ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+	ws.fluid_net.configure(ws.active_blueprint, ws.room_order, ws.rooms)
+	if sys.has("fluid_net") and sys["fluid_net"] is Dictionary:
+		ws.fluid_net.from_dict(sys["fluid_net"])
+	ws.fluid_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
 	ws.atmosphere.configure(ws.resolver, ws.rooms)
 	ws.atmosphere.from_dict(sys["atmosphere"])
 	ws.data_net.configure(ws.active_blueprint)
 	ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
 	ws.logistics.configure(ws.active_blueprint, ws.room_order)
 	ws.logistics.from_dict(sys["logistics"])
+	if sys.has("quartermaster") and sys["quartermaster"] is Dictionary:
+		ws.quartermaster.from_dict(sys["quartermaster"])
+	else:
+		ws.quartermaster.reset()
 	ws.systemic_inventory = ws.logistics.get_inventory_summary()
 	ws.causal_log.from_dict(sys["causal_log"])
 	ws.knowledge.from_dict(sys["knowledge"])
@@ -150,3 +160,4 @@ static func deserialize_systemic(ws: WorldState, data: Dictionary) -> void:
 		ws.survival_report.reset()
 	ws.last_repair_feedback = (sys.get("last_repair_feedback", {}) as Dictionary).duplicate(true)
 	ws._sync_systemic_rollups()
+	ws._fill_room_buffers()
