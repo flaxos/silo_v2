@@ -105,6 +105,12 @@ func pulse_target(world_pos: Vector2, col: Color = SiloUITheme.COL_AMBER_HDR) ->
 	queue_redraw()
 
 
+func clear_effects() -> void:
+	_floaters.clear()
+	_pulses.clear()
+	queue_redraw()
+
+
 func update_overlay(
 	ws: WorldState,
 	canvas_xform: Transform2D,

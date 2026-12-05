@@ -1,22 +1,46 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-9 — UX, Clarity & Game-Feel Polish Pass (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
-NEXT SPRINT:   Owner Playtest Review, PR Consolidation & Optional Signed Release Cuts (`./tools/release_sprint.sh v0.18.0-v3-9 --publish`)
-BRANCH:        feat/v3-9-ux-clarity-polish (stacked on feat/v3-8-multi-role-soak-onboarding-rc 339029e / PR #17 -> PR #16 -> PR #15)
+ACTIVE SPRINT: V3-10 — Interactive 3-Act Teaching Tutorial ("First Shift") (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
+NEXT SPRINT:   Owner Playtest Review, PR Chain Consolidation & Optional Signed Release Cuts
+BRANCH:        feat/v3-10-interactive-tutorial (stacked on feat/v3-9-ux-clarity-polish 4fe32dd / PR #18 -> PR #17 -> PR #16 -> PR #15)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-9 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,024 passed, 0 failed across 24 suites (+38 V3-9 UX polish, Start Screen, Pause Menu, DirectiveCard & Epistemic Pin tests; 0 script errors)
-AUTO UAT:      140 passed, 0 failed across S0-S9 + V3-1..V3-9 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
-50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED on V3-8 baseline (`builds/soak_v3_8_report.txt`; zero sim changes in V3-9)
-ANDROID APK:   Skipped per owner preference until requested (`export_presets.cfg` synced to `0.18.0-v3-9`, `version/code=19`)
-PERF:          1,200-dweller step_fixed(0.20) = 0.924 ms (legacy) / 1.391 ms (31R systemic, < 2.500 ms); Live Vulkan: 103.1/103.8 FPS (legacy) & 102.5/104.7 FPS (31R systemic Desktop/Touch 1.4x)
-SIGN-OFF:      All Automated V3-0..V3-9 Gates PASSED — Stacked PR Ready for Owner Playtest Sign-Off
+ART QUOTA:     V3-10 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,091 passed, 0 failed across 25 suites (+67 V3-10 Interactive 3-Act Tutorial tests; 0 script errors)
+AUTO UAT:      144 passed, 0 failed across S0-S9 + V3-1..V3-10 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
+50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED on V3-8 baseline (`builds/soak_v3_8_report.txt`; zero sim physics changes)
+ANDROID APK:   Skipped per owner preference until requested
+PERF:          1,200-dweller step_fixed(0.20) = 1.117 ms (legacy) / 1.290 ms (31R systemic, < 2.500 ms); Live Vulkan: 102.5/104.7 FPS Desktop/Touch 1.4x
+SIGN-OFF:      All Automated V3-0..V3-10 Gates PASSED — Stacked PR Ready for Owner Playtest Sign-Off
 ```
 
 ---
 
-## Completed Sprint: `V3-9` — UX, Clarity & Game-Feel Polish Pass *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPENED FOR OWNER REVIEW)*
+## Completed Sprint: `V3-10` — Interactive 3-Act Teaching Tutorial ("First Shift") *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPENED FOR OWNER REVIEW)*
+
+### Completed Deliverables
+- [x] **SceneTree-Free 14-Step, 3-Act `TutorialDirector` (`src/sim/ops/tutorial_director.gd`):**
+  - Guides new players hands-on by doing real gameplay actions live on the cutaway across all 3 core roles:
+    - **Act I (`Steps 1–9`, Chief Engineer on Sub-Sector 06):** Cutaway camera/focus → Cutaway Lenses (`F3 AIR` / `F2 POWER`) → Zero-Lift Spine Porter haul → Watch live Spine delivery (`2x`/`4x` speed) → Open Diagnostic Workbench (`0.25×` Focus) → Engage Safe Lockout → Swap Impeller Seal → Re-Energize & reset tripped breaker → Auto-Crew Standing Policies (`SYSTEMS` tab).
+    - **Act II (`Steps 10–11`, Head of IT on Sub-Sector 06):** Replays the exact same crisis from IT's eyes — restoring the crimson blind spot (`Restore Spine Data Relay` or `Ask Informant`) and making a Truth-vs-Leverage Disclosure choice while watching AI Chief Engineer respond.
+    - **Act III (`Steps 12–14`, Quartermaster on Hydro-Thermal Depot 07):** Water Lens & `Parts Express` Spine priority lanes / requisition dispatch → powered Workshop Lathe scrap fabrication (conserved parts) → Graduation with 1-click launch into `SILO-09 Campaign`, `Scenarios & Roles`, or `Keep Playing`.
+  - Persists completion in `user://silo_tutorial_prefs.json`, supports `skip_step`, `jump_to_act(1|2|3)`, and strict plain-English copy (`0` raw internal IDs).
+- [x] **Non-Blocking `TutorialOverlay` With Live Pulsing UI Spotlights (`src/ui/tutorial_overlay.gd`, `src/ui/cutaway_hud_overlay.gd`):**
+  - Draws animated pulsing spotlight frames & corner brackets directly around the exact live HUD or Workbench control (`F3 AIR`, `OPS` action box, `2x/4x` speed bar, Workbench `ENGAGE SAFE LOCKOUT` / `SWAP` bays, `SYSTEMS` tab) without intercepting mouse/touch clicks.
+  - Auto-docks as a slim bar cleanly below `EquipmentWorkbenchModal` when open (zero Workbench obstruction or clipping), replaces `DirectiveCard` while active (never two banners at once), prevents cutaway pins from overlapping the card, flashes emerald celebration toasts on step completion, clears stale floaters across Act transitions, and enforces `>= 48px` Touch buttons & `>= 12px` typography.
+- [x] **Title Screen & Pause Menu Entry Points (`src/game/title_stage.gd`, `src/ui/pause_menu_overlay.gd`, `src/game/vertical_slice_stage.gd`):**
+  - Added prominent **`PLAY GUIDED TUTORIAL (NEW PLAYERS)`** CTA on `TitleStage` (updating to **`REPLAY GUIDED TUTORIAL (5 MIN)`** once completed), plus **`PLAY GUIDED TUTORIAL (5 MIN)`** inside `PauseMenuOverlay`.
+- [x] **Headless Unit Suite, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_10_tutorial.gd`, `tools/uat_runner.gd`):**
+  - Added `67` `V3-10` tests (`1,091/1,091` across `25` suites, `0` failed, `0` script errors) + `4` end-to-end live-scene UAT checks (`144/144` PASS, `0` script errors) and visually verified 6 live Vulkan `1600×900` captures (`builds/qa_v3_10/01..06*.png`).
+
+### Verification Split & Known Issues
+- **Automated Regression, Live-Scene UAT, Visual QA & Guardrails:** **PASSED** (`1,091/1,091` tests across `25` suites, `144/144` UAT, `1.117 ms` legacy / `1.290 ms` 31R systemic sim at `1,200` dwellers, `0` script errors, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off:** **QUEUED FOR OWNER PLAYTEST**.
+
+---
+
+## Completed Sprint: `V3-9` — UX, Clarity & Game-Feel Polish Pass *(AUTOMATED GATES & LIVE VULKAN QA PASSED — commit `4fe32dd`, PR `#18`)*
 
 ### Completed Deliverables
 - [x] **Atmospheric Live-Cutaway Start Screen & Shared Scenario/Role Picker (`src/game/title_stage.{tscn,gd}`, `src/ui/scenario_role_picker.gd`, `project.godot`, `src/tools_runtime/silo_architect_stage.gd`, `silo_workbench.gd`, `src/ui/hud_overlays.gd`):**

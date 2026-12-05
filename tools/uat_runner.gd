@@ -81,6 +81,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_8()
 	# V3-9 UAT suite verifies Live-Cutaway TitleStage, pure diegetic Top Bar, Pause Menu, Unified DirectiveCard, Tabbed Console & Epistemic Cutaway Pins!
 	await _run_uat_v3_9()
+	# V3-10 UAT suite runs the full 3-Act Interactive Teaching Tutorial live across Sub-Sector 06 (Engineer & IT) and Hydro-Thermal Depot 07 (Quartermaster)!
+	await _run_uat_v3_10()
 	_finish(report_path)
 
 
@@ -2113,6 +2115,128 @@ func _run_uat_v3_9() -> void:
 
 	root.remove_child(sl)
 	sl.free()
+
+
+func _run_uat_v3_10() -> void:
+	_log("\n--- UAT SUITE V3-10: Interactive 3-Act Teaching Tutorial (First Shift: Engineer -> Head of IT -> Quartermaster) ---")
+	var prefs_backup := ""
+	if FileAccess.file_exists(TutorialDirector.PREFS_PATH):
+		var fb := FileAccess.open(TutorialDirector.PREFS_PATH, FileAccess.READ)
+		if fb != null:
+			prefs_backup = fb.get_as_text()
+			fb.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TutorialDirector.PREFS_PATH))
+
+	# 1. TitleStage surfaces prominent Guided Tutorial CTA for new players
+	var title_packed: PackedScene = load("res://src/game/title_stage.tscn")
+	var ts: TitleStage = title_packed.instantiate() as TitleStage
+	root.add_child(ts)
+	await process_frame
+	var title_tut_ok := ts._tutorial_btn != null and ts._tutorial_btn.visible and ts._tutorial_btn.text.find("TUTORIAL") != -1
+	root.remove_child(ts)
+	ts.free()
+	_check(
+		title_tut_ok,
+		"V3-10-TitleTutorialCTA",
+		"TitleStage prominently displays PLAY GUIDED TUTORIAL CTA for new players"
+	)
+
+	# 2. Boot VerticalSliceStage in Guided Tutorial Mode (Act I -> Act II -> Act III -> Graduation)
+	var sl_packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	VerticalSliceStage.pending_tutorial_mode = true
+	var sl: VerticalSliceStage = sl_packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+	await process_frame
+
+	var act1_boot := sl.tutorial_director.active and sl._tutorial_overlay.visible and (not sl._directive_card.visible) and sl._tutorial_overlay.current_step_id == "tut_welcome_camera"
+	# Step 1 (Focus) -> Step 2 (Air Lens) -> Step 3 (Send Porter) -> Step 4 (Deliver) -> Step 5 (Workbench) -> Step 6 (Lockout) -> Step 7 (Swap) -> Step 8 (Re-Energize) -> Step 9 (Auto-Crew)
+	sl._tutorial_overlay.focus_room_requested.emit("r_scrubber_bay")
+	await process_frame
+	var s2_ok := sl._tutorial_overlay.current_step_id == "tut_power_lens" and sl._tutorial_overlay.spotlight_rect.size.x > 10.0
+	sl._apply_lens("air")
+	await process_frame
+	var s3_ok := sl._tutorial_overlay.current_step_id == "tut_send_porter"
+	sl._dispatch_cmd(WorldState.CMD_DISPATCH_HAUL_PART, {"item_id": "part_seal", "to_room_id": "r_scrubber_bay"})
+	await process_frame
+	var s4_ok := sl._tutorial_overlay.current_step_id == "tut_wait_delivery"
+	for _t in range(180):
+		sl._process(0.20)
+		if sl._tutorial_overlay.current_step_id == "tut_open_workbench":
+			break
+	await process_frame
+	var s5_ok := sl._tutorial_overlay.current_step_id == "tut_open_workbench"
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	sl._refresh_visuals(0.05)
+	var wb_dock_ok := sl._tutorial_overlay.current_step_id == "tut_safe_lockout" and sl._tutorial_overlay._docked_for_workbench
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": true})
+	await process_frame
+	var s7_ok := sl._tutorial_overlay.current_step_id == "tut_swap_seal"
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {"eq_id": "eq_scrubber_01", "comp_id": "impeller_seal"})
+	await process_frame
+	var s8_ok := sl._tutorial_overlay.current_step_id == "tut_reenergize_and_reset"
+	sl._dispatch_cmd(WorldState.CMD_SET_EQUIP_ISOLATED, {"eq_id": "eq_scrubber_01", "isolated": false})
+	for br_id in sl.world_state.power_net.tripped_breakers.duplicate():
+		sl._dispatch_cmd(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": str(br_id)})
+	sl.close_equipment_workbench()
+	await process_frame
+	var s9_ok := sl._tutorial_overlay.current_step_id == "tut_standing_policies"
+	_check(
+		act1_boot and s2_ok and s3_ok and s4_ok and s5_ok and wb_dock_ok and s7_ok and s8_ok and s9_ok,
+		"V3-10-Act1EngineerFlow",
+		"Act I Engineer tutorial guides Focus -> Lens -> Spine Porter -> Workbench Safe Lockout -> Swap -> Re-Energize -> Policies with live spotlights"
+	)
+
+	# 3. Act I -> Act II (Head of IT) -> Act III (Quartermaster) -> Graduation
+	sl._dispatch_cmd(WorldState.CMD_SET_STANDING_POLICY, {"policy_id": StandingPolicies.POLICY_AUTO_HAUL, "enabled": true})
+	await process_frame
+	var act2_ok := sl.world_state.active_role_id == KnowledgeStore.ROLE_IT and sl._tutorial_overlay.current_step_id == "tut_it_blindspot"
+	sl._dispatch_cmd(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l03"})
+	await process_frame
+	var s11_ok := sl._tutorial_overlay.current_step_id == "tut_it_disclosure"
+	sl._dispatch_cmd(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_scrubber_01", "choice": KnowledgeStore.CHOICE_VERIFIED})
+	await process_frame
+	var act3_ok := sl.world_state.active_role_id == KnowledgeStore.ROLE_QM and sl._tutorial_overlay.current_step_id == "tut_qm_supply"
+	sl._dispatch_cmd(WorldState.CMD_QM_SET_PRIORITY_LANE, {"lane_id": QuartermasterState.LANE_PARTS_EXPRESS})
+	await process_frame
+	var s13_ok := sl._tutorial_overlay.current_step_id == "tut_qm_craft"
+	sl._dispatch_cmd(WorldState.CMD_QM_CRAFT_ITEM, {"output_item": "part_seal"})
+	await process_frame
+	var grad_ok := sl._tutorial_overlay.current_step_id == "tut_complete" and sl.tutorial_director.completed and sl._tutorial_overlay._grad_row.visible
+	_check(
+		act2_ok and s11_ok and act3_ok and s13_ok and grad_ok,
+		"V3-10-Act2ITAndAct3QMGraduation",
+		"Tutorial transitions seamlessly from Act I -> Act II Head of IT -> Act III Quartermaster -> Graduation"
+	)
+
+	# 4. Touch >=48px & Typography >=12px Audit on TutorialOverlay + Clean Exit
+	SiloUITheme.touch_mode = true
+	sl._tutorial_overlay.apply_touch_metrics()
+	await process_frame
+	var tstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._tutorial_overlay, tstats)
+	var touch_h_ok := sl._tutorial_overlay._exit_btn.custom_minimum_size.y >= 48.0 and sl._tutorial_overlay._skip_btn.custom_minimum_size.y >= 48.0
+	SiloUITheme.touch_mode = false
+	sl.exit_guided_tutorial()
+	await process_frame
+	var exit_ok := (not sl.tutorial_director.active) and (not sl._tutorial_overlay.visible)
+	_check(
+		touch_h_ok and exit_ok and int(tstats["min_font"]) >= 12 and (tstats["bad"] as Array).is_empty(),
+		"V3-10-TutorialTouchFontsExit",
+		"TutorialOverlay enforces >=48px Touch buttons, min_font=%dpx & clean exit back to normal HUD" % int(tstats["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+	if not prefs_backup.is_empty():
+		var fr := FileAccess.open(TutorialDirector.PREFS_PATH, FileAccess.WRITE)
+		if fr != null:
+			fr.store_string(prefs_backup)
+			fr.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TutorialDirector.PREFS_PATH))
 
 
 func _count_textured_rects(node: Node) -> int:
