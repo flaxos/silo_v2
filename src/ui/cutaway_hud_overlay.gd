@@ -276,15 +276,22 @@ func _collect_it_pins(ws: WorldState, room_rects: Dictionary, eq_views: Dictiona
 				"priority": 100,
 			})
 
-	# 2. Primary Fault Bay / Disclosure — STRICTLY via get_role_view(ROLE_IT, ...) so blind spots NEVER leak faults!
-	var target_eq := ws.get_primary_fault_target()
-	if not target_eq.is_empty() and ws.equipment.instances.has(target_eq):
+	# 2. Multi-fault Disclosures & Blind Spots — STRICTLY via get_role_view(ROLE_IT, ...) so blind spots NEVER leak faults!
+	var targets := ws.get_prioritized_fault_targets(4)
+	var seen_blind_rooms: Dictionary = {}
+	var disc_added := 0
+	for target_eq in targets:
+		if not ws.equipment.instances.has(target_eq):
+			continue
 		var tview := ws.get_role_view(KnowledgeStore.ROLE_IT, target_eq)
 		var tsig := str(tview.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
 		var trid := str(ws.equipment.instances[target_eq].get("room_id", ""))
 		var trname := _short_label(str(ws.rooms.get(trid, {}).get("name", "Deck Bay")), 20)
 		var wpos := _entity_world_pos(target_eq, trid, room_rects, eq_views)
 		if tsig == KnowledgeStore.SIG_NO_SIGNAL:
+			if seen_blind_rooms.has(trid) or seen_blind_rooms.size() >= 2:
+				continue
+			seen_blind_rooms[trid] = true
 			out.append({
 				"id": "blind_" + trid,
 				"kind": "it_blind",
@@ -297,19 +304,23 @@ func _collect_it_pins(ws: WorldState, room_rects: Dictionary, eq_views: Dictiona
 				"bg": SiloUITheme.COL_CRIT_BG,
 				"priority": 95,
 			})
-		elif not ws.knowledge.has_filed_report_for(target_eq):
-			out.append({
-				"id": "disc_" + target_eq,
-				"kind": "it_disclosure",
-				"eq_id": target_eq,
-				"room_id": trid,
-				"world_pos": wpos,
-				"label": "◆ FILE DISCLOSURE: %s" % _short_label(str(tview.get("name", "Bay")), 18),
-				"tooltip": "Verified sensor anomaly ready for IT disclosure choice in OPS console.",
-				"col": SiloUITheme.COL_AMBER_HDR,
-				"bg": Color(0.14, 0.10, 0.03, 0.96),
-				"priority": 93,
-			})
+		elif not ws.knowledge.has_filed_report_for(target_eq) and disc_added < 3:
+			var h_est := float(tview.get("worst_health_est", 100.0))
+			var st_est := str(tview.get("operational_state", ""))
+			if h_est < 65.0 or st_est in [EquipmentStore.STATE_FAULTED, EquipmentStore.STATE_DEGRADED] or target_eq == str(ws.sys_campaign.ticket_01.get("target_eq_id", "")):
+				disc_added += 1
+				out.append({
+					"id": "disc_" + target_eq,
+					"kind": "it_disclosure",
+					"eq_id": target_eq,
+					"room_id": trid,
+					"world_pos": wpos,
+					"label": "◆ FILE DISCLOSURE: %s" % _short_label(str(tview.get("name", "Bay")), 18),
+					"tooltip": "Verified sensor anomaly ready for IT disclosure choice in OPS console.",
+					"col": SiloUITheme.COL_AMBER_HDR,
+					"bg": Color(0.14, 0.10, 0.03, 0.96),
+					"priority": 94 - disc_added,
+				})
 
 
 func _collect_quartermaster_pins(ws: WorldState, room_rects: Dictionary, eq_views: Dictionary, out: Array[Dictionary]) -> void:

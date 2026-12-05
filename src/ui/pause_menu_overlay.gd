@@ -156,7 +156,10 @@ func open_menu(ws: WorldState, scenario_path: String, hints_enabled: bool) -> vo
 	var rtitle := ScenarioRolePicker._role_title(_active_role_id)
 	var time_s := ""
 	if ws != null and ws.sys_campaign.enabled:
-		time_s = " · C%02d/%d" % [mini(ws.clock.total_cycles + 1, ws.sys_campaign.target_cycles), ws.sys_campaign.target_cycles]
+		if ws.sys_campaign.endless_continued:
+			time_s = " · Y%d C%02d (ENDLESS)" % [ws.clock.year, ws.clock.cycle_in_year]
+		else:
+			time_s = " · C%02d/%d" % [mini(ws.clock.total_cycles + 1, ws.sys_campaign.target_cycles), ws.sys_campaign.target_cycles]
 	elif ws != null:
 		time_s = " · SEED #%d" % ws.scenario_seed
 	_context_lbl.text = "%s · %s%s" % [sname.to_upper(), rtitle.to_upper(), time_s]

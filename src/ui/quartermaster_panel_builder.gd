@@ -265,13 +265,13 @@ static func build_cards(
 		var b_qdec := SiloUITheme.make_btn("-", SiloUITheme.COL_BORDER_STEEL, 30.0, SiloUITheme.FS_META)
 		b_qdec.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 36.0
 		b_qdec.pressed.connect(func() -> void:
-			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "quota": maxi(0, c_qq - 1)})
+			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "qty": maxi(0, c_qq - 1)})
 		)
 		qrow.add_child(b_qdec)
 		var b_qinc := SiloUITheme.make_btn("+", SiloUITheme.COL_INTEL, 30.0, SiloUITheme.FS_META)
 		b_qinc.custom_minimum_size.x = 48.0 if SiloUITheme.touch_mode else 36.0
 		b_qinc.pressed.connect(func() -> void:
-			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "quota": mini(12, c_qq + 1)})
+			emit_cmd.call(WorldState.CMD_QM_SET_RESERVE_QUOTA, {"item_id": c_iq, "qty": mini(12, c_qq + 1)})
 		)
 		qrow.add_child(b_qinc)
 

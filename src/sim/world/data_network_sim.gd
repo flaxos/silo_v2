@@ -56,9 +56,10 @@ func solve(equipment: EquipmentStore, rooms: Dictionary, room_order: Array[Strin
 		var comps_chk: Dictionary = inst_chk["components"]
 		var ci := 2
 		for cid in inst_chk["component_order"]:
-			if str(comps_chk[cid]["fault_state"]) == EquipmentStore.COMP_FAILED:
-				bits |= (1 << ci)
-			ci += 1
+			var fs := str(comps_chk[cid]["fault_state"])
+			var code := 0 if fs == EquipmentStore.COMP_NOMINAL else (1 if fs == EquipmentStore.COMP_DEGRADED else 2)
+			bits |= (code << ci)
+			ci += 2
 		sig = (sig * 131 + bits + 17) & 0x7FFFFFFF
 	if sig == _last_state_sig and not eq_online.is_empty():
 		did_recompute = false

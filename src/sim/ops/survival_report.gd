@@ -121,7 +121,7 @@ func get_uptime_pct() -> float:
 
 
 func compute_grade(ws: WorldState) -> String:
-	if collapsed:
+	if collapsed or (ws != null and ws.sys_campaign.enabled and ws.sys_campaign.outcome in [SystemicCampaign.OUTCOME_COLLAPSE, SystemicCampaign.OUTCOME_PURGED, SystemicCampaign.OUTCOME_DISMISSED]):
 		return "F"
 	var up := get_uptime_pct()
 	var score := 100.0

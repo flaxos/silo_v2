@@ -435,21 +435,32 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		if str(einst.get("water_role", "none")) == "valve" and bool(einst.get("valve_open", true)):
 			valve_mask |= (1 << (i_eq % 30))
 
-	var qm_sig := "%s|%d|%d|%d|%d" % [
+	var quota_sig := "%d.%d.%d.%d.%d.%d" % [
+		int(ws.quartermaster.reserve_quotas.get("part_seal", 0)),
+		int(ws.quartermaster.reserve_quotas.get("part_relay", 0)),
+		int(ws.quartermaster.reserve_quotas.get("part_coil", 0)),
+		int(ws.quartermaster.reserve_quotas.get("crate_rations", 0)),
+		int(ws.quartermaster.reserve_quotas.get("kit_medical", 0)),
+		int(ws.quartermaster.reserve_quotas.get("scrap_stock", 0)),
+	]
+	var prio_targets := ws.get_prioritized_fault_targets(3)
+	var prio_sig := ",".join(prio_targets)
+	var qm_sig := "%s|%d|%d|%d|%d|%s" % [
 		ws.quartermaster.priority_lane,
 		ws.quartermaster.craft_queue.size(),
 		ws.quartermaster.completed_crafts,
 		ws.logistics.get_silo_stored("scrap_stock"),
 		int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_UPPER, 0)) * 100
 		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_DEEP, 0)) * 10
-		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_RAPID, 0))
-		+ int(ws.quartermaster.reserve_quotas.get("part_seal", 0)) * 1000,
+		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_RAPID, 0)),
+		quota_sig,
 	]
-	var rkey := "%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s" % [
+	var rkey := "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s" % [
 		ws.active_role_id,
 		selected_eq_id,
 		selected_room_id,
 		fault_eq,
+		prio_sig,
 		ws.data_net.get_online_edge_count(),
 		ws.power_net.tripped_breakers.size(),
 		ws.knowledge.signed_reports.size(),
@@ -468,23 +479,32 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		_rebuild_role_actions(ws, selected_eq_id, selected_room_id)
 
 
-func _compute_urgent_count(ws: WorldState, fault_eq: String) -> int:
+func _compute_urgent_count(ws: WorldState, _fault_eq: String) -> int:
 	var n := 0
+	var targets := ws.get_prioritized_fault_targets(4)
 	if ws.active_role_id == KnowledgeStore.ROLE_ENG:
 		n += ws.power_net.tripped_breakers.size()
 		for iid in ws.equipment.order:
 			var inst: Dictionary = ws.equipment.instances[iid]
 			if str(inst.get("owner_dept", "engineering")) == "engineering" and bool(inst.get("isolated", false)):
 				n += 1
-		if not fault_eq.is_empty() and ws.equipment.get_worst_component_health(fault_eq) < 55.0:
-			n += 1
+		for tid in targets:
+			if ws.equipment.instances.has(tid) and str(ws.equipment.instances[tid].get("owner_dept", "engineering")) == "engineering":
+				if ws.equipment.get_worst_component_health(tid) < 55.0:
+					n += 1
 		if ws.fluid_net.active_leak_count > 0:
 			n += 1
 	elif ws.active_role_id == KnowledgeStore.ROLE_IT:
-		if not fault_eq.is_empty():
-			var tv := ws.get_role_view(KnowledgeStore.ROLE_IT, fault_eq)
+		var seen_blind: Dictionary = {}
+		for tid_it in targets:
+			var tv := ws.get_role_view(KnowledgeStore.ROLE_IT, tid_it)
 			var sig := str(tv.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
-			if sig == KnowledgeStore.SIG_NO_SIGNAL or not ws.knowledge.has_filed_report_for(fault_eq):
+			var trid := str(ws.equipment.get_instance(tid_it).get("room_id", ""))
+			if sig == KnowledgeStore.SIG_NO_SIGNAL:
+				if not seen_blind.has(trid):
+					seen_blind[trid] = true
+					n += 1
+			elif not ws.knowledge.has_filed_report_for(tid_it):
 				n += 1
 	elif ws.active_role_id == KnowledgeStore.ROLE_QM:
 		n += ws.quartermaster.get_open_requisitions(ws).size()
@@ -514,27 +534,33 @@ func _rebuild_role_actions(ws: WorldState, selected_eq_id: String, selected_room
 
 
 func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: String) -> void:
-	var target_eq := ws.get_primary_fault_target()
-	var target_inst := ws.equipment.get_instance(target_eq)
-	var target_name := str(target_inst.get("name", "Life-Support Equipment"))
-	var target_room := str(target_inst.get("room_id", ""))
-	var target_rname := str(ws.rooms.get(target_room, {}).get("name", "Equipment Bay"))
-	var relay_eq := ws.get_primary_relay_target()
-	var relay_name := str(ws.equipment.get_instance(relay_eq).get("name", "Spine Data Relay"))
+	var targets := ws.get_prioritized_fault_targets(4)
 	var divert_eq := ws.get_primary_divert_target()
 	var divert_name := str(ws.equipment.get_instance(divert_eq).get("name", "Main Generator"))
+	var relay_eq_default := ws.get_primary_relay_target()
+	var seen_blind_rooms: Dictionary = {}
+	var shown_disc := 0
+	var shown_blind := 0
 
-	if not target_eq.is_empty():
+	for target_eq in targets:
+		if not ws.equipment.instances.has(target_eq):
+			continue
+		var target_inst := ws.equipment.get_instance(target_eq)
+		var target_name := str(target_inst.get("name", "Life-Support Equipment"))
+		var target_room := str(target_inst.get("room_id", ""))
+		var target_rname := str(ws.rooms.get(target_room, {}).get("name", "Equipment Bay"))
 		var tview := ws.get_role_view(KnowledgeStore.ROLE_IT, target_eq)
 		var tsig := str(tview.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
 		var tknown := tsig in [KnowledgeStore.SIG_LIVE, KnowledgeStore.SIG_INFORMANT]
 		var already_filed := ws.knowledge.has_filed_report_for(target_eq)
 
-		if tknown and not already_filed:
+		if tknown and not already_filed and shown_disc < 3:
+			shown_disc += 1
 			var dcard := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR, Color(0.08, 0.07, 0.05, 0.98))
 			_ops_urgent_box.add_child(dcard)
 			var dv := _make_vbox(dcard, 6)
-			var hdr_txt := "TICKET #01 DISCLOSURE" if not ws.sys_campaign.ticket_01.is_empty() else "CONTEXTUAL DISCLOSURE"
+			var t01_id := str(ws.sys_campaign.ticket_01.get("target_eq_id", ""))
+			var hdr_txt := "TICKET #01 DISCLOSURE" if (target_eq == t01_id and not ws.sys_campaign.ticket_01.is_empty()) else "CONTEXTUAL DISCLOSURE"
 			dv.add_child(SiloUITheme.make_section_header("◆", hdr_txt, SiloUITheme.COL_AMBER_HDR))
 			var rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
 			rt.text = "Source: [b]%s[/b]. Detected failing [color=%s]%s[/color] on [b]%s[/b] (%s). Choose your telemetry filing:" % [
@@ -565,22 +591,28 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 				command_requested.emit(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": cap_teq, "choice": KnowledgeStore.CHOICE_SUPPRESS})
 			)
 			dv.add_child(b_sup)
-		elif not tknown:
+		elif not tknown and shown_blind < 2 and not seen_blind_rooms.has(target_room):
+			seen_blind_rooms[target_room] = true
+			shown_blind += 1
+			var failed_hop := str(ws.data_net.eq_failed_hop.get(target_eq, ""))
+			var relay_eq := failed_hop if (not failed_hop.is_empty() and str(ws.equipment.get_instance(failed_hop).get("data_role", "none")) == "bus") else relay_eq_default
+			var relay_name := str(ws.equipment.get_instance(relay_eq).get("name", "Spine Data Relay"))
 			var bcard := SiloUITheme.make_card(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG)
 			_ops_urgent_box.add_child(bcard)
 			var bv := _make_vbox(bcard, 6)
 			bv.add_child(SiloUITheme.make_section_header("!", "BLIND SPOT: %s" % _short_name(target_rname, 26).to_upper(), SiloUITheme.COL_CRIT))
 			var bl := Label.new()
-			bl.text = "%s reads [NO SIGNAL]. Restore %s or ask an Informant to uncover the real fault." % [target_rname, relay_name]
+			bl.text = "%s reads [NO SIGNAL]. Restore %s or ask an Informant to uncover telemetry." % [target_rname, relay_name]
 			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			bl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 			bv.add_child(bl)
 
 			var cap_teq2 := target_eq
+			var cap_tr2 := target_room
 			var b_tr := _fit_btn(SiloUITheme.make_btn("TRACE SIGNAL TO FAULT BAY", SiloUITheme.COL_INTEL, 40.0, SiloUITheme.FS_META, "Fire a live diagnostic pulse along the data cable to %s." % target_rname))
 			b_tr.pressed.connect(func() -> void:
 				trace_signal_requested.emit(cap_teq2)
-				focus_room_requested.emit(target_room)
+				focus_room_requested.emit(cap_tr2)
 			)
 			bv.add_child(b_tr)
 
@@ -707,17 +739,44 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			)
 			ov.add_child(b_re)
 
-	var fault_eq := ws.get_primary_fault_target()
-	if not fault_eq.is_empty() and ws.equipment.instances.has(fault_eq):
+	var fault_targets := ws.get_prioritized_fault_targets(3)
+	var active_eng_faults: Array[String] = []
+	for fault_eq in fault_targets:
+		if not ws.equipment.instances.has(fault_eq):
+			continue
+		var finst_chk: Dictionary = ws.equipment.instances[fault_eq]
+		var prole_f := str(finst_chk.get("power_role", "none"))
+		if prole_f == "breaker" or str(finst_chk.get("owner_dept", "engineering")) != "engineering":
+			continue
+		if bool(finst_chk.get("isolated", false)) and ws.equipment.get_worst_component_health(fault_eq) >= 55.0:
+			continue
+		if ws.equipment.get_worst_component_health(fault_eq) >= 65.0 and str(finst_chk.get("operational_state", "")) == EquipmentStore.STATE_OPERATING:
+			continue
+		active_eng_faults.append(fault_eq)
+		if active_eng_faults.size() >= 3:
+			break
+
+	var multi_eng := active_eng_faults.size() > 1
+	for fault_eq in active_eng_faults:
 		any_ops = true
 		var finst: Dictionary = ws.equipment.instances[fault_eq]
 		var frid := str(finst["room_id"])
 		var frname := str(ws.rooms.get(frid, {}).get("name", "Equipment Bay"))
+		var flvl := int(ws.rooms.get(frid, {}).get("level", 0))
 		var fname := str(finst["name"])
 		var part_id := SystemicCampaign._find_needed_part(ws, fault_eq)
 		if part_id.is_empty():
 			part_id = "part_seal"
 		var part_name := DwellerStore.item_display_name(part_id)
+		if multi_eng:
+			var fh := Label.new()
+			var lvl_tag := "L%02d · " % flvl if (flvl > 0 and fname.find("L%02d" % flvl) == -1) else ""
+			fh.text = "%s%s (Needs %s)" % [lvl_tag, fname, part_name]
+			fh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			fh.add_theme_font_override("font", SiloUITheme.sans_bold())
+			fh.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+			fh.add_theme_color_override("font_color", SiloUITheme.COL_WARN)
+			ov.add_child(fh)
 		var has_local := ws.logistics.get_room_available(frid, part_id) > 0
 		var src_rid := ws.logistics.find_source_room(part_id, frid)
 		var b_haul := _fit_btn(SiloUITheme.make_btn(

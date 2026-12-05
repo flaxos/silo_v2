@@ -220,6 +220,9 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				"is_stale": false,
 				"observed_at": float(r_intel.get("sim_time_s", sim_time_s)),
 				"air_quality_pct": float(r_intel.get("air_pct", 80.0)),
+				"temp_c": float(r_intel.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+				"water_pressure_pct": float(r_intel.get("water_pressure_pct", 100.0)),
+				"water_leak": bool(r_intel.get("water_leak", false)),
 				"power_state": str(r_intel.get("power_state", WorldState.POWER_BLACKOUT)),
 				"cctv_online": false,
 				"data_online": false,
@@ -367,18 +370,24 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 	if not beliefs.has(ROLE_QM):
 		beliefs[ROLE_QM] = {}
 	var qm_map: Dictionary = beliefs[ROLE_QM]
-	if ws.active_role_id != ROLE_QM and not qm_map.is_empty():
+	if ws.active_role_id not in [ROLE_QM, ROLE_OBSERVER] and not qm_map.is_empty():
 		return
 	for iid in ws.equipment.order:
 		var inst_q: Dictionary = ws.equipment.instances[iid]
 		var rid_q := str(inst_q["room_id"])
 		var is_qm_owned := str(inst_q.get("owner_dept", "")) == ROLE_QM or str(inst_q.get("category", "")) == "logistics"
+		var b_tripped := bool(inst_q.get("breaker_tripped", false))
+		var b_closed := bool(inst_q.get("breaker_closed", true))
+		var b_iso := bool(inst_q.get("isolated", false))
 		if qm_map.has(iid):
 			var qrec: Dictionary = qm_map[iid]
 			qrec["observed_at"] = sim_time_s
 			qrec["signal_status"] = SIG_LIVE if is_qm_owned else SIG_REPORT
 			qrec["channel"] = CH_VISUAL if is_qm_owned else CH_REPORT
 			qrec["operational_state"] = str(inst_q["operational_state"])
+			qrec["breaker_tripped"] = b_tripped
+			qrec["breaker_closed"] = b_closed
+			qrec["isolated"] = b_iso
 			qrec["powered_ratio"] = float(inst_q["powered_ratio"])
 			qrec["worst_health_est"] = ws.equipment.get_worst_component_health(iid) if is_qm_owned else -1.0
 			qrec["failed_comp_hint"] = _get_failed_comp_name(inst_q) if is_qm_owned else ""
@@ -394,9 +403,9 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				"is_stale": false,
 				"observed_at": sim_time_s,
 				"operational_state": str(inst_q["operational_state"]),
-				"breaker_tripped": false,
-				"breaker_closed": true,
-				"isolated": bool(inst_q["isolated"]),
+				"breaker_tripped": b_tripped,
+				"breaker_closed": b_closed,
+				"isolated": b_iso,
 				"load_mw": -1.0,
 				"powered_ratio": float(inst_q["powered_ratio"]),
 				"worst_health_est": ws.equipment.get_worst_component_health(iid) if is_qm_owned else -1.0,
@@ -467,6 +476,7 @@ func record_informant_intel(ws: WorldState, room_id: String, sim_time_s: float) 
 		return {}
 	var r: Dictionary = ws.rooms[room_id]
 	var primary_eq := ""
+	var primary_eq_name := "Bay Equipment"
 	var eq_h := 100.0
 	var eq_state := EquipmentStore.STATE_OPERATING
 	var fault_comp := ""
@@ -476,6 +486,7 @@ func record_informant_intel(ws: WorldState, room_id: String, sim_time_s: float) 
 			var h := ws.equipment.get_worst_component_health(iid)
 			if primary_eq.is_empty() or h < eq_h:
 				primary_eq = iid
+				primary_eq_name = str(inst.get("name", "Bay Equipment"))
 				eq_h = h
 				eq_state = str(inst["operational_state"])
 				fault_comp = _get_failed_comp_name(inst)
@@ -483,16 +494,21 @@ func record_informant_intel(ws: WorldState, room_id: String, sim_time_s: float) 
 	var intel := {
 		"room_id": room_id,
 		"sim_time_s": sim_time_s,
+		"observed_cycle": ws.clock.total_cycles,
 		"air_pct": float(r.get("air_quality_pct", 100.0)),
+		"temp_c": float(r.get("temp_c", RoomAtmosphereSim.INITIAL_TEMP_C)),
+		"water_pressure_pct": float(r.get("water_pressure_pct", 100.0)),
+		"water_leak": bool(r.get("water_leak", false)),
 		"power_state": str(r.get("power_state", WorldState.POWER_POWERED)),
 		"eq_id": primary_eq,
+		"eq_name": primary_eq_name,
 		"eq_health": eq_h,
 		"operational_state": eq_state,
 		"fault_comp": fault_comp,
 		"summary": "Informant eyes in %s: Air %d%% · %s (%s)" % [
 			str(r["name"]),
 			int(round(float(r.get("air_quality_pct", 100.0)))),
-			primary_eq if not primary_eq.is_empty() else "Bay",
+			primary_eq_name if not primary_eq.is_empty() else "Bay",
 			fault_comp if not fault_comp.is_empty() else eq_state.to_upper(),
 		],
 	}
@@ -616,7 +632,7 @@ func record_visual_inspection(role_id: String, room_id: String, ws: WorldState) 
 			for rep in signed_reports:
 				if str(rep["target_eq_id"]) == iid and not bool(rep["audited"]):
 					rep["audited"] = true
-					var was_false := (str(rep["choice"]) in [CHOICE_ALTER, CHOICE_SUPPRESS]) and worst < 35.0
+					var was_false := (str(rep["choice"]) in [CHOICE_ALTER, CHOICE_SUPPRESS]) and worst < EquipmentStore.DEGRADED_HEALTH_THRESHOLD
 					if was_false:
 						rep["discrepancy_found"] = true
 						discrepancies_detected += 1
@@ -657,9 +673,15 @@ func get_latest_report_for(target_role: String) -> Dictionary:
 
 func has_filed_report_for(eq_id: String) -> bool:
 	for rep in signed_reports:
-		if str(rep.get("target_eq_id", "")) == eq_id:
+		if str(rep.get("target_eq_id", "")) == eq_id and not bool(rep.get("resolved", false)):
 			return true
 	return false
+
+
+func mark_reports_resolved_for(eq_id: String) -> void:
+	for rep in signed_reports:
+		if str(rep.get("target_eq_id", "")) == eq_id:
+			rep["resolved"] = true
 
 
 func _eng_has_direct_sight(ws: WorldState, room_id: String, inst: Dictionary, sim_time_s: float) -> bool:

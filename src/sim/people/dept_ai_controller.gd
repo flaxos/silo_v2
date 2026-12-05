@@ -22,6 +22,7 @@ var _queued_divert_inspections: Dictionary = {} # report_id -> room_id
 var inspections_completed: Array[String] = []
 var repairs_completed: Array[String] = []
 var it_advisory_sent: bool = false
+var _it_advised_eq: Dictionary = {}
 
 
 func configure(player_role_id: String) -> void:
@@ -46,6 +47,7 @@ func configure(player_role_id: String) -> void:
 	inspections_completed.clear()
 	repairs_completed.clear()
 	it_advisory_sent = false
+	_it_advised_eq.clear()
 
 
 func step(ws: WorldState, sim_dt: float) -> void:
@@ -308,20 +310,29 @@ func _decide_it(ws: WorldState) -> void:
 					it_status_text = "Serviced worn %s link" % str(inst_it["name"])
 					return
 
-	# 2. Once telemetry is live, if IT sees a faulted machine and hasn't sent an advisory yet, send one!
-	if not it_advisory_sent:
-		for iid in ws.equipment.order:
-			var view := ws.get_role_view(KnowledgeStore.ROLE_IT, iid)
-			if str(view.get("signal_status", "")) == KnowledgeStore.SIG_LIVE:
-				var h := float(view.get("worst_health_est", 100.0))
-				if h >= 0.0 and h < 30.0:
-					it_advisory_sent = true
-					ws.command_bus.enqueue(WorldState.CMD_FILE_IT_DISCLOSURE, {
-						"eq_id": iid,
-						"choice": KnowledgeStore.CHOICE_VERIFIED,
-					}, meta)
-					it_status_text = "Transmitted verified fault advisory on %s" % str(ws.equipment.instances[iid]["name"])
-					return
+	# 2. Prune cleared advisories once hardware recovers, then advise on ANY newly faulted/degraded live equipment!
+	var cleared_adv: Array[String] = []
+	for aeq in _it_advised_eq.keys():
+		if not ws.equipment.instances.has(aeq) or ws.equipment.get_worst_component_health(aeq) >= 70.0:
+			cleared_adv.append(str(aeq))
+	for ca in cleared_adv:
+		_it_advised_eq.erase(ca)
+
+	for iid in ws.equipment.order:
+		if _it_advised_eq.has(iid) or ws.knowledge.has_filed_report_for(iid):
+			continue
+		var view := ws.get_role_view(KnowledgeStore.ROLE_IT, iid)
+		if str(view.get("signal_status", "")) == KnowledgeStore.SIG_LIVE:
+			var h := float(view.get("worst_health_est", 100.0))
+			if h >= 0.0 and h < 45.0:
+				_it_advised_eq[iid] = true
+				it_advisory_sent = true
+				ws.command_bus.enqueue(WorldState.CMD_FILE_IT_DISCLOSURE, {
+					"eq_id": iid,
+					"choice": KnowledgeStore.CHOICE_VERIFIED,
+				}, meta)
+				it_status_text = "Transmitted verified fault advisory on %s" % str(ws.equipment.instances[iid]["name"])
+				return
 
 	it_status_text = "Data trunks online (%d/%d links)" % [ws.data_net.get_online_edge_count(), ws.data_net.edges.size()]
 
@@ -384,6 +395,7 @@ func to_dict() -> Dictionary:
 		"inspections_completed": inspections_completed.duplicate(),
 		"repairs_completed": repairs_completed.duplicate(),
 		"it_advisory_sent": it_advisory_sent,
+		"it_advised_eq": _it_advised_eq.duplicate(true),
 	}
 
 
@@ -405,3 +417,4 @@ func from_dict(data: Dictionary) -> void:
 	for e in data.get("repairs_completed", []):
 		repairs_completed.append(str(e))
 	it_advisory_sent = bool(data.get("it_advisory_sent", false))
+	_it_advised_eq = (data.get("it_advised_eq", {}) as Dictionary).duplicate(true)

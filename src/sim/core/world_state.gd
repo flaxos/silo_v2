@@ -312,6 +312,7 @@ func _register_default_handlers() -> void:
 	command_bus.register_permission(CMD_TOGGLE_DOOR_LOCK, ["it", "engineering", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_SAVE_SNAPSHOT, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
 	command_bus.register_permission(CMD_LOAD_SNAPSHOT, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
+	command_bus.register_permission(CMD_CONTINUE_ENDLESS, ["it", "engineering", "quartermaster", "observer", "architect", "dev_lab"])
 
 
 func load_configs(
@@ -674,6 +675,54 @@ func get_primary_fault_target() -> String:
 	return equipment.order[0] if not equipment.order.is_empty() else ""
 
 
+func get_prioritized_fault_targets(max_count: int = 4) -> Array[String]:
+	## Returns active faulted/degraded/isolated equipment ranked by severity (for multi-fault OPS/cutaway alerts).
+	var out: Array[String] = []
+	if not blueprint_mode:
+		return out
+	var candidates: Array[Dictionary] = []
+	var t01_eq := str(sys_campaign.ticket_01.get("target_eq_id", ""))
+	for iid in equipment.order:
+		var inst: Dictionary = equipment.instances[iid]
+		var st := str(inst.get("operational_state", ""))
+		var h := equipment.get_worst_component_health(iid)
+		var iso := bool(inst.get("isolated", false))
+		var tripped := bool(inst.get("breaker_tripped", false))
+		var is_t01 := (iid == t01_eq and not sys_campaign.ticket_01_resolved)
+		if is_t01 or tripped or iso or st in [EquipmentStore.STATE_FAULTED, EquipmentStore.STATE_DEGRADED] or h < 65.0:
+			var sev_rank := 0
+			if tripped or st == EquipmentStore.STATE_FAULTED or h < EquipmentStore.FAILED_HEALTH_THRESHOLD:
+				sev_rank = 0
+			elif iso:
+				sev_rank = 1
+			elif st == EquipmentStore.STATE_DEGRADED or h < EquipmentStore.DEGRADED_HEALTH_THRESHOLD:
+				sev_rank = 2
+			else:
+				sev_rank = 3
+			var score := float(sev_rank) * 200.0 + h - (50.0 if is_t01 else 0.0)
+			candidates.append({"eq_id": iid, "score": score})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) < float(b["score"])
+	)
+	for c in candidates:
+		out.append(str(c["eq_id"]))
+		if out.size() >= max_count:
+			break
+	return out
+
+
+func find_active_comp_fault_causal_id(eq_id: String) -> String:
+	## Resolves the active comp_failed causal ID dynamically across ALL component types (not just :impeller_seal).
+	if eq_id.is_empty() or not equipment.instances.has(eq_id):
+		return ""
+	var inst: Dictionary = equipment.instances[eq_id]
+	for cid in inst.get("component_order", []):
+		var evt := causal_log.get_active_id("comp_failed:%s:%s" % [eq_id, str(cid)])
+		if not evt.is_empty():
+			return evt
+	return ""
+
+
 func get_primary_relay_target() -> String:
 	if not blueprint_mode:
 		return ""
@@ -785,8 +834,14 @@ func _advance_live_sim(sim_dt: float) -> void:
 		power_net.solve(sim_dt, equipment, rooms, room_order)
 		for trip in power_net.last_trip_events:
 			var bid := str(trip.get("eq_id", ""))
-			var primary_eq := get_primary_fault_target()
-			var parent_fault := causal_log.get_active_id("comp_failed:%s:impeller_seal" % primary_eq) if not primary_eq.is_empty() else ""
+			var parent_fault := ""
+			for deq in power_net.get_downstream_equipment(bid):
+				parent_fault = find_active_comp_fault_causal_id(deq)
+				if not parent_fault.is_empty():
+					break
+			if parent_fault.is_empty():
+				var primary_eq := get_primary_fault_target()
+				parent_fault = find_active_comp_fault_causal_id(primary_eq)
 			var bname := str(equipment.get_instance(bid).get("name", bid))
 			causal_log.emit_event(
 				clock.sim_elapsed_seconds,
@@ -1186,6 +1241,8 @@ func _handle_decrypt_protocol(p: Dictionary) -> bool:
 
 
 func _handle_continue_endless(_p: Dictionary) -> bool:
+	if blueprint_mode:
+		return sys_campaign.continue_endless()
 	return campaign.continue_into_endless(self)
 
 
@@ -1412,7 +1469,8 @@ func _handle_toggle_fluid_valve(p: Dictionary) -> bool:
 func _handle_qm_set_reserve_quota(p: Dictionary) -> bool:
 	if not blueprint_mode:
 		return false
-	return quartermaster.set_reserve_quota(str(p.get("item_id", "")), int(p.get("qty", 2)))
+	var q_raw: Variant = p.get("qty", p.get("quota", 2))
+	return quartermaster.set_reserve_quota(str(p.get("item_id", "")), int(q_raw))
 
 
 func _handle_qm_assign_squad(p: Dictionary) -> bool:

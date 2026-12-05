@@ -73,6 +73,7 @@ var _lens_panel: PanelContainer
 var _role_panel: RoleSlicePanel
 var _workbench_modal: EquipmentWorkbenchModal
 var _tutorial_overlay: TutorialOverlay
+var _outcome_modal: SystemicOutcomeModal
 var _pause_menu: PauseMenuOverlay
 var tutorial_director: TutorialDirector
 var onboarding_hints: OnboardingHints
@@ -86,6 +87,7 @@ var _hovered_eq_id: String = ""
 var _hovered_room_id: String = ""
 var _mouse_screen_pos: Vector2 = Vector2(-999.0, -999.0)
 var _last_trace_count: int = 0
+var _last_outcome: String = SystemicCampaign.OUTCOME_ACTIVE
 var _tutorial_camera_interacted: bool = false
 var _in_tutorial_transition: bool = false
 
@@ -178,6 +180,9 @@ func enter_from_fork_snapshot(save_path: String, observer_cp_path: String = "", 
 	var bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
 	active_scenario_path = _find_scenario_for_blueprint(bp_id)
 	_last_trace_count = 0
+	_last_outcome = world_state.sys_campaign.outcome
+	if _outcome_modal != null:
+		_outcome_modal.close_modal()
 	if _cutaway_hud != null:
 		_cutaway_hud.clear_effects()
 	if _directive_card != null:
@@ -219,6 +224,8 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 		_workbench_modal.close_workbench()
 	if _pause_menu != null and _pause_menu.visible:
 		_pause_menu.visible = false
+	if _outcome_modal != null and _outcome_modal.visible:
+		_outcome_modal.close_modal()
 	if not _in_tutorial_transition and tutorial_director != null and tutorial_director.active:
 		tutorial_director.stop_tutorial()
 		if _tutorial_overlay != null:
@@ -238,6 +245,7 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 	world_state = WorldState.new(use_seed)
 	var res := world_state.load_scenario(active_scenario_path, role_id, use_seed, _sim_cfg, _bal_cfg)
 	_last_trace_count = 0
+	_last_outcome = world_state.sys_campaign.outcome
 	if _cutaway_hud != null:
 		_cutaway_hud.clear_effects()
 	if _directive_card != null:
@@ -298,6 +306,12 @@ func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 			_rebuild_level_rail()
 		_net_overlay.view_role_id = world_state.active_role_id
 		_apply_lens("role_default")
+		_last_outcome = world_state.sys_campaign.outcome
+		if _outcome_modal != null:
+			if _last_outcome != SystemicCampaign.OUTCOME_ACTIVE:
+				_outcome_modal.open_outcome(world_state)
+			else:
+				_outcome_modal.close_modal()
 		_sync_top_badges()
 		_refresh_visuals(0.0)
 		_refresh_guide_banner()
@@ -308,6 +322,43 @@ func load_slice_snapshot(path: String = SLICE_SAVE_PATH) -> bool:
 		_pause_menu.sync_state(onboarding_hints.enabled, FileAccess.file_exists(SLICE_SAVE_PATH))
 		_pause_menu.show_status("SNAPSHOT RESTORED" if ok else "NO SAVED SNAPSHOT", SiloUITheme.COL_INTEL if ok else SiloUITheme.COL_WARN)
 	return ok
+
+
+func _sync_outcome_modal() -> void:
+	if world_state == null or _outcome_modal == null or not world_state.sys_campaign.enabled:
+		return
+	var cur := world_state.sys_campaign.outcome
+	if cur != _last_outcome:
+		_last_outcome = cur
+		if cur != SystemicCampaign.OUTCOME_ACTIVE:
+			close_equipment_workbench()
+			if _pause_menu != null and _pause_menu.visible:
+				_pause_menu.visible = false
+			if not world_state.clock.paused:
+				world_state.clock.set_paused(true)
+			_outcome_modal.open_outcome(world_state)
+			_refresh_guide_banner()
+			if _role_panel != null:
+				_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
+		else:
+			_outcome_modal.close_modal()
+
+
+func _on_continue_endless_pressed() -> void:
+	if world_state == null:
+		return
+	_dispatch_cmd(WorldState.CMD_CONTINUE_ENDLESS, {})
+	_last_outcome = world_state.sys_campaign.outcome
+	if _outcome_modal != null:
+		_outcome_modal.close_modal()
+	if world_state.sys_campaign.outcome == SystemicCampaign.OUTCOME_ACTIVE and world_state.clock.paused:
+		world_state.clock.set_paused(false)
+	if _cutaway_hud != null:
+		_cutaway_hud.spawn_floater(_outer_rect.get_center(), "ENDLESS WATCH ENGAGED", SiloUITheme.COL_OK)
+	_refresh_visuals(0.0)
+	_refresh_guide_banner()
+	if _role_panel != null:
+		_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 
 
 func open_pause_menu() -> void:
@@ -774,6 +825,29 @@ func _build_ui() -> void:
 	)
 	root.add_child(_tutorial_overlay)
 
+	# 7b. Epistemic-Safe End-of-Watch / Collapse / Endless Modal
+	_outcome_modal = SystemicOutcomeModal.new()
+	_outcome_modal.name = "SystemicOutcomeModal"
+	_outcome_modal.setup()
+	_outcome_modal.continue_endless_requested.connect(_on_continue_endless_pressed)
+	_outcome_modal.replay_requested.connect(func() -> void:
+		if _outcome_modal != null:
+			_outcome_modal.close_modal()
+		start_role_scenario(world_state.active_role_id if world_state != null else KnowledgeStore.ROLE_ENG, -1, active_scenario_path)
+	)
+	_outcome_modal.switch_role_requested.connect(func() -> void:
+		if _outcome_modal != null:
+			_outcome_modal.close_modal()
+		open_pause_menu()
+		if _pause_menu != null:
+			_pause_menu._on_open_picker()
+	)
+	_outcome_modal.return_to_title_requested.connect(func() -> void:
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/title_stage.tscn")
+	)
+	root.add_child(_outcome_modal)
+
 	# 8. Clean Diegetic Pause Operations Menu (topmost)
 	_pause_menu = PauseMenuOverlay.new()
 	_pause_menu.name = "PauseMenuOverlay"
@@ -1125,6 +1199,7 @@ func _process(delta: float) -> void:
 	if world_state == null:
 		return
 	world_state.step_fixed(delta)
+	_sync_outcome_modal()
 	_refresh_visuals(delta)
 	_signal_overlay.update_pulses(delta)
 
@@ -1206,7 +1281,10 @@ func _refresh_visuals(delta: float) -> void:
 	var eff := world_state.clock.get_effective_speed()
 	var spd_txt := "PAUSED" if world_state.clock.paused else ("0.25x" if world_state.clock.tactical_slowmo else "%.0fx" % eff)
 	if world_state.sys_campaign.enabled:
-		_clock_lbl.text = "C%02d/%d · %s" % [mini(world_state.clock.total_cycles + 1, world_state.sys_campaign.target_cycles), world_state.sys_campaign.target_cycles, spd_txt]
+		if world_state.sys_campaign.endless_continued:
+			_clock_lbl.text = "Y%d C%02d · ENDLESS · %s" % [world_state.clock.year, world_state.clock.cycle_in_year, spd_txt]
+		else:
+			_clock_lbl.text = "C%02d/%d · %s" % [mini(world_state.clock.total_cycles + 1, world_state.sys_campaign.target_cycles), world_state.sys_campaign.target_cycles, spd_txt]
 	else:
 		_clock_lbl.text = "SEED #%d · %.0fs · %s" % [world_state.scenario_seed, world_state.clock.sim_elapsed_seconds, spd_txt]
 
@@ -1225,7 +1303,7 @@ func _refresh_visuals(delta: float) -> void:
 		var top_y := (_top_bar.offset_bottom + 8.0) if _top_bar != null else 68.0
 		var bot_y := (vp.y - (SiloUITheme.btn_h(40.0) + 34.0))
 		var safe := Rect2(left_x, top_y, maxf(200.0, right_x - left_x), maxf(160.0, bot_y - top_y))
-		var blocking := (_workbench_modal != null and _workbench_modal.visible) or (_pause_menu != null and _pause_menu.visible)
+		var blocking := (_workbench_modal != null and _workbench_modal.visible) or (_pause_menu != null and _pause_menu.visible) or (_outcome_modal != null and _outcome_modal.visible)
 		var avoid := _directive_card.get_global_rect() if (_directive_card != null and _directive_card.visible) else Rect2()
 		if _tutorial_overlay != null and _tutorial_overlay.visible:
 			avoid = _tutorial_overlay.get_card_rect()
@@ -1307,7 +1385,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ke.keycode == KEY_F6:
 			_apply_lens("heat")
 
-	if _workbench_modal.visible or (_pause_menu != null and _pause_menu.visible):
+	if _workbench_modal.visible or (_pause_menu != null and _pause_menu.visible) or (_outcome_modal != null and _outcome_modal.visible):
 		return
 
 	if event is InputEventMouseMotion:
@@ -1324,9 +1402,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_left_pressed = true
 				_left_press_pos = mb.position
 			else:
-				if _left_pressed and mb.position.distance_to(_left_press_pos) < 16.0 and not _camera.is_gesture_active():
+				if _left_pressed and mb.position.distance_to(_left_press_pos) < 12.0 and not _camera.is_gesture_active():
 					_handle_world_click(_screen_to_world(mb.position))
-				elif _left_pressed and mb.position.distance_to(_left_press_pos) >= 16.0:
+				elif _left_pressed and (_camera.is_gesture_active() or mb.position.distance_to(_left_press_pos) >= 12.0):
 					_tutorial_camera_interacted = true
 				_left_pressed = false
 

@@ -1,22 +1,46 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-10 — Interactive 3-Act Teaching Tutorial ("First Shift") (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
-NEXT SPRINT:   Owner Playtest Review, PR Chain Consolidation & Optional Signed Release Cuts
-BRANCH:        feat/v3-10-interactive-tutorial (stacked on feat/v3-9-ux-clarity-polish 4fe32dd / PR #18 -> PR #17 -> PR #16 -> PR #15)
+ACTIVE SPRINT: V3-11 — Core Bug Sweep, Desktop Controls, Multi-Fault Visibility & Campaign Outcome Closure (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
+NEXT SPRINT:   V3-12 — Tactical Engineering Tension, Timed Work & Real Resource Scarcity (pending owner review of V3-11 / improvement roadmap)
+BRANCH:        feat/v3-11-bugs-controls-closure (stacked on feat/v3-10-interactive-tutorial 1fc4641 / PR #19 -> PR #18)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-10 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,091 passed, 0 failed across 25 suites (+67 V3-10 Interactive 3-Act Tutorial tests; 0 script errors)
-AUTO UAT:      144 passed, 0 failed across S0-S9 + V3-1..V3-10 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
-50-YR SOAK:    20 / 20 full 600-cycle (50-year) seeds PASSED on V3-8 baseline (`builds/soak_v3_8_report.txt`; zero sim physics changes)
-ANDROID APK:   Skipped per owner preference until requested
-PERF:          1,200-dweller step_fixed(0.20) = 1.117 ms (legacy) / 1.290 ms (31R systemic, < 2.500 ms); Live Vulkan: 102.5/104.7 FPS Desktop/Touch 1.4x
-SIGN-OFF:      All Automated V3-0..V3-10 Gates PASSED — Stacked PR Ready for Owner Playtest Sign-Off
+ART QUOTA:     V3-11 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,129 passed, 0 failed across 26 suites (+38 V3-11 tests; 0 script errors)
+AUTO UAT:      148 passed, 0 failed across S0-S9 + V3-1..V3-11 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
+50-YR SOAK:    10 / 10 systemic 600-cycle (50-year) seeds PASSED on V3-11 (`builds/soak_v3_11_report.txt`; 100% conservation, bounded archives)
+ANDROID APK:   Skipped per owner preference until requested (`--verify-only` full 6-stage gate PASSED)
+PERF:          1,200-dweller step_fixed(0.20) = 1.211–1.216 ms (legacy) / 1.723–1.775 ms (31R systemic, < 2.500 ms); Live Vulkan: 91.8/90.3 FPS Systemic Desktop/Touch 1.4x
+SIGN-OFF:      All Automated V3-0..V3-11 Gates PASSED — Stacked Branch Ready for Owner Playtest Sign-Off
 ```
 
 ---
 
-## Completed Sprint: `V3-10` — Interactive 3-Act Teaching Tutorial ("First Shift") *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPENED FOR OWNER REVIEW)*
+## Completed Sprint: `V3-11` — Core Bug Sweep, Desktop Controls, Multi-Fault Visibility & Campaign Outcome Closure *(AUTOMATED GATES & LIVE VULKAN QA PASSED)*
+
+### Completed Deliverables
+- [x] **Quartermaster Reserve Quota & Knowledge Parity (`BUG-01`, `BUG-08`):**
+  - Fixed `"quota"` vs `"qty"` mismatch between `QuartermasterPanelBuilder` and `WorldState._handle_qm_set_reserve_quota`, tracked all 6 reserve quotas inside `RoleSlicePanel._last_refresh_key`, synced `ROLE_QM` views in Observer/QM mode with live `breaker_tripped` / `breaker_closed` / `isolated` flags, updated `DataNetworkSim._last_state_sig` for `COMP_DEGRADED`, expanded Informant intel with thermal/water fields, and calibrated `record_visual_inspection()` audit detection to `< 55%` (`DEGRADED_HEALTH_THRESHOLD`).
+- [x] **Systemic Outcome Modal, Endless Continuation & Standing Neglect Failure (`BUG-02`, `BUG-07`):**
+  - Built `SystemicOutcomeModal` (`src/ui/systemic_outcome_modal.gd`) mounted in `VerticalSliceStage` on campaign completion (`OUTCOME_VICTORY`, `OUTCOME_COLLAPSE`, `OUTCOME_PURGED`, `OUTCOME_DISMISSED`), displaying Watch Debrief, Survival Grade (`S`–`F` with terminal defeat always scoring `GRADE F` in `SurvivalReport`), `CONTINUE INTO ENDLESS MODE`, `REPLAY SCENARIO`, `SWITCH ROLE`, and `RETURN TO TITLE`.
+  - Fixed `WorldState.CMD_CONTINUE_ENDLESS` missing `register_permission()` + `sys_campaign.continue_endless()` routing, added Endless calendar display in the Top Bar & `PauseMenuOverlay`, replaced stale `systemic_campaign.gd` restart copy, and added Engineer unaddressed-outage standing decay + Quartermaster standing dismissal criteria.
+- [x] **Desktop Left-Mouse Drag Camera Panning (`BUG-04`):**
+  - Enabled Left-Mouse Drag cutaway panning (`>= 12 px` drag threshold with immediate first-swipe delta response and zero conflict with `< 12 px` room/equipment selection clicks) in `CutawayCamera` and `VerticalSliceStage`.
+- [x] **Multi-Fault `OPS`/Cutaway Pin Visibility, Recurring IT AI & Causal Provenance (`BUG-03`, `BUG-05`, `BUG-06`):**
+  - Added `WorldState.get_prioritized_fault_targets()`, surfaced simultaneous faults (up to `3` grouped machine cards in Chief Engineer & Head of IT `OPS`, and up to `3` live disclosure pins + `2` blind-spot bay pins in `CutawayHudOverlay`) strictly filtered through `get_role_view()`, and restored clean calm nominal status when healthy.
+  - Replaced `DeptAIController`'s permanent `it_advisory_sent` lock with per-machine `_it_advised_eq` tracking (pruned on repair >= `70%` and persisted in `Save v2`), and marked prior IT reports `"resolved"` once equipment recovers >= `55%`.
+  - Added dynamic `WorldState.find_active_comp_fault_causal_id()` replacing `:impeller_seal` hardcodes and scrubbed raw internal IDs from Informant, hot-swap arc-fault, and power-request alerts.
+- [x] **Headless Regression, 50-Year Systemic Soak, Live-Scene UAT & Live Vulkan Visual QA (`tests/simulation/test_v3_11_bugs_controls_closure.gd`, `tools/uat_runner.gd`, `builds/qa_v3_11/*.png`):**
+  - Added `38` `V3-11` tests (`1,129/1,129` across `26` suites) + `4` live-scene UAT suites (`148/148` PASS), verified `10/10` systemic 600-cycle (50-year) soak seeds, ran live Vulkan `1,200`-dweller profiler (`PROFILE_RESULT: PASS`), passed `./tools/release_sprint.sh v0.19.0-v3-11 --verify-only`, and visually inspected `builds/qa_v3_11/01..04*.png`.
+
+### Verification Split & Known Issues
+- **Automated Regression, 10-Seed 50-Year Systemic Soak, Vulkan `1,200`-Dweller Profiler, Art/Blueprint Validation, Visual QA, `--verify-only` Gate & Live-Scene UAT:** **PASSED** (`1,129/1,129` tests, `148/148` UAT, `10/10` 600-cycle systemic soak seeds, `91.8/90.3 FPS` systemic `1,200` dwellers, `1.723–1.775 ms` systemic sim step, `0` script errors, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off:** **QUEUED FOR OWNER PLAYTEST** (with next gameplay depth sprints `V3-12`–`V3-15` planned in conversation artifact).
+
+---
+
+## Completed Sprint: `V3-10` — Interactive 3-Act Teaching Tutorial ("First Shift") *(AUTOMATED GATES & LIVE VULKAN QA PASSED — commit `1fc4641`, PR `#19`)*
 
 ### Completed Deliverables
 - [x] **SceneTree-Free 14-Step, 3-Act `TutorialDirector` (`src/sim/ops/tutorial_director.gd`):**

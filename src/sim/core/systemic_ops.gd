@@ -68,6 +68,7 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 		if roll < HOT_SWAP_ARC_RISK:
 			arc_fault = true
 			tripped_upstream = _trip_upstream_breaker(ws, eq_id)
+			var brk_label := str(ws.equipment.get_instance(tripped_upstream).get("name", "upstream breaker")) if not tripped_upstream.is_empty() else "upstream breaker"
 			ws.eng_standing = clampf(ws.eng_standing - 10.0, 0.0, 100.0)
 			ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + 6.0, 0.0, 100.0)
 			ws.causal_log.emit_event(
@@ -78,14 +79,14 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 				str(inst["room_id"]),
 				eq_id,
 				"HOT-SWAP ARC FAULT: %s" % str(inst["name"]),
-				"Live swap arced across bus (upstream %s tripped; technician shaken)." % (tripped_upstream if not tripped_upstream.is_empty() else "circuit"),
+				"Live swap arced across bus (%s tripped; technician shaken)." % brk_label,
 				ws.causal_log.get_active_id("comp_failed:%s:%s" % [eq_id, comp_id])
 			)
 			ws.shadow_ops.push_alert(
 				ws.clock.format_label(),
 				"crit",
 				"ARC FAULT DURING HOT-SWAP",
-				"Live repair on %s arced and tripped %s! Engage Safe Lockout next time." % [str(inst["name"]), tripped_upstream if not tripped_upstream.is_empty() else "line"],
+				"Live repair on %s arced and tripped %s! Engage Safe Lockout next time." % [str(inst["name"]), brk_label],
 				str(inst["room_id"])
 			)
 
@@ -109,6 +110,8 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 		)
 	else:
 		ws.equipment.repair_component(eq_id, comp_id)
+		if ws.equipment.get_worst_component_health(eq_id) >= EquipmentStore.DEGRADED_HEALTH_THRESHOLD:
+			ws.knowledge.mark_reports_resolved_for(eq_id)
 		ws.causal_log.resolve_dedup("comp_failed:%s:%s" % [eq_id, comp_id])
 		ws.causal_log.emit_event(
 			ws.clock.sim_elapsed_seconds,
@@ -217,7 +220,7 @@ static func handle_query_informant(ws: WorldState, p: Dictionary) -> bool:
 	ws.shadow_ops.push_alert(
 		ws.clock.format_label(),
 		"info",
-		"INFORMANT REPORT: %s" % rid.to_upper(),
+		"INFORMANT REPORT: %s" % str(ws.rooms[rid]["name"]).to_upper(),
 		str(intel.get("summary", "")),
 		rid
 	)
@@ -232,7 +235,7 @@ static func handle_file_it_disclosure(ws: WorldState, p: Dictionary) -> bool:
 	var divert_eq := str(p.get("divert_eq_id", ""))
 	if not ws.equipment.instances.has(eq_id):
 		return false
-	var parent_evt := ws.causal_log.get_active_id("comp_failed:%s:impeller_seal" % eq_id)
+	var parent_evt := ws.find_active_comp_fault_causal_id(eq_id)
 	if parent_evt.is_empty():
 		var hab_rid := ws.resolve_room_tag("housing")
 		if not hab_rid.is_empty():
@@ -291,11 +294,12 @@ static func handle_request_eng_power(ws: WorldState, p: Dictionary) -> bool:
 	if not ws.blueprint_mode:
 		return false
 	var rid := str(p.get("room_id", ""))
+	var rname := str(ws.rooms.get(rid, {}).get("name", "Sub-Sector Trunk")) if not rid.is_empty() else "Sub-Sector Trunk"
 	ws.shadow_ops.push_alert(
 		ws.clock.format_label(),
 		"info",
 		"POWER REQUEST SENT TO ENGINEERING",
-		"IT requested breaker restoration for %s." % (rid if not rid.is_empty() else "Sub-Sector Trunk"),
+		"IT requested breaker restoration for %s." % rname,
 		rid
 	)
 	return true
@@ -408,7 +412,7 @@ static func track_causal_events(ws: WorldState) -> void:
 				if parent_air.is_empty():
 					var primary_eq := ws.get_primary_fault_target()
 					if not primary_eq.is_empty():
-						parent_air = ws.causal_log.get_active_id("comp_failed:%s:impeller_seal" % primary_eq)
+						parent_air = ws.find_active_comp_fault_causal_id(primary_eq)
 			ws.causal_log.emit_event(
 				sim_t, clbl, "room_air_drop", "crit" if air < 65.0 else "warn",
 				rid, "",

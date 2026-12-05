@@ -149,7 +149,18 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	if not enabled or outcome != OUTCOME_ACTIVE:
 		return
 
-	# 3. Crisis & Win/Loss evaluation across the 30-cycle campaign
+	# 3. Crisis, departmental standing neglect & Win/Loss evaluation across the 30-cycle campaign
+	if ws.active_role_id == KnowledgeStore.ROLE_ENG:
+		var has_unaddressed := (not ws.power_net.tripped_breakers.is_empty()) or (ws.atmosphere.avg_air_quality_pct < 70.0) or (
+			ws.fluid_net.has_water_network and (ws.fluid_net.active_leak_count > 0 or ws.fluid_net.avg_water_pressure_pct < 50.0)
+		)
+		if has_unaddressed:
+			var pen := 0.35 if ws.atmosphere.avg_air_quality_pct < 55.0 else 0.18
+			ws.eng_standing = maxf(0.0, ws.eng_standing - pen * sim_dt)
+	elif ws.active_role_id == KnowledgeStore.ROLE_QM and ws.quartermaster != null:
+		if (not ws.quartermaster.get_open_requisitions(ws).is_empty()) and (ws.atmosphere.avg_air_quality_pct < 72.0 or ws.habitat.rations_pct < 35.0):
+			ws.quartermaster.qm_standing = maxf(0.0, ws.quartermaster.qm_standing - 0.20 * sim_dt)
+
 	if ws.atmosphere.avg_air_quality_pct < 20.0:
 		low_air_collapse_s += sim_dt
 	else:
@@ -164,6 +175,9 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	elif ws.active_role_id == KnowledgeStore.ROLE_ENG and ws.eng_standing <= 5.0:
 		outcome = OUTCOME_DISMISSED
 		outcome_reason = "Engineering standing collapsed — Chief Engineer dismissed from duty."
+	elif ws.active_role_id == KnowledgeStore.ROLE_QM and ws.quartermaster != null and ws.quartermaster.qm_standing <= 5.0:
+		outcome = OUTCOME_DISMISSED
+		outcome_reason = "Quartermaster standing collapsed — supply reserves and ration logistics failed."
 	elif not endless_continued and ws.clock.total_cycles >= target_cycles:
 		outcome = OUTCOME_VICTORY
 		outcome_reason = "Completed %d Watch Cycles on %s with live infrastructure intact!" % [target_cycles, ws.silo_name]
@@ -178,7 +192,7 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 	if outcome == OUTCOME_VICTORY:
 		return {
 			"headline": "CAMPAIGN COMPLETE — %d WATCH CYCLES SURVIVED!" % target_cycles,
-			"next_step": "You stabilized %s across all three Acts. Keep playing or switch roles to replay the same crisis." % ws.silo_name,
+			"next_step": "You stabilized %s across all three Acts. Continue into Endless Mode or switch roles to replay the same crisis." % ws.silo_name,
 			"focus_room_id": "",
 			"focus_eq_id": "",
 			"severity": "ok",
@@ -186,7 +200,7 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 	if outcome != OUTCOME_ACTIVE:
 		return {
 			"headline": "WATCH FAILED — %s" % outcome.to_upper(),
-			"next_step": outcome_reason + " Click a role button at the top to restart.",
+			"next_step": outcome_reason + " Open MENU [ESC] or use the Watch Summary actions to Replay or Switch Role.",
 			"focus_room_id": "",
 			"focus_eq_id": "",
 			"severity": "crit",

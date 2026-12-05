@@ -83,6 +83,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_9()
 	# V3-10 UAT suite runs the full 3-Act Interactive Teaching Tutorial live across Sub-Sector 06 (Engineer & IT) and Hydro-Thermal Depot 07 (Quartermaster)!
 	await _run_uat_v3_10()
+	# V3-11 UAT suite verifies QM Reserve Quota live UI, Left-Drag pan, Multi-Fault Cutaway Pins & Systemic Outcome / Endless Modal!
+	await _run_uat_v3_11()
 	_finish(report_path)
 
 
@@ -2237,6 +2239,109 @@ func _run_uat_v3_10() -> void:
 			fr.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TutorialDirector.PREFS_PATH))
+
+
+func _run_uat_v3_11() -> void:
+	_log("\n--- UAT SUITE V3-11: QM QUOTAS, LEFT-DRAG PAN, MULTI-FAULT PINS & OUTCOME MODAL ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-11-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Quartermaster live Reserve Quota '+' UI button actually updates reserve_quotas above 2
+	sl.start_role_scenario(KnowledgeStore.ROLE_QM, 7070, "res://data/scenarios/hydro_thermal_07.json")
+	await process_frame
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_SYSTEMS)
+	await process_frame
+	var inc_btns: Array[Button] = []
+	_collect_btns_exact(sl._role_panel._sys_controls_box, "+", inc_btns)
+	var seal_before := int(sl.world_state.quartermaster.reserve_quotas["part_seal"])
+	if inc_btns.size() >= 1:
+		inc_btns[0].pressed.emit()
+	await process_frame
+	var seal_after := int(sl.world_state.quartermaster.reserve_quotas["part_seal"])
+	_check(
+		inc_btns.size() >= 3 and seal_after == seal_before + 1,
+		"V3-11-QMQuotaUI",
+		"Quartermaster UI '+' button advances part_seal quota cleanly (%d -> %d)" % [seal_before, seal_after]
+	)
+
+	# 2. Multi-fault Engineer OPS & IT Cutaway Pins
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 9001, VerticalSliceStage.SCENARIO_SILO_09)
+	sl.world_state.equipment.inject_component_health("eq_scrubber_l08", "impeller_seal", 18.0)
+	sl._process(0.20)
+	sl._process(0.20)
+	await process_frame
+	var wb_btns: Array[Button] = []
+	_collect_btns_substr(sl._role_panel._ops_urgent_box, "WORKBENCH", wb_btns)
+	_check(
+		wb_btns.size() >= 2,
+		"V3-11-MultiFaultOPS",
+		"Chief Engineer OPS tab surfaces simultaneous workbench actions (%d cards)" % wb_btns.size()
+	)
+
+	# 3. Systemic Victory Outcome Modal + Endless Mode Continuation + Touch/Font Audit
+	sl.world_state.clock.total_cycles = sl.world_state.sys_campaign.target_cycles
+	sl.world_state.sys_campaign.outcome = SystemicCampaign.OUTCOME_ACTIVE
+	sl._process(0.20)
+	await process_frame
+	var modal_up := sl._outcome_modal != null and sl._outcome_modal.visible and sl._outcome_modal._endless_btn.visible
+	var mstats := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	if sl._outcome_modal != null:
+		_audit_ui_fonts(sl._outcome_modal, mstats)
+		sl._outcome_modal._endless_btn.pressed.emit()
+	await process_frame
+	var endless_ok := sl.world_state.sys_campaign.endless_continued and sl.world_state.sys_campaign.outcome == SystemicCampaign.OUTCOME_ACTIVE and (not sl._outcome_modal.visible) and sl._clock_lbl.text.find("ENDLESS") != -1
+	_check(
+		modal_up and endless_ok and int(mstats["min_font"]) >= 12 and (mstats["bad"] as Array).is_empty(),
+		"V3-11-OutcomeEndlessModal",
+		"Victory opens SystemicOutcomeModal (min_font=%dpx) & CONTINUE INTO ENDLESS resumes watch cleanly" % int(mstats["min_font"])
+	)
+
+	# 4. Left-Mouse Drag camera panning check
+	var pre_pan := sl._camera.target_position
+	var p_dn := InputEventMouseButton.new()
+	p_dn.button_index = MOUSE_BUTTON_LEFT
+	p_dn.pressed = true
+	p_dn.position = Vector2(500.0, 400.0)
+	sl._camera._unhandled_input(p_dn)
+	var m_mv := InputEventMouseMotion.new()
+	m_mv.position = Vector2(620.0, 480.0)
+	sl._camera._unhandled_input(m_mv)
+	var p_up := InputEventMouseButton.new()
+	p_up.button_index = MOUSE_BUTTON_LEFT
+	p_up.pressed = false
+	p_up.position = Vector2(620.0, 480.0)
+	sl._camera._unhandled_input(p_up)
+	_check(
+		sl._camera.target_position.distance_to(pre_pan) > 40.0,
+		"V3-11-LeftDragPan",
+		"Desktop Left-Mouse Drag pans CutawayCamera cleanly across world bounds"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+static func _collect_btns_exact(node: Node, txt: String, out: Array[Button]) -> void:
+	if node == null:
+		return
+	if node is Button and (node as Button).text == txt:
+		out.append(node as Button)
+	for ch in node.get_children():
+		_collect_btns_exact(ch, txt, out)
+
+
+static func _collect_btns_substr(node: Node, sub: String, out: Array[Button]) -> void:
+	if node == null:
+		return
+	if node is Button and (node as Button).text.find(sub) != -1:
+		out.append(node as Button)
+	for ch in node.get_children():
+		_collect_btns_substr(ch, sub, out)
 
 
 func _count_textured_rects(node: Node) -> int:
