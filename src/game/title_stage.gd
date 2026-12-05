@@ -8,6 +8,8 @@ extends Node2D
 const SIM_CONFIG_PATH := "res://data/sim_config.json"
 const BALANCE_CONFIG_PATH := "res://data/balance_config.json"
 
+static var pending_open_picker: bool = false
+
 var world_state: WorldState
 var catalog: EquipmentCatalog
 var scenario_picker: ScenarioRolePicker
@@ -26,6 +28,7 @@ var _camera: Camera2D
 
 var _ui_layer: CanvasLayer
 var _continue_btn: Button
+var _tutorial_btn: Button
 var _play_btn: Button
 var _scenarios_btn: Button
 var _architect_btn: Button
@@ -65,6 +68,9 @@ func _ready() -> void:
 	_save_meta = peek_saved_slice_metadata(VerticalSliceStage.SLICE_SAVE_PATH)
 	_build_ui()
 	_refresh_backdrop_visuals()
+	if pending_open_picker:
+		pending_open_picker = false
+		call_deferred("open_scenarios_picker")
 
 
 func _exit_tree() -> void:
@@ -187,7 +193,17 @@ func _build_ui() -> void:
 	_continue_btn.pressed.connect(continue_saved_game)
 	mv.add_child(_continue_btn)
 
-	# 2. Primary CTA: PLAY SILO-09 CAMPAIGN
+	# 2. Interactive Guided Tutorial (highlighted for new players!)
+	var td := TutorialDirector.new()
+	td.load_prefs()
+	var tut_lbl := "REPLAY GUIDED TUTORIAL (5 MIN)" if td.completed else "PLAY GUIDED TUTORIAL (NEW PLAYERS)"
+	_tutorial_btn = SiloUITheme.make_btn(tut_lbl, SiloUITheme.COL_OK, 50.0, SiloUITheme.FS_CARD, "Learn SILO v2 hands-on in 5 minutes: cutaway lenses, Zero-Lift Spine hauls, Safe Lockout repair, IT Blind Spots & Quartermaster Supply.", "habitat")
+	_tutorial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tutorial_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_tutorial_btn.pressed.connect(start_guided_tutorial)
+	mv.add_child(_tutorial_btn)
+
+	# 3. Primary CTA: PLAY SILO-09 CAMPAIGN
 	_play_btn = SiloUITheme.make_btn("PLAY SILO-09 CAMPAIGN", SiloUITheme.COL_AMBER_HDR, 54.0, SiloUITheme.FS_H2, "Launch the flagship 10-level, 31-room SILO-09 30-Cycle Campaign as Chief Engineer.", "power")
 	_play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_play_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -312,7 +328,19 @@ func continue_saved_game() -> void:
 		get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
 
 
+func start_guided_tutorial() -> void:
+	VerticalSliceStage.pending_tutorial_mode = true
+	VerticalSliceStage.pending_load_save_path = ""
+	VerticalSliceStage.pending_fork_save_path = ""
+	VerticalSliceStage.pending_observer_checkpoint_path = ""
+	VerticalSliceStage.pending_scenario_path = TutorialDirector.SCENARIO_ACT1
+	VerticalSliceStage.pending_role_id = KnowledgeStore.ROLE_ENG
+	if get_tree() != null:
+		get_tree().change_scene_to_file("res://src/game/vertical_slice_stage.tscn")
+
+
 func play_flagship_campaign() -> void:
+	VerticalSliceStage.pending_tutorial_mode = false
 	_launch_systemic(VerticalSliceStage.SCENARIO_SILO_09, KnowledgeStore.ROLE_ENG)
 
 
@@ -336,6 +364,7 @@ func _on_picker_launch(scenario_path: String, role_id: String) -> void:
 
 
 func _launch_systemic(scenario_path: String, role_id: String) -> void:
+	VerticalSliceStage.pending_tutorial_mode = false
 	VerticalSliceStage.pending_load_save_path = ""
 	VerticalSliceStage.pending_fork_save_path = ""
 	VerticalSliceStage.pending_observer_checkpoint_path = ""

@@ -18,6 +18,7 @@ static var pending_role_id: String = ""
 static var pending_fork_save_path: String = ""
 static var pending_observer_checkpoint_path: String = ""
 static var pending_load_save_path: String = ""
+static var pending_tutorial_mode: bool = false
 
 var world_state: WorldState
 var catalog: EquipmentCatalog
@@ -71,7 +72,9 @@ var _level_rail: VBoxContainer
 var _lens_panel: PanelContainer
 var _role_panel: RoleSlicePanel
 var _workbench_modal: EquipmentWorkbenchModal
+var _tutorial_overlay: TutorialOverlay
 var _pause_menu: PauseMenuOverlay
+var tutorial_director: TutorialDirector
 var onboarding_hints: OnboardingHints
 var _hints_toggle_btn: Button
 
@@ -83,6 +86,8 @@ var _hovered_eq_id: String = ""
 var _hovered_room_id: String = ""
 var _mouse_screen_pos: Vector2 = Vector2(-999.0, -999.0)
 var _last_trace_count: int = 0
+var _tutorial_camera_interacted: bool = false
+var _in_tutorial_transition: bool = false
 
 
 func _ready() -> void:
@@ -91,6 +96,8 @@ func _ready() -> void:
 	catalog = EquipmentCatalog.load_from_file()
 	onboarding_hints = OnboardingHints.new()
 	onboarding_hints.load_prefs()
+	tutorial_director = TutorialDirector.new()
+	tutorial_director.load_prefs()
 	_light_tex = CutawayLayoutBuilder.create_radial_light_texture()
 	_unshaded_add_mat = CutawayLayoutBuilder.create_unshaded_add_material()
 
@@ -118,18 +125,22 @@ func _ready() -> void:
 
 	_build_ui()
 
+	var launch_tut := pending_tutorial_mode
 	var launch_load := pending_load_save_path
 	var launch_fork := pending_fork_save_path
 	var launch_obs_cp := pending_observer_checkpoint_path
 	var launch_sc := pending_scenario_path if not pending_scenario_path.is_empty() else SCENARIO_SUBSECTOR_06
 	var launch_role := pending_role_id
+	pending_tutorial_mode = false
 	pending_load_save_path = ""
 	pending_fork_save_path = ""
 	pending_observer_checkpoint_path = ""
 	pending_scenario_path = ""
 	pending_role_id = ""
 
-	if not launch_load.is_empty() and FileAccess.file_exists(launch_load):
+	if launch_tut:
+		start_guided_tutorial(1)
+	elif not launch_load.is_empty() and FileAccess.file_exists(launch_load):
 		world_state = WorldState.new(9001)
 		if not load_slice_snapshot(launch_load):
 			start_role_scenario(KnowledgeStore.ROLE_ENG, -1, SCENARIO_SILO_09)
@@ -167,6 +178,8 @@ func enter_from_fork_snapshot(save_path: String, observer_cp_path: String = "", 
 	var bp_id := str(world_state.active_blueprint.get("blueprint_id", ""))
 	active_scenario_path = _find_scenario_for_blueprint(bp_id)
 	_last_trace_count = 0
+	if _cutaway_hud != null:
+		_cutaway_hud.clear_effects()
 	if _directive_card != null:
 		_directive_card.set_collapsed(false)
 	_rebuild_cutaway(true)
@@ -206,6 +219,10 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 		_workbench_modal.close_workbench()
 	if _pause_menu != null and _pause_menu.visible:
 		_pause_menu.visible = false
+	if not _in_tutorial_transition and tutorial_director != null and tutorial_director.active:
+		tutorial_director.stop_tutorial()
+		if _tutorial_overlay != null:
+			_tutorial_overlay.visible = false
 	if world_state != null:
 		world_state.dispose()
 
@@ -221,6 +238,8 @@ func start_role_scenario(role_id: String, seed_val: int = -1, scenario_path: Str
 	world_state = WorldState.new(use_seed)
 	var res := world_state.load_scenario(active_scenario_path, role_id, use_seed, _sim_cfg, _bal_cfg)
 	_last_trace_count = 0
+	if _cutaway_hud != null:
+		_cutaway_hud.clear_effects()
 	if _directive_card != null:
 		_directive_card.set_collapsed(false)
 	_rebuild_cutaway(true)
@@ -358,6 +377,162 @@ func open_equipment_workbench(eq_id: String) -> void:
 	if _workbench_modal != null and world_state.equipment.instances.has(eq_id):
 		selected_eq_id = eq_id
 		_workbench_modal.open_for_equipment(world_state, eq_id)
+		_evaluate_tutorial_live()
+
+
+func start_guided_tutorial(start_act: int = 1) -> void:
+	## Launches the interactive 3-Act teaching tutorial (Chief Engineer -> Head of IT -> Quartermaster).
+	if tutorial_director == null:
+		tutorial_director = TutorialDirector.new()
+	var step := tutorial_director.start_tutorial(start_act)
+	_apply_tutorial_step(step, true)
+
+
+func exit_guided_tutorial() -> void:
+	if tutorial_director != null:
+		tutorial_director.stop_tutorial()
+	if _tutorial_overlay != null:
+		_tutorial_overlay.visible = false
+	_refresh_guide_banner()
+
+
+func _on_tutorial_manual_advance() -> void:
+	if tutorial_director == null or not tutorial_director.active:
+		return
+	var res := tutorial_director.advance_step("STEP COMPLETED")
+	if bool(res.get("advanced", false)):
+		_apply_tutorial_step(res["step"], bool(res.get("needs_scene_reload", false)))
+		var cel := tutorial_director.consume_celebration()
+		if not cel.is_empty() and _tutorial_overlay != null:
+			_tutorial_overlay.show_celebration(cel)
+
+
+func _on_tutorial_jump_act(act_num: int) -> void:
+	if tutorial_director == null or not tutorial_director.active:
+		return
+	if _tutorial_overlay != null:
+		_tutorial_overlay.clear_celebration()
+	var res := tutorial_director.jump_to_act(act_num)
+	_apply_tutorial_step(res["step"], bool(res.get("needs_scene_reload", false)))
+
+
+func _apply_tutorial_step(step: Dictionary, reload_scene: bool) -> void:
+	if step.is_empty():
+		return
+	_tutorial_camera_interacted = false
+	if reload_scene:
+		_in_tutorial_transition = true
+		var sc_p := str(step.get("scenario", TutorialDirector.SCENARIO_ACT1))
+		var r_id := str(step.get("role", KnowledgeStore.ROLE_ENG))
+		var sd := int(step.get("seed", 6001))
+		start_role_scenario(r_id, sd, sc_p)
+		_in_tutorial_transition = false
+	if tutorial_director != null:
+		tutorial_director.on_step_entered(world_state, active_lens)
+	if _role_panel != null:
+		_role_panel.visible = true
+		var sid := str(step.get("id", ""))
+		if sid in ["tut_send_porter", "tut_open_workbench", "tut_it_blindspot", "tut_it_disclosure", "tut_qm_supply"]:
+			_role_panel.set_active_tab(RoleSlicePanel.TAB_OPS)
+	_refresh_guide_banner()
+	if _tutorial_overlay != null:
+		_tutorial_overlay.refresh_step(tutorial_director, _tutorial_live_progress_suffix())
+
+
+func _evaluate_tutorial_live() -> void:
+	if tutorial_director == null or not tutorial_director.active or world_state == null:
+		return
+	var ui_ctx := {
+		"active_lens": active_lens,
+		"workbench_open": _workbench_modal != null and _workbench_modal.visible,
+		"active_tab": _role_panel.active_tab if _role_panel != null else "",
+		"camera_interacted": _tutorial_camera_interacted,
+	}
+	var res := tutorial_director.evaluate_live(world_state, ui_ctx)
+	if bool(res.get("advanced", false)):
+		var cel := tutorial_director.consume_celebration()
+		if _tutorial_overlay != null and not cel.is_empty():
+			_tutorial_overlay.show_celebration(cel)
+		if _cutaway_hud != null and not cel.is_empty():
+			_cutaway_hud.spawn_floater(_outer_rect.get_center(), cel, SiloUITheme.COL_OK)
+		_apply_tutorial_step(res["step"], bool(res.get("needs_scene_reload", false)))
+	elif _tutorial_overlay != null:
+		_tutorial_overlay.refresh_step(tutorial_director, _tutorial_live_progress_suffix())
+
+
+func _tutorial_live_progress_suffix() -> String:
+	if tutorial_director == null or not tutorial_director.active or world_state == null:
+		return ""
+	var sid := str(tutorial_director.get_current_step().get("id", ""))
+	if sid == "tut_wait_delivery":
+		var jobs := world_state.logistics.get_active_jobs()
+		if not jobs.is_empty():
+			var wid := int(jobs[0].get("worker_id", -1))
+			if wid >= 0 and wid < world_state.dwellers.count:
+				var pct := int(round(clampf(world_state.dwellers.travel_progress[wid], 0.0, 1.0) * 100.0))
+				return "Live: %s carrying Impeller Seal down the Spine (%d%%)" % [world_state.dwellers.names[wid], pct]
+		return "Live: Porter picking up Impeller Seal from L02 Supply Bay..."
+	return ""
+
+
+func _resolve_tutorial_spotlight_rect() -> Rect2:
+	if tutorial_director == null or not tutorial_director.active:
+		return Rect2()
+	var step := tutorial_director.get_current_step()
+	var key := str(step.get("spotlight", ""))
+	if key.is_empty():
+		return Rect2()
+	match key:
+		"cutaway_fault_pin":
+			if _cutaway_hud != null:
+				for b in _cutaway_hud._pin_pool:
+					if (b as Button).visible:
+						return (b as Button).get_global_rect()
+			if _room_rect_map.has("r_scrubber_bay"):
+				var r: Rect2 = _room_rect_map["r_scrubber_bay"]
+				var xform := get_canvas_transform()
+				var p0 := xform * r.position
+				var p1 := xform * r.end
+				return Rect2(p0, p1 - p0)
+		"lens_air":
+			if _lens_btns.has("air"):
+				return (_lens_btns["air"] as Control).get_global_rect()
+		"ops_panel":
+			if _role_panel != null and _role_panel.visible:
+				if _role_panel.active_tab == RoleSlicePanel.TAB_OPS and _role_panel._ops_urgent_box != null:
+					var ur := _role_panel._ops_urgent_box.get_global_rect()
+					if ur.size.y > 10.0:
+						return ur
+				elif _role_panel._tab_btns.has(RoleSlicePanel.TAB_OPS):
+					return (_role_panel._tab_btns[RoleSlicePanel.TAB_OPS] as Control).get_global_rect()
+		"speed_controls":
+			if _speed_btns.has(2) and _speed_btns.has(4):
+				var r2 := (_speed_btns[2] as Control).get_global_rect()
+				var r4 := (_speed_btns[4] as Control).get_global_rect()
+				return r2.merge(r4)
+		"workbench_lockout":
+			if _workbench_modal != null and _workbench_modal.visible and _workbench_modal._lockout_btn != null:
+				return _workbench_modal._lockout_btn.get_global_rect()
+			if _role_panel != null and _role_panel._ops_urgent_box != null:
+				return _role_panel._ops_urgent_box.get_global_rect()
+		"workbench_components":
+			if _workbench_modal != null and _workbench_modal.visible and _workbench_modal._comp_box != null:
+				return _workbench_modal._comp_box.get_global_rect()
+		"workbench_lockout_or_ops":
+			var sc_iso := world_state != null and bool(world_state.equipment.get_instance("eq_scrubber_01").get("isolated", false))
+			if _workbench_modal != null and _workbench_modal.visible and sc_iso and _workbench_modal._lockout_btn != null:
+				return _workbench_modal._lockout_btn.get_global_rect()
+			if _role_panel != null and _role_panel._ops_urgent_box != null and _role_panel.active_tab == RoleSlicePanel.TAB_OPS:
+				return _role_panel._ops_urgent_box.get_global_rect()
+		"systems_tab":
+			if _role_panel != null and _role_panel.visible:
+				if _role_panel.active_tab != RoleSlicePanel.TAB_SYSTEMS and _role_panel._tab_btns.has(RoleSlicePanel.TAB_SYSTEMS):
+					return (_role_panel._tab_btns[RoleSlicePanel.TAB_SYSTEMS] as Control).get_global_rect()
+				if world_state != null and world_state.active_role_id == KnowledgeStore.ROLE_QM and _role_panel._sys_controls_box != null:
+					return _role_panel._sys_controls_box.get_global_rect()
+				if _role_panel._policy_box != null:
+					return _role_panel._policy_box.get_global_rect()
+	return Rect2()
 
 
 func close_equipment_workbench() -> void:
@@ -574,7 +749,32 @@ func _build_ui() -> void:
 	)
 	root.add_child(_workbench_modal)
 
-	# 7. Clean Diegetic Pause Operations Menu (topmost)
+	# 7. Interactive Teaching Tutorial Overlay & Live UI Spotlights (renders cleanly over Workbench without stealing clicks!)
+	_tutorial_overlay = TutorialOverlay.new()
+	_tutorial_overlay.name = "TutorialOverlay"
+	_tutorial_overlay.setup()
+	_tutorial_overlay.focus_room_requested.connect(func(rid: String) -> void:
+		_tutorial_camera_interacted = true
+		focus_room(rid)
+		_evaluate_tutorial_live()
+	)
+	_tutorial_overlay.next_step_requested.connect(_on_tutorial_manual_advance)
+	_tutorial_overlay.skip_step_requested.connect(_on_tutorial_manual_advance)
+	_tutorial_overlay.jump_act_requested.connect(_on_tutorial_jump_act)
+	_tutorial_overlay.exit_tutorial_requested.connect(exit_guided_tutorial)
+	_tutorial_overlay.launch_silo09_requested.connect(func() -> void:
+		exit_guided_tutorial()
+		start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
+	)
+	_tutorial_overlay.open_scenarios_requested.connect(func() -> void:
+		exit_guided_tutorial()
+		TitleStage.pending_open_picker = true
+		if get_tree() != null:
+			get_tree().change_scene_to_file("res://src/game/title_stage.tscn")
+	)
+	root.add_child(_tutorial_overlay)
+
+	# 8. Clean Diegetic Pause Operations Menu (topmost)
 	_pause_menu = PauseMenuOverlay.new()
 	_pause_menu.name = "PauseMenuOverlay"
 	_pause_menu.setup()
@@ -588,6 +788,7 @@ func _build_ui() -> void:
 		start_role_scenario(r_id, -1, sc_p)
 	)
 	_pause_menu.toggle_hints_requested.connect(_on_hints_toggle_pressed)
+	_pause_menu.start_tutorial_requested.connect(func() -> void: start_guided_tutorial(1))
 	_pause_menu.open_architect_requested.connect(func() -> void:
 		if get_tree() != null:
 			get_tree().change_scene_to_file("res://src/tools_runtime/silo_architect_stage.tscn")
@@ -630,6 +831,11 @@ func _refresh_guide_banner() -> void:
 		_hints_toggle_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.20) if onboarding_hints.enabled else Color(0.68, 0.72, 0.76, 1.0)
 	if _pause_menu != null and onboarding_hints != null:
 		_pause_menu.sync_state(onboarding_hints.enabled, FileAccess.file_exists(SLICE_SAVE_PATH))
+
+	# While Guided Tutorial is active, TutorialOverlay owns the top-left slot (NEVER two competing banners!)
+	if tutorial_director != null and tutorial_director.active:
+		_directive_card.visible = false
+		return
 
 	var obj := world_state.sys_campaign.get_guided_objective(world_state)
 	var hint: Dictionary = {}
@@ -805,6 +1011,7 @@ func _apply_lens(lens_id: String) -> void:
 		var b: Button = _lens_btns[lid]
 		var active := (str(lid) == lens_id) or (lens_id == "role_default" and ((str(lid) == "data" and is_it) or (str(lid) == "water" and is_qm and has_h2o) or (str(lid) == "power" and not is_it and not (is_qm and has_h2o))))
 		b.modulate = SiloUITheme.COL_INTEL.lightened(0.22) if active else Color(0.76, 0.80, 0.84, 1.0)
+	_evaluate_tutorial_live()
 
 
 func _find_scenario_for_blueprint(bp_id: String) -> String:
@@ -867,6 +1074,7 @@ func _dispatch_cmd(cmd_type: String, payload: Dictionary) -> void:
 	world_state.step_fixed(0.0)
 	_emit_action_floater(cmd_type, payload)
 	_refresh_visuals(0.0)
+	_evaluate_tutorial_live()
 	_refresh_guide_banner()
 	_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	if _workbench_modal.visible:
@@ -934,6 +1142,7 @@ func _process(delta: float) -> void:
 	_ui_accum += delta
 	if _ui_accum >= 0.25:
 		_ui_accum = 0.0
+		_evaluate_tutorial_live()
 		_refresh_guide_banner()
 		_role_panel.refresh(world_state, selected_eq_id, selected_room_id, false)
 		if _workbench_modal.visible:
@@ -1018,6 +1227,8 @@ func _refresh_visuals(delta: float) -> void:
 		var safe := Rect2(left_x, top_y, maxf(200.0, right_x - left_x), maxf(160.0, bot_y - top_y))
 		var blocking := (_workbench_modal != null and _workbench_modal.visible) or (_pause_menu != null and _pause_menu.visible)
 		var avoid := _directive_card.get_global_rect() if (_directive_card != null and _directive_card.visible) else Rect2()
+		if _tutorial_overlay != null and _tutorial_overlay.visible:
+			avoid = _tutorial_overlay.get_card_rect()
 		_cutaway_hud.update_overlay(
 			world_state,
 			get_canvas_transform(),
@@ -1031,6 +1242,20 @@ func _refresh_visuals(delta: float) -> void:
 			blocking,
 			delta
 		)
+
+	if _tutorial_overlay != null and tutorial_director != null and tutorial_director.active:
+		var spot := _resolve_tutorial_spotlight_rect()
+		var wb_open := _workbench_modal != null and _workbench_modal.visible
+		var pause_open := _pause_menu != null and _pause_menu.visible
+		_tutorial_overlay.visible = not pause_open
+		if not pause_open:
+			_tutorial_overlay.update_layout_and_spotlight(
+				delta,
+				_top_bar.offset_bottom if _top_bar != null else 62.0,
+				_level_rail != null and _level_rail.visible,
+				wb_open,
+				spot
+			)
 
 
 func _sync_door_locks() -> void:
@@ -1092,13 +1317,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_hovered_room_id = _pick_room_at(wp)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_tutorial_camera_interacted = true
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_left_pressed = true
 				_left_press_pos = mb.position
 			else:
 				if _left_pressed and mb.position.distance_to(_left_press_pos) < 16.0 and not _camera.is_gesture_active():
 					_handle_world_click(_screen_to_world(mb.position))
+				elif _left_pressed and mb.position.distance_to(_left_press_pos) >= 16.0:
+					_tutorial_camera_interacted = true
 				_left_pressed = false
 
 

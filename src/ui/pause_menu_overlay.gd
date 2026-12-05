@@ -9,6 +9,7 @@ signal save_requested()
 signal load_requested()
 signal switch_scenario_requested(scenario_path: String, role_id: String)
 signal toggle_hints_requested()
+signal start_tutorial_requested()
 signal open_architect_requested()
 signal return_to_title_requested()
 
@@ -108,6 +109,14 @@ func setup() -> void:
 	_hints_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hints_btn.pressed.connect(func() -> void: toggle_hints_requested.emit())
 	v.add_child(_hints_btn)
+
+	var b_tut := SiloUITheme.make_btn("PLAY GUIDED TUTORIAL (5 MIN)", SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_BODY, "Launch the interactive 3-Act teaching tutorial covering Engineer, Head of IT & Quartermaster.", "habitat")
+	b_tut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_tut.pressed.connect(func() -> void:
+		visible = false
+		start_tutorial_requested.emit()
+	)
+	v.add_child(b_tut)
 
 	var sep2 := HSeparator.new()
 	v.add_child(sep2)
