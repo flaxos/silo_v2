@@ -20,6 +20,10 @@ var ticket_01: Dictionary = {}
 var ticket_01_resolved: bool = false
 var last_resupply_cycle: int = 0
 var low_air_collapse_s: float = 0.0
+var low_water_collapse_s: float = 0.0
+var it_neglect_s: float = 0.0
+var last_it_action_sim_t: float = 0.0
+var _sandbox_air_warned: bool = false
 var foundry_parts_crafted: int = 0
 var foundry_idle_reason: String = ""
 var triggered_waves: Dictionary = {}
@@ -35,6 +39,10 @@ func configure(scenario_cfg: Dictionary, ws: WorldState) -> void:
 	ticket_01_resolved = false
 	last_resupply_cycle = ws.clock.total_cycles if ws != null else 0
 	low_air_collapse_s = 0.0
+	low_water_collapse_s = 0.0
+	it_neglect_s = 0.0
+	last_it_action_sim_t = ws.clock.sim_elapsed_seconds if ws != null else 0.0
+	_sandbox_air_warned = false
 	foundry_parts_crafted = 0
 	foundry_idle_reason = ""
 	triggered_waves.clear()
@@ -50,6 +58,10 @@ func reset() -> void:
 	ticket_01_resolved = false
 	last_resupply_cycle = 0
 	low_air_collapse_s = 0.0
+	low_water_collapse_s = 0.0
+	it_neglect_s = 0.0
+	last_it_action_sim_t = 0.0
+	_sandbox_air_warned = false
 	foundry_parts_crafted = 0
 	foundry_idle_reason = ""
 	triggered_waves.clear()
@@ -144,6 +156,22 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		_step_foundry_manufacturing(ws, cycles_passed, cur_cycle)
 
 	if not enabled or outcome != OUTCOME_ACTIVE:
+		if enabled == false and ws.blueprint_mode:
+			if ws.atmosphere.avg_air_quality_pct < 20.0:
+				low_air_collapse_s += sim_dt
+				if low_air_collapse_s >= 28.0 and not _sandbox_air_warned:
+					_sandbox_air_warned = true
+					ws.shadow_ops.push_alert(
+						ws.clock.format_label(),
+						"crit",
+						"LIFE-SUPPORT COLLAPSE WARNING (SANDBOX)",
+						"Avg Silo air dropped below 20%% for 28s — repair Scrubber / Pump relays now!",
+						""
+					)
+			else:
+				low_air_collapse_s = maxf(0.0, low_air_collapse_s - sim_dt * 0.5)
+				if ws.atmosphere.avg_air_quality_pct >= 45.0:
+					_sandbox_air_warned = false
 		return
 
 	if not endless_continued:
@@ -160,18 +188,46 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	elif ws.active_role_id == KnowledgeStore.ROLE_QM and ws.quartermaster != null:
 		if (not ws.quartermaster.get_open_requisitions(ws).is_empty()) and (ws.atmosphere.avg_air_quality_pct < 72.0 or ws.habitat.rations_pct < 35.0):
 			ws.quartermaster.qm_standing = maxf(0.0, ws.quartermaster.qm_standing - 0.20 * sim_dt)
+	elif ws.active_role_id == KnowledgeStore.ROLE_IT and not endless_continued:
+		var off_relays := ws.data_net.get_offline_relays(ws.equipment).size()
+		var unfiled_crit := false
+		for fid in ws.get_prioritized_fault_targets(3):
+			if ws.equipment.get_worst_component_health(fid) < 55.0 and not ws.knowledge.has_filed_report_for(fid):
+				unfiled_crit = true
+				break
+		var idle_dur := maxf(0.0, ws.clock.sim_elapsed_seconds - last_it_action_sim_t)
+		if (off_relays > 0 or unfiled_crit) and idle_dur >= 18.0:
+			it_neglect_s += sim_dt
+			if it_neglect_s >= 24.0:
+				ws.knowledge.eng_trust_in_it = maxf(0.0, ws.knowledge.eng_trust_in_it - 0.55 * sim_dt)
+				ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 0.35 * sim_dt, 0.0, 100.0)
+		else:
+			it_neglect_s = maxf(0.0, it_neglect_s - sim_dt * 1.5)
+			if off_relays == 0 and not unfiled_crit and ws.habitat.it_suspicion > 0.0:
+				ws.habitat.it_suspicion = maxf(0.0, ws.habitat.it_suspicion - 0.025 * sim_dt)
 
 	if ws.atmosphere.avg_air_quality_pct < 20.0:
 		low_air_collapse_s += sim_dt
 	else:
 		low_air_collapse_s = maxf(0.0, low_air_collapse_s - sim_dt * 0.5)
 
+	if ws.fluid_net.has_water_network and ws.fluid_net.avg_water_pressure_pct < 5.0 and (ticket_01_resolved or ws.clock.total_cycles >= 3):
+		low_water_collapse_s += sim_dt
+	else:
+		low_water_collapse_s = maxf(0.0, low_water_collapse_s - sim_dt * 0.5)
+
 	if low_air_collapse_s >= 28.0:
 		outcome = OUTCOME_COLLAPSE
 		outcome_reason = "Silo-wide air quality collapsed below survivable limits."
-	elif ws.active_role_id == KnowledgeStore.ROLE_IT and ws.habitat.it_suspicion >= 98.0:
+	elif not endless_continued and ws.fluid_net.has_water_network and low_water_collapse_s >= 180.0:
+		outcome = OUTCOME_COLLAPSE
+		outcome_reason = "Silo-wide water pressure collapsed below survivable distribution levels."
+	elif ws.active_role_id == KnowledgeStore.ROLE_IT and ws.habitat.it_suspicion >= 92.0:
 		outcome = OUTCOME_PURGED
-		outcome_reason = "Security & Council suspicion reached 98% — IT Core leadership purged."
+		outcome_reason = "Security & Council suspicion reached 92% — IT Core leadership purged."
+	elif ws.active_role_id == KnowledgeStore.ROLE_IT and ws.knowledge.eng_trust_in_it <= 12.0:
+		outcome = OUTCOME_DISMISSED
+		outcome_reason = "Engineering & Council revoked IT credentials after chronic misreporting or telemetry neglect."
 	elif ws.active_role_id == KnowledgeStore.ROLE_ENG and ws.eng_standing <= 5.0:
 		outcome = OUTCOME_DISMISSED
 		outcome_reason = "Engineering standing collapsed — Chief Engineer dismissed from duty."
@@ -181,6 +237,11 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	elif not endless_continued and ws.clock.total_cycles >= target_cycles:
 		outcome = OUTCOME_VICTORY
 		outcome_reason = "Completed %d Watch Cycles on %s with live infrastructure intact!" % [target_cycles, ws.silo_name]
+
+
+func record_it_action(sim_t: float) -> void:
+	last_it_action_sim_t = maxf(last_it_action_sim_t, sim_t)
+	it_neglect_s = maxf(0.0, it_neglect_s - 6.0)
 
 
 func get_guided_objective(ws: WorldState) -> Dictionary:
@@ -256,14 +317,37 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 		var sig := str(fault_view.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
 		var known := sig in [KnowledgeStore.SIG_LIVE, KnowledgeStore.SIG_INFORMANT]
 		if not fault_eq.is_empty() and not known:
-			var r_inst := ws.equipment.get_instance(relay_eq)
-			var r_name := str(r_inst.get("name", "Data Relay"))
-			var r_room := str(r_inst.get("room_id", fault_room))
+			var trace := ws.data_net.get_signal_trace(fault_eq, ws.equipment)
+			var fhop := str(trace.get("failed_at_eq_id", ""))
+			var freason := str(trace.get("reason", ""))
+			var target_hop := fhop if (not fhop.is_empty() and ws.equipment.instances.has(fhop)) else ""
+			if target_hop.is_empty() and freason != "no_route" and freason != "unpowered":
+				target_hop = relay_eq if not ws.data_net.is_equipment_online(relay_eq) else ""
+			if freason == "unpowered" and not target_hop.is_empty():
+				var ui_inst := ws.equipment.get_instance(target_hop)
+				return {
+					"headline": "STEP 1: %s UNPOWERED (%s)" % [str(ui_inst.get("name", "Data Relay")).to_upper(), fault_rname.to_upper()],
+					"next_step": "Electrical power to %s is off. Click ASK INFORMANT IN BAY or REQUEST ENG POWER in the right panel." % str(ui_inst.get("name", "Data Relay")),
+					"focus_room_id": str(ui_inst.get("room_id", fault_room)),
+					"focus_eq_id": target_hop,
+					"severity": "crit",
+				}
+			if not target_hop.is_empty():
+				var r_inst := ws.equipment.get_instance(target_hop)
+				var r_name := str(r_inst.get("name", "Data Relay"))
+				var r_room := str(r_inst.get("room_id", fault_room))
+				return {
+					"headline": "STEP 1: BLIND SPOT AT %s" % fault_rname.to_upper(),
+					"next_step": "Cameras & sensors are cut off. Click RESTORE %s (8 Compute) or ASK INFORMANT in the right panel to see what broke." % r_name.to_upper(),
+					"focus_room_id": r_room,
+					"focus_eq_id": target_hop,
+					"severity": "crit",
+				}
 			return {
-				"headline": "STEP 1: BLIND SPOT AT %s" % fault_rname.to_upper(),
-				"next_step": "Cameras & sensors are cut off. Click RESTORE %s (8 Compute) or ASK INFORMANT in the right panel to see what broke." % r_name.to_upper(),
-				"focus_room_id": r_room,
-				"focus_eq_id": relay_eq,
+				"headline": "STEP 1: UNWIRED BLIND SPOT AT %s" % fault_rname.to_upper(),
+				"next_step": "No data cable reaches %s. Click ASK INFORMANT IN BAY (6 Compute) or WIRETAP BAY in the right panel." % fault_rname,
+				"focus_room_id": fault_room,
+				"focus_eq_id": fault_eq,
 				"severity": "crit",
 			}
 		if not fault_eq.is_empty() and known and not ws.knowledge.has_filed_report_for(fault_eq) and ws.equipment.get_worst_component_health(fault_eq) < 55.0:
@@ -627,6 +711,10 @@ func to_dict() -> Dictionary:
 		"ticket_01_resolved": ticket_01_resolved,
 		"last_resupply_cycle": last_resupply_cycle,
 		"low_air_collapse_s": low_air_collapse_s,
+		"low_water_collapse_s": low_water_collapse_s,
+		"it_neglect_s": it_neglect_s,
+		"last_it_action_sim_t": last_it_action_sim_t,
+		"sandbox_air_warned": _sandbox_air_warned,
 		"foundry_parts_crafted": foundry_parts_crafted,
 		"foundry_idle_reason": foundry_idle_reason,
 		"triggered_waves": triggered_waves.duplicate(true),
@@ -643,6 +731,10 @@ func from_dict(data: Dictionary) -> void:
 	ticket_01_resolved = bool(data.get("ticket_01_resolved", false))
 	last_resupply_cycle = int(data.get("last_resupply_cycle", 0))
 	low_air_collapse_s = float(data.get("low_air_collapse_s", 0.0))
+	low_water_collapse_s = float(data.get("low_water_collapse_s", 0.0))
+	it_neglect_s = float(data.get("it_neglect_s", 0.0))
+	last_it_action_sim_t = float(data.get("last_it_action_sim_t", 0.0))
+	_sandbox_air_warned = bool(data.get("sandbox_air_warned", false))
 	foundry_parts_crafted = int(data.get("foundry_parts_crafted", 0))
 	foundry_idle_reason = str(data.get("foundry_idle_reason", ""))
 	triggered_waves = (data.get("triggered_waves", {}) as Dictionary).duplicate(true)

@@ -83,21 +83,22 @@ func step(ws: WorldState, cycle_dt: float) -> void:
 
 
 func execute_wiretap_room(ws: WorldState, room_id: String) -> bool:
-	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP):
+	if not ws.blueprint_mode and not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_WIRETAP):
 		return false
 	if not ws.rooms.has(room_id):
 		return false
 	if wiretaps.has(room_id):
 		return false
 	var wcfg: Dictionary = _cfg.get("wiretap", {})
-	var cost := float(wcfg.get("compute_cost", 14.0))
-	if ws.habitat.it_compute < cost:
+	var cost := 10.0 if ws.blueprint_mode else float(wcfg.get("compute_cost", 14.0))
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < cost:
 		return false
 
-	ws.habitat.it_compute -= cost
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute -= cost
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(wcfg.get("suspicion_delta", 2.5)), 0.0, 100.0)
 	var dur := float(wcfg.get("duration_cycles", 3.0))
-	var delay := float(wcfg.get("uncover_delay_cycles", 0.55))
+	var delay := 0.15 if ws.blueprint_mode else float(wcfg.get("uncover_delay_cycles", 0.55))
 	var dept := _resolve_target_dept_for_room(ws.rooms[room_id])
 
 	ws.rooms[room_id]["wiretap_cycles"] = dur
@@ -107,6 +108,18 @@ func execute_wiretap_room(ws: WorldState, room_id: String) -> bool:
 		"uncovered": false,
 		"target_dept": dept,
 	}
+	if ws.blueprint_mode:
+		ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"wiretap_planted",
+			"info",
+			room_id,
+			"",
+			"WIRETAP PLANTED: %s" % str(ws.rooms[room_id]["name"]).to_upper(),
+			"Intercepting %s traffic (+2.5%% Suspicion; grants local recon & +10 CMP intercept)." % dept.to_upper()
+		)
 	ws.shadow_ops.push_alert(
 		ws.clock.format_label(),
 		"ops",
@@ -404,11 +417,18 @@ func _step_wiretaps(ws: WorldState, cycle_dt: float) -> void:
 
 
 func _uncover_wiretap_secret(ws: WorldState, room_id: String, target_dept: String) -> void:
+	if ws.blueprint_mode:
+		ws.knowledge.record_informant_intel(ws, room_id, ws.clock.sim_elapsed_seconds)
+		ws.habitat.it_compute = minf(50.0, ws.habitat.it_compute + 10.0)
 	var all_secrets: Dictionary = _chains_cfg.get("wiretap_secrets", {})
 	var list: Array = all_secrets.get(target_dept, all_secrets.get("council", []))
-	if list.is_empty():
-		return
-	var pick: Dictionary = list[_secret_cursor % list.size()]
+	var pick := {
+		"title": "%s Intercepted Shift Ledger" % str(ws.get_room(room_id).get("name", room_id)),
+		"secret_type": "skimming",
+		"summary": "Captured %s shift override log from %s (+10 CMP & local telemetry intel)." % [target_dept.to_upper(), str(ws.get_room(room_id).get("name", room_id))],
+	}
+	if not list.is_empty():
+		pick = list[_secret_cursor % list.size()]
 	_secret_cursor += 1
 	var d_id := _add_dossier(
 		str(pick["title"]),
@@ -419,6 +439,17 @@ func _uncover_wiretap_secret(ws: WorldState, room_id: String, target_dept: Strin
 		str(pick["summary"]),
 		ws.clock.total_cycles
 	)
+	if ws.blueprint_mode:
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"wiretap_intercept",
+			"info",
+			room_id,
+			"",
+			"WIRETAP INTERCEPT (#%d): %s" % [d_id, str(pick["title"]).to_upper()],
+			"Local bug captured %s comms & restored bay recon (+10 CMP)." % target_dept.to_upper()
+		)
 	ws.shadow_ops.push_alert(
 		ws.clock.format_label(),
 		"ops",

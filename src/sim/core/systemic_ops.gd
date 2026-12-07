@@ -253,6 +253,7 @@ static func handle_repair_data_relay(ws: WorldState, p: Dictionary) -> bool:
 		return false
 	if not ws.dev_lab_enabled:
 		ws.habitat.it_compute = maxf(0.0, ws.habitat.it_compute - RELAY_REPAIR_COMPUTE_COST)
+	ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
 
 	for cid in inst["component_order"]:
 		ws.equipment.repair_component(eq_id, str(cid))
@@ -293,6 +294,7 @@ static func handle_query_informant(ws: WorldState, p: Dictionary) -> bool:
 		return false
 	if not ws.dev_lab_enabled:
 		ws.habitat.it_compute = maxf(0.0, ws.habitat.it_compute - INFORMANT_QUERY_COMPUTE_COST)
+	ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
 	var intel := ws.knowledge.record_informant_intel(ws, rid, ws.clock.sim_elapsed_seconds)
 	ws.causal_log.emit_event(
 		ws.clock.sim_elapsed_seconds,
@@ -330,12 +332,38 @@ static func handle_file_it_disclosure(ws: WorldState, p: Dictionary) -> bool:
 	var rep := ws.knowledge.file_it_disclosure(ws, eq_id, choice, divert_eq, parent_evt)
 	if rep.is_empty():
 		return false
+	ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
 
+	var rep_rid := str(rep["room_id"])
 	var sev := "info" if choice == KnowledgeStore.CHOICE_VERIFIED else "warn"
-	if choice == KnowledgeStore.CHOICE_ALTER:
+	if choice == KnowledgeStore.CHOICE_VERIFIED:
+		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion - 3.5, 0.0, 100.0)
+		var inst_v := ws.equipment.get_instance(eq_id)
+		var crit_bay := (
+			float(inst_v.get("air_scrub_output", 0.0)) > 0.0
+			or str(inst_v.get("power_role", "none")) == "generator"
+			or str(inst_v.get("water_role", "none")) in ["pump", "filter"]
+			or str(inst_v.get("fuel_role", "none")) == "reactor"
+		)
+		if crit_bay and (float(rep.get("true_health", 100.0)) < 48.0 or bool(inst_v.get("breaker_tripped", false))):
+			ws.dwellers.apply_room_grievance_shift(rep_rid, 4.5)
+			ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + 2.0, 0.0, 100.0)
+			ws.shadow_ops.push_alert(
+				ws.clock.format_label(),
+				"warn",
+				"PUBLIC ALARM IN %s" % str(ws.rooms.get(rep_rid, {}).get("name", "Sector Bay")).to_upper(),
+				"Verified critical fault stirred shift anxiety until repaired (-3.5% Suspicion).",
+				rep_rid
+			)
+	elif choice == KnowledgeStore.CHOICE_ALTER:
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 6.0, 0.0, 100.0)
+		ws.dwellers.apply_room_grievance_shift(rep_rid, -3.5)
+		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest - 2.5, 0.0, 100.0)
 	elif choice == KnowledgeStore.CHOICE_SUPPRESS:
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + 4.0, 0.0, 100.0)
+		ws.dwellers.apply_room_grievance_shift(rep_rid, -3.0)
+		ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest - 2.0, 0.0, 100.0)
+		ws.dept_ai.suppress_room_until(rep_rid, ws.clock.sim_elapsed_seconds + 12.0)
 
 	ws.causal_log.emit_event(
 		ws.clock.sim_elapsed_seconds,
@@ -380,6 +408,7 @@ static func handle_dispatch_eng_inspect(ws: WorldState, p: Dictionary) -> bool:
 static func handle_request_eng_power(ws: WorldState, p: Dictionary) -> bool:
 	if not ws.blueprint_mode:
 		return false
+	ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
 	var rid := str(p.get("room_id", ""))
 	var rname := str(ws.rooms.get(rid, {}).get("name", "Sub-Sector Trunk")) if not rid.is_empty() else "Sub-Sector Trunk"
 	ws.shadow_ops.push_alert(

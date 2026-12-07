@@ -1228,6 +1228,13 @@ func _refresh_visuals(delta: float) -> void:
 	if world_state == null:
 		return
 	var role_id := world_state.active_role_id
+	var room_max_wear: Dictionary = {}
+	for eq_id_w in world_state.equipment.order:
+		var inst_w: Dictionary = world_state.equipment.instances[eq_id_w]
+		var w_rid := str(inst_w.get("room_id", ""))
+		var w_pct := clampf(100.0 - world_state.equipment.get_worst_component_health(eq_id_w), 0.0, 100.0)
+		room_max_wear[w_rid] = maxf(float(room_max_wear.get(w_rid, 0.0)), w_pct)
+
 	for rid in _room_views.keys():
 		var rv: RoomBayView = _room_views[rid]
 		var rview := world_state.get_role_view(role_id, rid)
@@ -1237,9 +1244,15 @@ func _refresh_visuals(delta: float) -> void:
 		var sig := str(rview.get("signal_status", KnowledgeStore.SIG_LIVE))
 		var cctv_on := true if role_id != KnowledgeStore.ROLE_IT else (sig == KnowledgeStore.SIG_LIVE)
 		var inf_eyes := (sig == KnowledgeStore.SIG_INFORMANT)
-		var locked := bool(world_state.get_room(rid).get("door_locked", false))
+		var rdict := world_state.get_room(rid)
+		var locked := bool(rdict.get("door_locked", false))
+		var know_room := (role_id != KnowledgeStore.ROLE_IT) or cctv_on or inf_eyes
+		var cstate := str(rdict.get("crisis_state", VaultAndCrises.CRISIS_NONE)) if know_room else VaultAndCrises.CRISIS_NONE
+		var tapped := (float(rdict.get("wiretap_cycles", 0.0)) > 0.0) and (role_id in [KnowledgeStore.ROLE_IT, KnowledgeStore.ROLE_OBSERVER, KnowledgeStore.ROLE_DEV_LAB])
+		var m_wear := float(room_max_wear.get(rid, 0.0)) if know_room else 0.0
+		var avg_g := world_state.dwellers.get_room_avg_grievance(rid) if know_room else 0.0
 		rv.set_selected(rid == selected_room_id)
-		rv.update_lighting(pstate, _elapsed, VaultAndCrises.CRISIS_NONE, false, cctv_on, inf_eyes, 0.0, 0.0, locked)
+		rv.update_lighting(pstate, _elapsed, cstate, tapped, cctv_on, inf_eyes, m_wear, avg_g, locked)
 
 	for iid in _equipment_views.keys():
 		var ev: EquipmentNodeView = _equipment_views[iid]

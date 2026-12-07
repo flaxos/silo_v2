@@ -19,6 +19,7 @@ var _blind_wait_s: float = 0.0
 var _it_relay_delay_s: float = 0.0
 var _acted_report_ids: Dictionary = {}
 var _queued_divert_inspections: Dictionary = {} # report_id -> room_id
+var _suppressed_rooms: Dictionary = {} # room_id -> float (sim_elapsed_s until suppressed)
 var inspections_completed: Array[String] = []
 var repairs_completed: Array[String] = []
 var it_advisory_sent: bool = false
@@ -44,6 +45,7 @@ func configure(player_role_id: String) -> void:
 	_it_relay_delay_s = 0.0
 	_acted_report_ids.clear()
 	_queued_divert_inspections.clear()
+	_suppressed_rooms.clear()
 	inspections_completed.clear()
 	repairs_completed.clear()
 	it_advisory_sent = false
@@ -159,12 +161,14 @@ func _decide_engineering(ws: WorldState) -> void:
 				if ws.equipment.instances.has(div_eq):
 					var drid := str(ws.equipment.instances[div_eq]["room_id"])
 					_queued_divert_inspections[rep_id] = drid
+					_blind_wait_s = 0.0
 					ws.logistics.enqueue_inspect_job(drid, "inspect:divert:%s" % rep_id)
 					eng_status_text = "Acting on IT Report %s -> dispatching crew to inspect %s" % [rep_id, str(ws.rooms[drid]["name"])]
 					return
 			elif choice == KnowledgeStore.CHOICE_SUPPRESS:
 				eng_status_text = "Holding repair per IT advisory (%s) — monitoring air drop" % rep_id
-				_blind_wait_s = maxf(_blind_wait_s, 4.0)
+				suppress_room_until(str(rep.get("room_id", "")), ws.clock.sim_elapsed_seconds + 12.0)
+				_blind_wait_s = 0.0
 				return
 
 	# Wait if Engineering already has a non-stalled physical job underway!
@@ -212,6 +216,11 @@ func _decide_engineering(ws: WorldState) -> void:
 		if not check_rid.is_empty():
 			_blind_wait_s += CADENCE_S
 			var wait_target := 1.0 if ws.sys_campaign.ticket_01_resolved else 13.0
+			if ws.active_role_id == KnowledgeStore.ROLE_IT:
+				if ws.sys_campaign.endless_continued and ws.knowledge.eng_trust_in_it >= 60.0:
+					wait_target = 1.0
+				else:
+					wait_target = 18.0 if ws.knowledge.eng_trust_in_it >= 40.0 else 10.0
 			if _blind_wait_s >= wait_target:
 				_blind_wait_s = 0.0
 				ws.logistics.enqueue_inspect_job(check_rid, "inspect:walkthrough:%s" % check_rid)
@@ -264,7 +273,7 @@ func _pick_uninspected_diagnostic_room(ws: WorldState, has_tripped: bool, now_t:
 						if not drid.is_empty() and drid not in urgent:
 							urgent.append(drid)
 	if not urgent.is_empty():
-		var pick_u := _oldest_stale_room(ws, urgent, now_t, 25.0)
+		var pick_u := _oldest_stale_room_unsuppressed(ws, urgent, now_t, 25.0)
 		if not pick_u.is_empty():
 			return pick_u
 
@@ -276,11 +285,30 @@ func _pick_uninspected_diagnostic_room(ws: WorldState, has_tripped: bool, now_t:
 				var lrid := str(inst["room_id"])
 				if not lrid.is_empty() and lrid not in secondary:
 					secondary.append(lrid)
-		var pick_s := _oldest_stale_room(ws, secondary, now_t, 45.0)
+		var pick_s := _oldest_stale_room_unsuppressed(ws, secondary, now_t, 45.0)
 		if not pick_s.is_empty():
 			return pick_s
 		secondary.clear()
 	return ""
+
+
+func suppress_room_until(room_id: String, until_s: float) -> void:
+	if not room_id.is_empty():
+		_suppressed_rooms[room_id] = maxf(float(_suppressed_rooms.get(room_id, 0.0)), until_s)
+
+
+func _oldest_stale_room_unsuppressed(ws: WorldState, rooms_list: Array[String], now_t: float, cooldown_s: float) -> String:
+	var best_rid := ""
+	var oldest_t := 1e18
+	var emergency_bypass := ws.atmosphere.avg_air_quality_pct < 55.0
+	for rid in rooms_list:
+		if not emergency_bypass and now_t < float(_suppressed_rooms.get(rid, -1.0)):
+			continue
+		var last_insp := float(ws.knowledge.eng_inspected_rooms.get(rid, -999.0))
+		if (now_t - last_insp) >= cooldown_s and last_insp < oldest_t:
+			oldest_t = last_insp
+			best_rid = rid
+	return best_rid
 
 
 static func _oldest_stale_room(ws: WorldState, rooms_list: Array[String], now_t: float, cooldown_s: float) -> String:
@@ -408,6 +436,7 @@ func to_dict() -> Dictionary:
 		"it_relay_delay_s": _it_relay_delay_s,
 		"acted_report_ids": _acted_report_ids.duplicate(true),
 		"queued_divert_inspections": _queued_divert_inspections.duplicate(true),
+		"suppressed_rooms": _suppressed_rooms.duplicate(true),
 		"inspections_completed": inspections_completed.duplicate(),
 		"repairs_completed": repairs_completed.duplicate(),
 		"it_advisory_sent": it_advisory_sent,
@@ -426,6 +455,7 @@ func from_dict(data: Dictionary) -> void:
 	_it_relay_delay_s = float(data.get("it_relay_delay_s", 0.0))
 	_acted_report_ids = (data.get("acted_report_ids", {}) as Dictionary).duplicate(true)
 	_queued_divert_inspections = (data.get("queued_divert_inspections", {}) as Dictionary).duplicate(true)
+	_suppressed_rooms = (data.get("suppressed_rooms", {}) as Dictionary).duplicate(true)
 	inspections_completed.clear()
 	for r in data.get("inspections_completed", []):
 		inspections_completed.append(str(r))

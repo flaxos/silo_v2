@@ -899,8 +899,16 @@ func _advance_live_sim(sim_dt: float) -> void:
 		var net_changed := power_net.did_recompute or fluid_net.did_recompute or data_net.did_recompute or not power_net.last_trip_events.is_empty()
 		if net_changed or (tick_count % 5) == 0:
 			SystemicOps.track_causal_events(self)
+		var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
+		shadow_ops.step_timers(cycle_dt_bp)
+		for rid_bp in room_order:
+			var r_bp: Dictionary = rooms[rid_bp]
+			if float(r_bp.get("spoof_mask_cycles", 0.0)) > 0.0:
+				r_bp["spoof_mask_cycles"] = maxf(0.0, float(r_bp["spoof_mask_cycles"]) - cycle_dt_bp)
+			if float(r_bp.get("fake_hazard_cycles", 0.0)) > 0.0:
+				r_bp["fake_hazard_cycles"] = maxf(0.0, float(r_bp["fake_hazard_cycles"]) - cycle_dt_bp)
+		vault._step_wiretaps(self, cycle_dt_bp)
 		if dwellers.count > 0:
-			var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
 			if net_changed or tick_count == 0 or (tick_count % 5) == 0:
 				_fill_room_buffers()
 			var overtime_rate := standing_policies.get_overtime_grievance_rate() if standing_policies != null else 0.0
@@ -922,6 +930,16 @@ func _advance_live_sim(sim_dt: float) -> void:
 				overtime_rate
 			)
 		if net_changed or (tick_count % 5) == 0:
+			for rid_cs in room_order:
+				var r_cs: Dictionary = rooms[rid_cs]
+				if str(r_cs.get("zone", "")) == "spine" or "spine_landing" in (r_cs.get("tags", []) as Array):
+					continue
+				if float(r_cs.get("spoof_mask_cycles", 0.0)) <= 0.0 and float(r_cs.get("fake_hazard_cycles", 0.0)) <= 0.0:
+					var avg_gr := dwellers.get_room_avg_grievance(rid_cs)
+					if avg_gr >= 72.0:
+						r_cs["crisis_state"] = VaultAndCrises.CRISIS_STRIKE
+					elif str(r_cs.get("crisis_state", "")) == VaultAndCrises.CRISIS_STRIKE and avg_gr < 58.0:
+						r_cs["crisis_state"] = VaultAndCrises.CRISIS_NONE
 			knowledge.update_from_world(self, clock.sim_elapsed_seconds)
 		standing_policies.step(self, sim_dt)
 		dept_ai.step(self, sim_dt)
@@ -1063,7 +1081,18 @@ func compute_state_signature() -> String:
 		telemetry.event_log.size(),
 	]
 	if blueprint_mode:
-		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|t%.1f|w%.1f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d|qm:%s.%d.%d" % [
+		var lock_n := 0
+		var mask_n := 0
+		var haz_n := 0
+		for rid_s in room_order:
+			var r_s: Dictionary = rooms[rid_s]
+			if bool(r_s.get("door_locked", false)):
+				lock_n += 1
+			if float(r_s.get("spoof_mask_cycles", 0.0)) > 0.0:
+				mask_n += 1
+			if float(r_s.get("fake_hazard_cycles", 0.0)) > 0.0:
+				haz_n += 1
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|t%.1f|w%.1f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d|qm:%s.%d.%d|thr:%d.%d.%d.%d|ng%.1f|tr%.1f" % [
 			power_net.total_supply_mw,
 			power_net.total_demand_mw,
 			power_net.total_allocated_mw,
@@ -1083,6 +1112,12 @@ func compute_state_signature() -> String:
 			quartermaster.priority_lane,
 			quartermaster.completed_crafts,
 			quartermaster.craft_queue.size(),
+			lock_n,
+			vault.wiretaps.size(),
+			mask_n,
+			haz_n,
+			sys_campaign.it_neglect_s,
+			knowledge.eng_trust_in_it,
 		]
 	return acc
 

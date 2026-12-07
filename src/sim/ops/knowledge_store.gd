@@ -116,8 +116,9 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 					"sensor_noisy": noisy,
 					"failed_comp_hint": _get_failed_comp_name(inst),
 				}
-		elif informant_intel.has(rid) and str(informant_intel[rid].get("eq_id", "")) == iid:
+		elif informant_intel.has(rid) and ((informant_intel[rid].get("eq_snapshots", {}) as Dictionary).has(iid) or str(informant_intel[rid].get("eq_id", "")) == iid):
 			var intel: Dictionary = informant_intel[rid]
+			var snap: Dictionary = (intel.get("eq_snapshots", {}) as Dictionary).get(iid, intel)
 			it_map[iid] = {
 				"entity_id": iid,
 				"entity_type": "equipment",
@@ -128,15 +129,15 @@ func update_from_world(ws: WorldState, sim_time_s: float) -> void:
 				"channel": CH_INFORMANT,
 				"is_stale": false,
 				"observed_at": float(intel.get("sim_time_s", sim_time_s)),
-				"operational_state": str(intel.get("operational_state", EquipmentStore.STATE_FAULTED)),
-				"breaker_tripped": bool(intel.get("breaker_tripped", false)),
+				"operational_state": str(snap.get("operational_state", intel.get("operational_state", EquipmentStore.STATE_FAULTED))),
+				"breaker_tripped": bool(snap.get("breaker_tripped", intel.get("breaker_tripped", false))),
 				"breaker_closed": true,
 				"isolated": false,
-				"load_mw": float(intel.get("load_mw", 0.0)),
-				"powered_ratio": float(intel.get("powered_ratio", 0.0)),
-				"worst_health_est": float(intel.get("eq_health", 12.0)),
+				"load_mw": float(snap.get("load_mw", intel.get("load_mw", 0.0))),
+				"powered_ratio": float(snap.get("powered_ratio", intel.get("powered_ratio", 0.0))),
+				"worst_health_est": float(snap.get("eq_health", intel.get("eq_health", 12.0))),
 				"sensor_noisy": false,
-				"failed_comp_hint": str(intel.get("fault_comp", "")),
+				"failed_comp_hint": str(snap.get("fault_comp", intel.get("fault_comp", ""))),
 			}
 		else:
 			# OFFLINE DATA LINK: NEVER read current physical health/state from inst!
@@ -480,16 +481,27 @@ func record_informant_intel(ws: WorldState, room_id: String, sim_time_s: float) 
 	var eq_h := 100.0
 	var eq_state := EquipmentStore.STATE_OPERATING
 	var fault_comp := ""
+	var eq_snapshots: Dictionary = {}
 	for iid in ws.equipment.order:
 		var inst: Dictionary = ws.equipment.instances[iid]
 		if str(inst["room_id"]) == room_id:
 			var h := ws.equipment.get_worst_component_health(iid)
+			var st_i := str(inst["operational_state"])
+			var fc_i := _get_failed_comp_name(inst)
+			eq_snapshots[iid] = {
+				"eq_health": h,
+				"operational_state": st_i,
+				"breaker_tripped": bool(inst["breaker_tripped"]),
+				"load_mw": float(inst["last_load_mw"]),
+				"powered_ratio": float(inst["powered_ratio"]),
+				"fault_comp": fc_i,
+			}
 			if primary_eq.is_empty() or h < eq_h:
 				primary_eq = iid
 				primary_eq_name = str(inst.get("name", "Bay Equipment"))
 				eq_h = h
-				eq_state = str(inst["operational_state"])
-				fault_comp = _get_failed_comp_name(inst)
+				eq_state = st_i
+				fault_comp = fc_i
 
 	var intel := {
 		"room_id": room_id,
@@ -505,6 +517,7 @@ func record_informant_intel(ws: WorldState, room_id: String, sim_time_s: float) 
 		"eq_health": eq_h,
 		"operational_state": eq_state,
 		"fault_comp": fault_comp,
+		"eq_snapshots": eq_snapshots,
 		"summary": "Informant eyes in %s: Air %d%% · %s (%s)" % [
 			str(r["name"]),
 			int(round(float(r.get("air_quality_pct", 100.0)))),
