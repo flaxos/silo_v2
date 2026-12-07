@@ -16,6 +16,12 @@ const COMP_FAILED := "failed"
 const DEGRADED_HEALTH_THRESHOLD := 55.0
 const FAILED_HEALTH_THRESHOLD := 15.0
 
+const MAX_AUTO_RESETS_PER_EPISODE := 2
+const AUTO_RESET_LOCKOUT_S := 36.0
+const AUTO_RESET_CONTACTOR_WEAR_PCT := 14.0
+const OVERTIME_REPAIR_MULT := 1.35
+const HOT_SWAP_SPEED_MULT := 0.60
+
 var catalog: EquipmentCatalog
 var instances: Dictionary = {} # instance_id -> Dictionary
 var order: Array[String] = []
@@ -105,6 +111,9 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 			"breaker_closed": bool(init_st.get("closed", true)),
 			"breaker_tripped": bool(init_st.get("tripped", false)),
 			"overload_timer_s": 0.0,
+			"auto_reset_streak": 0,
+			"auto_reset_lockout_s": 0.0,
+			"active_swap": {},
 			"last_load_mw": 0.0,
 			"powered_ratio": 1.0 if prole == "generator" else 0.0,
 			"operational_state": STATE_OPERATING,
@@ -127,6 +136,11 @@ func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0) -> vo
 	for iid in order:
 		var inst: Dictionary = instances[iid]
 		var state_dirty := false
+		if float(inst.get("auto_reset_lockout_s", 0.0)) > 0.0:
+			var next_lock := maxf(0.0, float(inst["auto_reset_lockout_s"]) - sim_dt)
+			inst["auto_reset_lockout_s"] = next_lock
+			if next_lock <= 0.0:
+				inst["auto_reset_streak"] = 0
 		if float(inst["repaired_pulse_s"]) > 0.0:
 			inst["repaired_pulse_s"] = maxf(0.0, float(inst["repaired_pulse_s"]) - sim_dt)
 			state_dirty = true
@@ -395,6 +409,129 @@ func toggle_breaker(iid: String, force_close: bool = false) -> bool:
 	return true
 
 
+func can_auto_reset_breaker(iid: String) -> bool:
+	if not instances.has(iid):
+		return false
+	var inst: Dictionary = instances[iid]
+	return float(inst.get("auto_reset_lockout_s", 0.0)) <= 0.0
+
+
+func record_manual_breaker_reset(iid: String) -> void:
+	if not instances.has(iid):
+		return
+	var inst: Dictionary = instances[iid]
+	inst["auto_reset_streak"] = 0
+	inst["auto_reset_lockout_s"] = 0.0
+
+
+func apply_auto_reset_breaker(iid: String) -> Dictionary:
+	## Enforces contactor thermal wear & streak lockout on Standing Policy Auto-Reset (V3-12).
+	if not instances.has(iid):
+		return {"ok": false, "locked_out": false, "error": "invalid_equipment"}
+	var inst: Dictionary = instances[iid]
+	if str(inst.get("power_role", "none")) != "breaker":
+		return {"ok": false, "locked_out": false, "error": "not_breaker"}
+	if float(inst.get("auto_reset_lockout_s", 0.0)) > 0.0:
+		return {"ok": false, "locked_out": true, "lockout_s": float(inst["auto_reset_lockout_s"])}
+
+	var streak := int(inst.get("auto_reset_streak", 0)) + 1
+	inst["auto_reset_streak"] = streak
+	damage_contactor_wear(iid, AUTO_RESET_CONTACTOR_WEAR_PCT)
+	if streak >= MAX_AUTO_RESETS_PER_EPISODE:
+		inst["auto_reset_lockout_s"] = AUTO_RESET_LOCKOUT_S
+		_refresh_operational_state(inst)
+		return {"ok": false, "locked_out": true, "lockout_s": AUTO_RESET_LOCKOUT_S, "streak": streak}
+
+	var closed_ok := toggle_breaker(iid, true)
+	return {"ok": closed_ok, "locked_out": false, "streak": streak}
+
+
+func damage_contactor_wear(iid: String, wear_pct: float) -> void:
+	if not instances.has(iid) or wear_pct <= 0.0:
+		return
+	var inst: Dictionary = instances[iid]
+	var comps: Dictionary = inst.get("components", {})
+	if comps.has("power_contactor"):
+		var c: Dictionary = comps["power_contactor"]
+		var nh := clampf(float(c.get("health", 100.0)) - wear_pct, 16.0, 100.0)
+		c["health"] = nh
+		c["fault_state"] = _classify_comp_health(nh)
+		_refresh_operational_state(inst)
+
+
+func decay_quiet_breaker_streaks() -> void:
+	for iid in order:
+		var inst: Dictionary = instances[iid]
+		if str(inst.get("power_role", "none")) == "breaker" and not bool(inst.get("breaker_tripped", false)) and float(inst.get("auto_reset_lockout_s", 0.0)) <= 0.0:
+			var st := int(inst.get("auto_reset_streak", 0))
+			if st > 0:
+				inst["auto_reset_streak"] = st - 1
+
+
+func compute_swap_duration_s(iid: String, comp_id: String, mode: String = "lockout", overtime_fatigue: float = 0.0) -> float:
+	## Scales EquipmentCatalog repair_s cleanly between Safe Lockout, faster Hot-Swap, and Crew Fatigue.
+	var raw_s := 10.0
+	if instances.has(iid):
+		var comps: Dictionary = instances[iid].get("components", {})
+		if comps.has(comp_id):
+			raw_s = float((comps[comp_id] as Dictionary).get("repair_s", 10.0))
+	var dur := clampf(raw_s * 0.50, 3.0, 9.0)
+	if mode != "lockout":
+		dur *= HOT_SWAP_SPEED_MULT
+	if overtime_fatigue >= 65.0:
+		dur *= OVERTIME_REPAIR_MULT
+	return snappedf(maxf(dur, 1.8), 0.1)
+
+
+func has_active_swap(iid: String) -> bool:
+	if not instances.has(iid):
+		return false
+	var sw: Variant = instances[iid].get("active_swap", {})
+	return sw is Dictionary and not (sw as Dictionary).is_empty()
+
+
+func get_active_swap(iid: String) -> Dictionary:
+	if not instances.has(iid):
+		return {}
+	var sw: Variant = instances[iid].get("active_swap", {})
+	return sw as Dictionary if sw is Dictionary else {}
+
+
+func start_active_swap(iid: String, comp_id: String, mode: String, duration_s: float, meta: Dictionary = {}) -> Dictionary:
+	if not instances.has(iid):
+		return {}
+	var inst: Dictionary = instances[iid]
+	var swap := {
+		"eq_id": iid,
+		"comp_id": comp_id,
+		"mode": mode,
+		"elapsed_s": 0.0,
+		"duration_s": maxf(duration_s, 0.5),
+		"consume_part": bool(meta.get("consume_part", true)),
+		"part_id": str(meta.get("part_id", "")),
+		"auto_unisolate": bool(meta.get("auto_unisolate", false)),
+	}
+	inst["active_swap"] = swap
+	return swap
+
+
+func step_active_swaps(sim_dt: float) -> Array[Dictionary]:
+	var completed: Array[Dictionary] = []
+	if sim_dt <= 0.0:
+		return completed
+	for iid in order:
+		var inst: Dictionary = instances[iid]
+		var sw_v: Variant = inst.get("active_swap", {})
+		if not (sw_v is Dictionary) or (sw_v as Dictionary).is_empty():
+			continue
+		var sw := sw_v as Dictionary
+		sw["elapsed_s"] = float(sw.get("elapsed_s", 0.0)) + sim_dt
+		if float(sw["elapsed_s"]) >= float(sw.get("duration_s", 1.0)):
+			completed.append(sw.duplicate(true))
+			inst["active_swap"] = {}
+	return completed
+
+
 func set_isolated(iid: String, isolated_flag: bool) -> bool:
 	if not instances.has(iid):
 		return false
@@ -415,6 +552,8 @@ func repair_component(iid: String, comp_id: String) -> bool:
 	comps[comp_id]["health"] = 100.0
 	comps[comp_id]["fault_state"] = COMP_NOMINAL
 	inst["repaired_pulse_s"] = 3.0
+	if comp_id == "power_contactor":
+		record_manual_breaker_reset(iid)
 	if bool(inst["breaker_tripped"]) and not has_open_circuit_fault(inst):
 		inst["breaker_tripped"] = false
 		inst["breaker_closed"] = true
@@ -609,6 +748,14 @@ func from_dict(data: Dictionary) -> void:
 		for cid in cp.get("component_order", []):
 			co.append(str(cid))
 		cp["component_order"] = co
+		if not cp.has("auto_reset_streak"):
+			cp["auto_reset_streak"] = 0
+		if not cp.has("auto_reset_lockout_s"):
+			cp["auto_reset_lockout_s"] = 0.0
+		if not (cp.get("active_swap", {}) is Dictionary):
+			cp["active_swap"] = {}
+		elif not cp.has("active_swap"):
+			cp["active_swap"] = {}
 		instances[iid] = cp
 		order.append(iid)
 	refresh_all_states()

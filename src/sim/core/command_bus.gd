@@ -50,6 +50,27 @@ func clear() -> void:
 	_queue.clear()
 
 
+func export_queue() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for cmd in _queue:
+		out.append((cmd as Dictionary).duplicate(true))
+	return out
+
+
+func import_queue(raw_items: Variant) -> void:
+	_queue.clear()
+	if not (raw_items is Array):
+		return
+	for item in raw_items:
+		if item is Dictionary:
+			var d := item as Dictionary
+			_queue.append({
+				"type": str(d.get("type", "")),
+				"payload": (d.get("payload", {}) as Dictionary).duplicate(true),
+				"meta": (d.get("meta", {}) as Dictionary).duplicate(true),
+			})
+
+
 func clear_handlers() -> void:
 	_queue.clear()
 	_handlers.clear()

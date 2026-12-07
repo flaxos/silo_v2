@@ -23,6 +23,10 @@ var _lockout_btn: Button
 var _breaker_btn: Button
 var _pause_btn: Button
 var _comp_box: VBoxContainer
+var _swap_prog_panel: PanelContainer
+var _swap_prog_lbl: Label
+var _swap_prog_bar: ProgressBar
+var _last_cards_sig: String = ""
 var _built: bool = false
 
 
@@ -94,6 +98,26 @@ func setup() -> void:
 	_feedback_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
 	_feedback_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_BODY)
 	_feedback_panel.add_child(_feedback_lbl)
+
+	# Live Timed Swap Countdown Bar (pinned above ScrollContainer for 0-scroll visibility!)
+	_swap_prog_panel = SiloUITheme.make_card(SiloUITheme.COL_INTEL, SiloUITheme.COL_BG_INSET)
+	_swap_prog_panel.visible = false
+	root_v.add_child(_swap_prog_panel)
+	var spv := VBoxContainer.new()
+	spv.add_theme_constant_override("separation", 4)
+	_swap_prog_panel.add_child(spv)
+	_swap_prog_lbl = Label.new()
+	_swap_prog_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_swap_prog_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
+	_swap_prog_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+	_swap_prog_lbl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL.lightened(0.2))
+	spv.add_child(_swap_prog_lbl)
+	_swap_prog_bar = ProgressBar.new()
+	_swap_prog_bar.custom_minimum_size = Vector2(0.0, 14.0)
+	_swap_prog_bar.min_value = 0.0
+	_swap_prog_bar.max_value = 100.0
+	_swap_prog_bar.show_percentage = false
+	spv.add_child(_swap_prog_bar)
 
 	# Main 2-Column Body inside ScrollContainer (safe for compact/mobile viewports!)
 	var sc := ScrollContainer.new()
@@ -193,6 +217,7 @@ func open_for_equipment(ws: WorldState, eq_id: String) -> void:
 	setup()
 	_ws = ws
 	active_eq_id = eq_id
+	_last_cards_sig = ""
 	visible = true
 	command_requested.emit(WorldState.CMD_SET_TACTICAL_SLOWMO, {"enabled": true})
 	refresh(ws)
@@ -203,6 +228,7 @@ func close_workbench() -> void:
 		return
 	visible = false
 	active_eq_id = ""
+	_last_cards_sig = ""
 	command_requested.emit(WorldState.CMD_SET_TACTICAL_SLOWMO, {"enabled": false})
 	closed.emit()
 
@@ -263,44 +289,81 @@ func refresh(ws: WorldState) -> void:
 
 	var isolated := bool(inst["isolated"])
 	var live_hot := bool(gauges.get("is_energized_live", false))
+	var active_sw := ws.equipment.get_active_swap(active_eq_id)
+	var swap_busy := not active_sw.is_empty()
 	var all_healthy := ws.equipment.get_worst_component_health(active_eq_id) >= 85.0
-	if isolated and all_healthy:
-		_lockout_btn.text = "REPAIR DONE — CLICK TO CLEAR LOCKOUT & RE-ENERGIZE"
-		_lockout_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.18)
-	elif isolated:
-		_lockout_btn.text = "LOCKOUT ENGAGED (SAFE 0% ARC) — CLICK TO RE-ENERGIZE"
-		_lockout_btn.modulate = SiloUITheme.COL_OK.lightened(0.15)
-	elif live_hot:
-		_lockout_btn.text = "LIVE ENERGIZED (25% HOT-SWAP ARC RISK) — ENGAGE LOCKOUT"
-		_lockout_btn.modulate = SiloUITheme.COL_WARN.lightened(0.12)
+	_lockout_btn.disabled = swap_busy
+	if swap_busy:
+		var sw_rem := maxf(0.0, float(active_sw.get("duration_s", 1.0)) - float(active_sw.get("elapsed_s", 0.0)))
+		var sw_dur := maxf(float(active_sw.get("duration_s", 1.0)), 0.1)
+		var sw_el := clampf(float(active_sw.get("elapsed_s", 0.0)), 0.0, sw_dur)
+		var sw_comp := str((inst["components"] as Dictionary).get(str(active_sw.get("comp_id", "")), {}).get("name", "Component"))
+		var sw_mode_lbl := "SAFE LOCKOUT (0% ARC)" if str(active_sw.get("mode", "lockout")) == "lockout" else "HOT-SWAP LIVE (25% ARC)"
+		_lockout_btn.text = "SWAP UNDERWAY (%.1fs LEFT) — LOCKOUT HELD" % sw_rem
+		_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.15)
+		_swap_prog_panel.visible = true
+		_swap_prog_lbl.text = "SWAPPING %s · %s · %.1fs / %.1fs (CLOSE WORKBENCH FOR 1x-4x LIVE)" % [sw_comp.to_upper(), sw_mode_lbl, sw_el, sw_dur]
+		_swap_prog_bar.value = clampf((sw_el / sw_dur) * 100.0, 0.0, 100.0)
 	else:
-		_lockout_btn.text = "LINE DEAD (BREAKER OPEN/TRIPPED) — ENGAGE SAFE LOCKOUT"
-		_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.12)
+		_swap_prog_panel.visible = false
+		if isolated and all_healthy:
+			_lockout_btn.text = "REPAIR DONE — CLICK TO CLEAR LOCKOUT & RE-ENERGIZE"
+			_lockout_btn.modulate = SiloUITheme.COL_AMBER_HDR.lightened(0.18)
+		elif isolated:
+			_lockout_btn.text = "LOCKOUT ENGAGED (SAFE 0% ARC) — CLICK TO RE-ENERGIZE"
+			_lockout_btn.modulate = SiloUITheme.COL_OK.lightened(0.15)
+		elif live_hot:
+			_lockout_btn.text = "LIVE ENERGIZED (HOT-SWAP 40% FASTER, 25% ARC) — ENGAGE LOCKOUT"
+			_lockout_btn.modulate = SiloUITheme.COL_WARN.lightened(0.12)
+		else:
+			_lockout_btn.text = "LINE DEAD (BREAKER OPEN/TRIPPED) — ENGAGE SAFE LOCKOUT"
+			_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.12)
 
 	var up_trip := _find_tripped_upstream_breaker(ws, active_eq_id)
 	_breaker_btn.visible = not up_trip.is_empty()
 	if not up_trip.is_empty():
-		_breaker_btn.text = "RESET TRIPPED %s" % _plain_breaker_name(up_trip).to_upper()
+		var brk_lock := float(ws.equipment.get_instance(up_trip).get("auto_reset_lockout_s", 0.0))
+		_breaker_btn.text = "%sRESET TRIPPED %s" % ["MANUAL OVERRIDE · " if brk_lock > 0.0 else "", _plain_breaker_name(up_trip).to_upper()]
 
-	# Feedback Banner
+	# Feedback Banner (suppress redundant in-progress banner when live ProgressBar is visible!)
 	var fb := ws.last_repair_feedback
-	if not fb.is_empty() and str(fb.get("eq_id", "")) == active_eq_id:
+	if not fb.is_empty() and str(fb.get("eq_id", "")) == active_eq_id and not (swap_busy and bool(fb.get("in_progress", false))):
 		_feedback_panel.visible = true
 		var fb_col := SiloUITheme.COL_OK
 		if bool(fb.get("arc_fault", false)) or not bool(fb.get("ok", true)):
 			fb_col = SiloUITheme.COL_CRIT
 		elif bool(fb.get("wrong_component", false)):
 			fb_col = SiloUITheme.COL_WARN
+		elif bool(fb.get("in_progress", false)):
+			fb_col = SiloUITheme.COL_INTEL
 		_feedback_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_CARD, fb_col, 2, 3, 10, 6))
 		_feedback_lbl.text = str(fb.get("message", ""))
 		_feedback_lbl.add_theme_color_override("font_color", fb_col.lightened(0.18))
 	else:
 		_feedback_panel.visible = false
 
-	_rebuild_component_cards(ws, inst, live_hot)
+	var cards_sig := _compute_cards_sig(ws, inst, live_hot, swap_busy, str(active_sw.get("comp_id", "")))
+	if cards_sig != _last_cards_sig:
+		_last_cards_sig = cards_sig
+		_rebuild_component_cards(ws, inst, live_hot, swap_busy)
 
 
-func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) -> void:
+func _compute_cards_sig(ws: WorldState, inst: Dictionary, live_hot: bool, swap_busy: bool, sw_comp: String) -> String:
+	var eq_room_id := str(inst["room_id"])
+	var parts_sig := PackedStringArray([active_eq_id, str(int(live_hot)), str(int(swap_busy)), sw_comp, str(int(ws.standing_policies.is_strained()))])
+	var comps: Dictionary = inst["components"]
+	for cid_raw in inst["component_order"]:
+		var cid := str(cid_raw)
+		var part_id := str((comps[cid] as Dictionary).get("repair_item", "part_relay"))
+		parts_sig.append("%d:%d:%d" % [
+			ws.logistics.get_room_available(eq_room_id, part_id),
+			ws.logistics.get_silo_available(part_id),
+			int(_has_active_haul_for(ws, part_id, eq_room_id)),
+		])
+	return "|".join(parts_sig)
+
+
+func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, swap_busy: bool = false) -> void:
 	for c in _comp_box.get_children():
 		_comp_box.remove_child(c)
 		c.queue_free()
@@ -407,7 +470,7 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 			pl.text = "%s: PORTER EN ROUTE" % part_name
 			pl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
 		else:
-			pl.text = "%s: 0 on site (%d in Supply Bay)" % [part_name, silo_stock]
+			pl.text = "%s: 0 on site (%d in Silo Reserves)" % [part_name, silo_stock]
 			pl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR if silo_stock > 0 else SiloUITheme.COL_CRIT)
 		pl.add_theme_font_override("font", SiloUITheme.mono_bold())
 		pl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
@@ -422,26 +485,76 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 
 		var cap_cid := cid
 		var cap_part := part_id
+		var fatigue := ws.standing_policies.crew_overtime_fatigue if ws.standing_policies != null else 0.0
+		var lock_dur_s := ws.equipment.compute_swap_duration_s(active_eq_id, cap_cid, "lockout", fatigue)
+		var hot_dur_s := ws.equipment.compute_swap_duration_s(active_eq_id, cap_cid, "hot_swap", fatigue)
 		var cap_mode := "hot_swap" if live_hot else "lockout"
 		if local_stock > 0:
-			var mode_tag := "HOT-SWAP (25% ARC RISK)" if live_hot else "SAFE LOCKOUT SWAP"
-			var accent := SiloUITheme.COL_WARN if live_hot else SiloUITheme.COL_OK
-			var btn := SiloUITheme.make_btn("%s — %s (USE ON-SITE PART)" % [mode_tag, str(comp["name"]).to_upper()], accent, 42.0, SiloUITheme.FS_META, "Swap this component using the %s delivered to this bay." % part_name, "item_" + part_id)
-			btn.pressed.connect(func() -> void:
-				command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
-					"eq_id": active_eq_id,
-					"comp_id": cap_cid,
-					"mode": cap_mode,
-					"require_local_part": true,
-				})
-			)
-			cv.add_child(btn)
+			if live_hot:
+				var sw_row := HBoxContainer.new()
+				sw_row.add_theme_constant_override("separation", 6)
+				cv.add_child(sw_row)
+
+				var b_lock := SiloUITheme.make_btn(
+					"SAFE LOCKOUT (%.1fs · 0%% ARC)" % lock_dur_s,
+					SiloUITheme.COL_OK, 44.0, SiloUITheme.FS_META,
+					"Isolate bay (0%% power during %.1fs swap) for guaranteed zero arc fault." % lock_dur_s,
+					"item_" + part_id
+				)
+				b_lock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_lock.disabled = swap_busy
+				b_lock.pressed.connect(func() -> void:
+					command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+						"eq_id": active_eq_id,
+						"comp_id": cap_cid,
+						"mode": "lockout",
+						"require_local_part": true,
+						"timed": true,
+					})
+				)
+				sw_row.add_child(b_lock)
+
+				var b_hot := SiloUITheme.make_btn(
+					"HOT-SWAP (%.1fs · 25%% ARC)" % hot_dur_s,
+					SiloUITheme.COL_WARN, 44.0, SiloUITheme.FS_META,
+					"40%% faster emergency swap keeping bay online — 25%% arc-trip risk!"
+				)
+				b_hot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_hot.disabled = swap_busy
+				b_hot.pressed.connect(func() -> void:
+					command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+						"eq_id": active_eq_id,
+						"comp_id": cap_cid,
+						"mode": "hot_swap",
+						"require_local_part": true,
+						"timed": true,
+					})
+				)
+				sw_row.add_child(b_hot)
+			else:
+				var btn := SiloUITheme.make_btn(
+					"SAFE LOCKOUT SWAP (%.1fs · 0%% ARC)" % lock_dur_s,
+					SiloUITheme.COL_OK, 44.0, SiloUITheme.FS_META,
+					"Swap %s safely using on-site %s (+1 Reclaimed Scrap salvaged)." % [str(comp["name"]), part_name],
+					"item_" + part_id
+				)
+				btn.disabled = swap_busy
+				btn.pressed.connect(func() -> void:
+					command_requested.emit(WorldState.CMD_REPAIR_EQUIP_COMPONENT, {
+						"eq_id": active_eq_id,
+						"comp_id": cap_cid,
+						"mode": "lockout",
+						"require_local_part": true,
+						"timed": true,
+					})
+				)
+				cv.add_child(btn)
 		else:
 			var btn_row := HBoxContainer.new()
 			btn_row.add_theme_constant_override("separation", 6)
 			cv.add_child(btn_row)
 			var haul_lbl := "PORTER HAULING %s..." % part_name.to_upper() if haul_in_flight else "DISPATCH PORTER: HAUL %s" % part_name.to_upper()
-			var b_haul := SiloUITheme.make_btn(haul_lbl, SiloUITheme.COL_INTEL if haul_in_flight else SiloUITheme.COL_AMBER_HDR, 42.0, SiloUITheme.FS_META, "Send a Porter to carry 1x %s from Supply Bay down the Spine to this bay." % part_name, "item_" + part_id)
+			var b_haul := SiloUITheme.make_btn(haul_lbl, SiloUITheme.COL_INTEL if haul_in_flight else SiloUITheme.COL_AMBER_HDR, 42.0, SiloUITheme.FS_META, "Send a Porter to carry 1x %s down the Spine to this bay." % part_name, "item_" + part_id)
 			b_haul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_haul.disabled = haul_in_flight or silo_stock <= 0
 			b_haul.pressed.connect(func() -> void:
@@ -452,8 +565,8 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool) 
 			)
 			btn_row.add_child(b_haul)
 
-			var b_auto := SiloUITheme.make_btn("CREW REPAIR", SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_META, "Queue Porter haul + Engineering Technician repair automatically.")
-			b_auto.disabled = silo_stock <= 0
+			var b_auto := SiloUITheme.make_btn("CREW REPAIR (%.1fs)" % lock_dur_s, SiloUITheme.COL_OK, 42.0, SiloUITheme.FS_META, "Queue Porter haul + Engineering Technician swap automatically.")
+			b_auto.disabled = silo_stock <= 0 or swap_busy
 			b_auto.pressed.connect(func() -> void:
 				command_requested.emit(WorldState.CMD_DISPATCH_REPAIR_JOB, {
 					"eq_id": active_eq_id,

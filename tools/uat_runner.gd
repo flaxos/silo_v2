@@ -85,6 +85,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_10()
 	# V3-11 UAT suite verifies QM Reserve Quota live UI, Left-Drag pan, Multi-Fault Cutaway Pins & Systemic Outcome / Endless Modal!
 	await _run_uat_v3_11()
+	# V3-12 UAT suite verifies timed Workbench Swap UI & 3D-lite cutaway badge, Standing Policy Fatigue, Contactor Lockout override & Scrap-Backed Foundry!
+	await _run_uat_v3_12()
 	_finish(report_path)
 
 
@@ -2320,6 +2322,73 @@ func _run_uat_v3_11() -> void:
 		sl._camera.target_position.distance_to(pre_pan) > 40.0,
 		"V3-11-LeftDragPan",
 		"Desktop Left-Mouse Drag pans CutawayCamera cleanly across world bounds"
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_12() -> void:
+	_log("\n--- UAT SUITE V3-12: TIMED WORKBENCH SWAPS, CONTRACTOR LOCKOUT & CREW FATIGUE ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-12-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	# 1. Open Workbench on live-energized unit with part on site -> presents both timed SAFE LOCKOUT & HOT-SWAP buttons!
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 6001, VerticalSliceStage.SCENARIO_SUBSECTOR_06)
+	await process_frame
+	var ws := sl.world_state
+	ws.logistics.produce_item("r_scrubber_bay", "part_seal", 1)
+	sl.open_equipment_workbench("eq_scrubber_01")
+	await process_frame
+	var dual_ok := _has_ui_text(sl._workbench_modal, "SAFE LOCKOUT (") and _has_ui_text(sl._workbench_modal, "HOT-SWAP (")
+	var b_lock_sw := _find_button_prefix(sl._workbench_modal._comp_box, "SAFE LOCKOUT (")
+	if b_lock_sw != null:
+		b_lock_sw.pressed.emit()
+	await process_frame
+	var swapping_mid := ws.equipment.has_active_swap("eq_scrubber_01") and sl._workbench_modal._swap_prog_panel.visible
+	var scrap_pre := ws.logistics.get_silo_stored("scrap_stock")
+	sl.close_equipment_workbench()
+	await process_frame
+	# Step 1x normal speed past 7.0s -> timed Lockout completes, auto-re-energizes & salvages +1 Scrap!
+	for _s in range(42):
+		sl._process(0.20)
+	var done_ok := (not ws.equipment.has_active_swap("eq_scrubber_01")) and ws.equipment.get_worst_component_health("eq_scrubber_01") >= 95.0 and (not bool(ws.equipment.instances["eq_scrubber_01"]["isolated"]))
+	var salvage_ok := ws.logistics.get_silo_stored("scrap_stock") == scrap_pre + 1 and bool(ws.logistics.verify_conservation(ws.dwellers)["ok"])
+	_check(
+		dual_ok and swapping_mid and done_ok and salvage_ok,
+		"V3-12-TimedSwapFlow",
+		"Workbench timed SAFE LOCKOUT vs HOT-SWAP runs countdown, auto-re-energizes, and salvages +1 conserved scrap"
+	)
+
+	# 2. Thermal Contactor Lockout Manual Override + Crew Overtime Strain UI in RoleSlicePanel + Font Audit
+	ws.standing_policies.crew_overtime_fatigue = 74.0
+	ws.equipment.instances["eq_breaker_life"]["breaker_tripped"] = true
+	ws.equipment.instances["eq_breaker_life"]["breaker_closed"] = false
+	ws.equipment.instances["eq_breaker_life"]["auto_reset_lockout_s"] = 25.0
+	ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+	ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_SYSTEMS)
+	sl._role_panel.refresh(ws, "", "", true)
+	await process_frame
+	var sys_ok := _has_ui_text(sl._role_panel, "OVERTIME STRAIN") and _has_ui_text(sl._role_panel, "HOT LOCKOUT")
+	var lock_btns: Array[Button] = []
+	_collect_btns_substr(sl._role_panel._sys_controls_box, "HOT LOCKOUT", lock_btns)
+	if not lock_btns.is_empty():
+		lock_btns[0].pressed.emit()
+	await process_frame
+	var manual_reset_ok := float(ws.equipment.instances["eq_breaker_life"]["auto_reset_lockout_s"]) <= 0.0 and not bool(ws.equipment.instances["eq_breaker_life"]["breaker_tripped"])
+	var v12_fonts := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._workbench_modal, v12_fonts)
+	_audit_ui_fonts(sl._role_panel, v12_fonts)
+	_check(
+		sys_ok and manual_reset_ok and int(v12_fonts["min_font"]) >= 12 and (v12_fonts["bad"] as Array).is_empty(),
+		"V3-12-StrainAndLockoutUI",
+		"SYSTEMS tab surfaces Overtime Strain + Contactor Lockout, Manual Reset clears immediately (min_font=%dpx)" % int(v12_fonts["min_font"])
 	)
 
 	root.remove_child(sl)

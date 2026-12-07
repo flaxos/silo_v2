@@ -361,7 +361,8 @@ func step_simulation(
 	porter_bias: int, # 0=balanced, 1=parts, 2=rations
 	global_it_suspicion: float,
 	active_frame_rumor: int,
-	has_logistics_jobs: bool = true
+	has_logistics_jobs: bool = true,
+	overtime_grievance_rate: float = 0.0
 ) -> Dictionary:
 	## Hot-loop flat-array update for all 800-1,200 dwellers. Target < 1 ms per tick!
 	_porter_deliveries_parts = 0
@@ -453,6 +454,7 @@ func step_simulation(
 	var arr_tgt := target_room_idx
 	var arr_prog := travel_progress
 	var arr_porter := is_porter
+	var arr_dept := department
 	var arr_strat := stratum
 	var arr_flags := badge_flags
 	var arr_roles := role_flags
@@ -703,9 +705,16 @@ func step_simulation(
 		if not has_rbias:
 			h_val += h_balanced_delta
 			g_delta = local_stress * dt4 + g_balanced_common
+			var crew_overtime := 0.0
+			if overtime_grievance_rate > 0.0:
+				if arr_porter[i] == 1 or arr_dept[i] == DEPT_ENGINEERING:
+					crew_overtime = overtime_grievance_rate
+				elif st == STRATUM_DEEP:
+					crew_overtime = overtime_grievance_rate * 0.35
+				g_delta += crew_overtime * dt4
 			if revoked:
 				g_delta += 14.0 * dt4
-			elif local_stress < 1.0 and quiet_water and quiet_ration:
+			elif local_stress < 1.0 and quiet_water and quiet_ration and crew_overtime <= 0.1:
 				g_delta -= 5.5 * dt4
 		else:
 			var local_ration_pain := ration_shortage

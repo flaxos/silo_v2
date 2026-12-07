@@ -21,6 +21,9 @@ const REPAIR_WORK_DURATION_S := 2.0
 
 var containers: Dictionary = {} # room_id -> {max_slots: int, items: Dictionary, reserved: Dictionary}
 var room_order: Array[String] = []
+var storage_hub_rooms: Array[String] = [] # Preferred supply/foundry hubs checked before raiding bays
+var equip_rooms: Dictionary = {} # room_id -> true (fallback when equipment_ref unset)
+var equipment_ref: EquipmentStore = null
 var initial_totals: Dictionary = {} # item_id -> int
 var produced_items: Dictionary = {} # item_id -> int (Foundry/Workshop crafting, tracked for exact conservation)
 var consumed_in_repairs: Dictionary = {} # item_id -> int
@@ -39,6 +42,9 @@ var inventory_dirty: bool = true
 func configure(blueprint: Dictionary, p_room_order: Array[String]) -> void:
 	containers.clear()
 	room_order = p_room_order.duplicate()
+	storage_hub_rooms.clear()
+	equip_rooms.clear()
+	equipment_ref = null
 	initial_totals.clear()
 	produced_items.clear()
 	consumed_in_repairs.clear()
@@ -52,6 +58,29 @@ func configure(blueprint: Dictionary, p_room_order: Array[String]) -> void:
 	last_completed_inspections.clear()
 	active_job_count = 0
 	inventory_dirty = true
+
+	var wh_hubs: Array[String] = []
+	var fnd_hubs: Array[String] = []
+	for raw_r in blueprint.get("rooms", []):
+		if not (raw_r is Dictionary):
+			continue
+		var rd := raw_r as Dictionary
+		var rid_b := str(rd.get("id", ""))
+		var tags: Array = rd.get("tags", [])
+		if "supply_warehouse" in tags or rid_b.find("supply") != -1:
+			wh_hubs.append(rid_b)
+		elif "foundry" in tags:
+			fnd_hubs.append(rid_b)
+	for h in wh_hubs:
+		storage_hub_rooms.append(h)
+	for f in fnd_hubs:
+		if f not in storage_hub_rooms:
+			storage_hub_rooms.append(f)
+	for raw_eq in blueprint.get("equipment", []):
+		if raw_eq is Dictionary:
+			var erid := str((raw_eq as Dictionary).get("room_id", ""))
+			if not erid.is_empty():
+				equip_rooms[erid] = true
 
 	for rid in room_order:
 		containers[rid] = {
@@ -207,11 +236,49 @@ func get_inventory_summary() -> Dictionary:
 
 
 func find_source_room(item_id: String, exclude_room: String = "") -> String:
+	# 1. Always draw from dedicated Warehouse / Foundry supply hubs FIRST (never raid bays!)
+	for hid in storage_hub_rooms:
+		if hid != exclude_room and containers.has(hid) and get_room_available(hid, item_id) >= 1:
+			return hid
+	# 2. Prefer rooms with surplus (> 1) before picking up dropped/single transit items
 	for rid in room_order:
-		if rid == exclude_room:
+		if rid == exclude_room or rid in storage_hub_rooms:
 			continue
-		if get_room_available(rid, item_id) >= 1:
+		if get_room_available(rid, item_id) >= 2:
 			return rid
+	# 3. Fallback: recover dropped/idle items from any bay that has NO worn machine (<65%) awaiting that exact part!
+	for rid in room_order:
+		if rid == exclude_room or rid in storage_hub_rooms:
+			continue
+		if get_room_available(rid, item_id) >= 1 and not _room_needs_part(rid, item_id):
+			return rid
+	return ""
+
+
+func _room_needs_part(room_id: String, item_id: String) -> bool:
+	if equipment_ref == null:
+		return equip_rooms.has(room_id)
+	for iid in equipment_ref.order:
+		var inst: Dictionary = equipment_ref.instances[iid]
+		if str(inst.get("room_id", "")) != room_id:
+			continue
+		var comps: Dictionary = inst["components"]
+		for cid in inst["component_order"]:
+			var c: Dictionary = comps[cid]
+			if str(c.get("repair_item", "")) == item_id and float(c.get("health", 100.0)) < 65.0:
+				return true
+	return false
+
+
+func salvage_scrap_to_room(room_id: String, fallback_warehouse: String = "") -> String:
+	## Salvages 1x scrap_stock from a replaced machine part into room_id (or warehouse if bay slots full).
+	for cand in [room_id, fallback_warehouse]:
+		if cand.is_empty() or not containers.has(cand):
+			continue
+		var c := containers[cand] as Dictionary
+		if get_room_total_stored(cand) < int(c.get("max_slots", 12)):
+			if produce_item(cand, "scrap_stock", 1):
+				return cand
 	return ""
 
 
@@ -301,6 +368,8 @@ func enqueue_repair_job(
 		if not bool(haul_res.get("ok", false)):
 			return {"ok": false, "error": "no_part_in_silo"}
 
+	var fatigue := ws.standing_policies.crew_overtime_fatigue if ws.standing_policies != null else 0.0
+	var dur_s := ws.equipment.compute_swap_duration_s(eq_id, comp_id, mode, fatigue)
 	var jid := next_job_id
 	next_job_id += 1
 	var job := {
@@ -317,7 +386,7 @@ func enqueue_repair_job(
 		"worker_id": -1,
 		"reserved_in_src": false,
 		"work_elapsed_s": 0.0,
-		"work_duration_s": REPAIR_WORK_DURATION_S,
+		"work_duration_s": dur_s,
 		"blocked_s": 0.0,
 		"retry_cooldown_s": 0.0,
 		"blocked_reason": "",
@@ -390,7 +459,11 @@ func get_job_by_id(job_id: int) -> Dictionary:
 
 
 func step(ws: WorldState, sim_dt: float) -> void:
-	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0 or active_job_count <= 0:
+	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0:
+		return
+	if equipment_ref != ws.equipment:
+		equipment_ref = ws.equipment
+	if active_job_count <= 0:
 		return
 	var d := ws.dwellers
 	if d.count <= 0:
