@@ -60,9 +60,9 @@ func step(ws: WorldState, sim_dt: float) -> void:
 	_sync_logistics_completions(ws)
 
 	_accum_s += sim_dt
-	if _accum_s < CADENCE_S:
+	if _accum_s < CADENCE_S - 0.0001:
 		return
-	_accum_s = fmod(_accum_s, CADENCE_S)
+	_accum_s = maxf(0.0, _accum_s - CADENCE_S)
 
 	# Keep long-run AI memory bounded across 600-cycle (50-year) soaks
 	while _acted_report_ids.size() > MAX_AI_MEMORY:
@@ -167,24 +167,40 @@ func _decide_engineering(ws: WorldState) -> void:
 				_blind_wait_s = maxf(_blind_wait_s, 4.0)
 				return
 
-	# Wait if Engineering already has an active physical job underway!
-	if not ws.logistics.get_active_jobs().is_empty():
-		return
+	# Wait if Engineering already has a non-stalled physical job underway!
+	for aj in ws.logistics.get_active_jobs():
+		if str(aj.get("blocked_reason", "")) not in ["no_stock", "awaiting_part_delivery"]:
+			return
 
-	# 2. Check Engineering's own beliefs for any ALREADY visually confirmed degraded/faulted Engineering machine!
+	# 2. Check Engineering's own beliefs for visually confirmed degraded/faulted hardware (power & life-support FIRST!)
+	var vis_cands: Array[Dictionary] = []
 	for iid in ws.equipment.order:
-		if str(ws.equipment.instances[iid].get("owner_dept", "engineering")) != "engineering":
+		var inst_v: Dictionary = ws.equipment.instances[iid]
+		if str(inst_v.get("owner_dept", "engineering")) != "engineering":
 			continue
 		var view := ws.get_role_view(KnowledgeStore.ROLE_ENG, iid)
 		if str(view.get("channel", "")) == KnowledgeStore.CH_VISUAL:
 			var h := float(view.get("worst_health_est", 100.0))
 			if h >= 0.0 and h < 58.0:
-				var bad_c := _find_bad_component(ws, iid)
-				if not bad_c.is_empty():
-					var rres := ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
-					if bool(rres.get("ok", false)):
-						eng_status_text = "Confirmed local fault on %s -> dispatching Spine haul & repair" % str(ws.equipment.instances[iid]["name"])
-						return
+				var is_gen_brk := str(inst_v.get("power_role", "")) in ["generator", "breaker"]
+				var is_crit := is_gen_brk or float(inst_v.get("air_scrub_output", 0.0)) > 0.0 or str(inst_v.get("water_role", "")) == "pump"
+				var prio := h - (35.0 if is_gen_brk else (25.0 if is_crit else 0.0))
+				vis_cands.append({"eq_id": iid, "prio": prio, "critical": is_crit})
+	vis_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["prio"]) < float(b["prio"])
+	)
+	for vc in vis_cands:
+		var iid := str(vc["eq_id"])
+		var bad_c := _find_bad_component(ws, iid)
+		if not bad_c.is_empty():
+			var c_info := (ws.equipment.instances[iid]["components"] as Dictionary).get(bad_c, {}) as Dictionary
+			var pid := str(c_info.get("repair_item", "part_relay"))
+			if not bool(vc["critical"]) and ws.logistics.get_silo_available(pid) <= 1:
+				continue
+			var rres := ws.logistics.enqueue_repair_job(ws, iid, bad_c, "lockout")
+			if bool(rres.get("ok", false)) and not bool(rres.get("dedup", false)):
+				eng_status_text = "Confirmed local fault on %s -> dispatching Spine haul & repair" % str(ws.equipment.instances[iid]["name"])
+				return
 
 	# 3. Check if a breaker is tripped, air is dropping, or water is leaking without an active verified guide
 	var has_tripped := not ws.power_net.tripped_breakers.is_empty()

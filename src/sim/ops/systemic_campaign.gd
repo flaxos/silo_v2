@@ -21,6 +21,8 @@ var ticket_01_resolved: bool = false
 var last_resupply_cycle: int = 0
 var low_air_collapse_s: float = 0.0
 var foundry_parts_crafted: int = 0
+var foundry_idle_reason: String = ""
+var triggered_waves: Dictionary = {}
 
 
 func configure(scenario_cfg: Dictionary, ws: WorldState) -> void:
@@ -34,6 +36,8 @@ func configure(scenario_cfg: Dictionary, ws: WorldState) -> void:
 	last_resupply_cycle = ws.clock.total_cycles if ws != null else 0
 	low_air_collapse_s = 0.0
 	foundry_parts_crafted = 0
+	foundry_idle_reason = ""
+	triggered_waves.clear()
 
 
 func reset() -> void:
@@ -47,6 +51,8 @@ func reset() -> void:
 	last_resupply_cycle = 0
 	low_air_collapse_s = 0.0
 	foundry_parts_crafted = 0
+	foundry_idle_reason = ""
+	triggered_waves.clear()
 
 
 func get_act_number(ws: WorldState) -> int:
@@ -87,6 +93,23 @@ func enable_endless_soak() -> void:
 		outcome_reason = ""
 
 
+func get_wear_multiplier(ws: WorldState) -> float:
+	if not enabled or ws == null:
+		return 1.0
+	if endless_continued:
+		return 1.20
+	var cyc := ws.clock.total_cycles + 1
+	if cyc >= 26:
+		return 1.55
+	if cyc >= 21:
+		return 1.32
+	if cyc in [16, 17]:
+		return 1.42
+	if cyc >= 11:
+		return 1.20
+	return 1.0
+
+
 func step(ws: WorldState, sim_dt: float) -> void:
 	if ws == null or not ws.blueprint_mode or sim_dt <= 0.0:
 		return
@@ -111,43 +134,20 @@ func step(ws: WorldState, sim_dt: float) -> void:
 					"Spare-part replacement, lockout clearance, and breaker power restored live operation."
 				)
 
-	# 2. Per-cycle Foundry physical spare-part manufacturing (strict conservation via produce_item!)
+	# 2. Per-cycle Scrap-Backed Foundry Manufacturing & Reclamation (strict LogisticsSim conservation!)
 	var cur_cycle := ws.clock.total_cycles
 	if cur_cycle > last_resupply_cycle:
 		var cycles_passed := cur_cycle - last_resupply_cycle
 		last_resupply_cycle = cur_cycle
-		var wh := ws.get_primary_warehouse_room()
-		var foundry := ws.resolve_room_tag("foundry")
-		var foundry_powered := foundry.is_empty() or ws.get_room_power_state(foundry) == WorldState.POWER_POWERED
-		if not wh.is_empty() and foundry_powered:
-			var wh_max := int((ws.logistics.containers.get(wh, {}) as Dictionary).get("max_slots", 24))
-			var coil_cap := maxi(3, int(wh_max / 8))
-			var seal_cap := maxi(5, int(wh_max / 4))
-			var relay_cap := maxi(5, int(wh_max / 4))
-			var scrap_cap := maxi(3, int(wh_max / 8))
-			for _c in range(cycles_passed):
-				# Proportional scarcity-first Foundry manufacturing so small or large warehouses never deadlock coils!
-				var seal_n := ws.logistics.get_silo_stored("part_seal")
-				var relay_n := ws.logistics.get_silo_stored("part_relay")
-				var coil_n := ws.logistics.get_silo_stored("part_coil")
-				if coil_n < coil_cap and ((cur_cycle % 2) == 0 or coil_n < 2):
-					if ws.logistics.produce_item(wh, "part_coil", 1):
-						foundry_parts_crafted += 1
-						coil_n += 1
-				var wh_free := wh_max - ws.logistics.get_room_total_stored(wh)
-				var reserve_ok := wh_free >= 2 or coil_n >= 2
-				if reserve_ok and seal_n < seal_cap and ws.logistics.produce_item(wh, "part_seal", 1):
-					foundry_parts_crafted += 1
-				wh_free = wh_max - ws.logistics.get_room_total_stored(wh)
-				reserve_ok = wh_free >= 2 or coil_n >= 2
-				if reserve_ok and relay_n < relay_cap and ws.logistics.produce_item(wh, "part_relay", 1):
-					foundry_parts_crafted += 1
-				if (cur_cycle % 2) == 1 and ws.logistics.get_silo_stored("scrap_stock") < scrap_cap and (wh_max - ws.logistics.get_room_total_stored(wh)) >= 2:
-					ws.logistics.produce_item(wh, "scrap_stock", 1)
-			ws.systemic_inventory = ws.logistics.get_inventory_summary()
+		if ws.power_net.tripped_breakers.is_empty():
+			ws.equipment.decay_quiet_breaker_streaks()
+		_step_foundry_manufacturing(ws, cycles_passed, cur_cycle)
 
 	if not enabled or outcome != OUTCOME_ACTIVE:
 		return
+
+	if not endless_continued:
+		_step_pressure_waves(ws, cur_cycle + 1)
 
 	# 3. Crisis, departmental standing neglect & Win/Loss evaluation across the 30-cycle campaign
 	if ws.active_role_id == KnowledgeStore.ROLE_ENG:
@@ -155,7 +155,7 @@ func step(ws: WorldState, sim_dt: float) -> void:
 			ws.fluid_net.has_water_network and (ws.fluid_net.active_leak_count > 0 or ws.fluid_net.avg_water_pressure_pct < 50.0)
 		)
 		if has_unaddressed:
-			var pen := 0.35 if ws.atmosphere.avg_air_quality_pct < 55.0 else 0.18
+			var pen := 0.28 if ws.atmosphere.avg_air_quality_pct < 65.0 else (0.04 if endless_continued else 0.14)
 			ws.eng_standing = maxf(0.0, ws.eng_standing - pen * sim_dt)
 	elif ws.active_role_id == KnowledgeStore.ROLE_QM and ws.quartermaster != null:
 		if (not ws.quartermaster.get_open_requisitions(ws).is_empty()) and (ws.atmosphere.avg_air_quality_pct < 72.0 or ws.habitat.rations_pct < 35.0):
@@ -381,6 +381,241 @@ static func _find_needed_part(ws: WorldState, eq_id: String) -> String:
 	return part
 
 
+func _step_foundry_manufacturing(ws: WorldState, cycles_passed: int, cur_cycle: int) -> void:
+	var wh := ws.get_primary_warehouse_room()
+	var foundry := ws.resolve_room_tag("foundry")
+	var foundry_ok := true
+	if not foundry.is_empty():
+		var pwr := ws.get_room_power_state(foundry)
+		var locked := bool(ws.rooms.get(foundry, {}).get("door_locked", false))
+		foundry_ok = pwr == WorldState.POWER_POWERED and not locked
+		if not foundry_ok:
+			foundry_idle_reason = "Foundry halted — bay unpowered or sealed"
+			return
+	if wh.is_empty():
+		foundry_idle_reason = "No warehouse storage linked"
+		return
+	foundry_idle_reason = ""
+	var wh_max := int((ws.logistics.containers.get(wh, {}) as Dictionary).get("max_slots", 24))
+	var coil_cap := maxi(4, int(wh_max / 8))
+	var seal_cap := maxi(7, int(wh_max / 4))
+	var relay_cap := maxi(7, int(wh_max / 4))
+	var scrap_cap := maxi(6, int(wh_max / 4))
+	var prod_bay := wh
+	if not foundry.is_empty() and ws.logistics.containers.has(foundry):
+		var f_max := int((ws.logistics.containers[foundry] as Dictionary).get("max_slots", 12))
+		if ws.logistics.get_room_total_stored(foundry) < f_max - 2:
+			prod_bay = foundry
+
+	for _c in range(cycles_passed):
+		# 1. Reclaim 1 raw scrap ore per powered Foundry cycle (plus salvaged scrap from swapped machinery feeds forge capacity!)
+		if ws.logistics.get_silo_stored("scrap_stock") < scrap_cap:
+			var rec_bay := _pick_bay_with_space(ws, prod_bay, wh)
+			if not rec_bay.is_empty():
+				ws.logistics.produce_item(rec_bay, "scrap_stock", 1)
+
+		# 2. Forge up to 2 spare parts per cycle ONLY when consuming Reclaimed Scrap (salvage closes the loop!)
+		for _forge_slot in range(2):
+			var scrap_avail := ws.logistics.get_silo_available("scrap_stock")
+			if scrap_avail < 1:
+				if _forge_slot == 0:
+					foundry_idle_reason = "Foundry awaiting Reclaimed Scrap"
+				break
+
+			var seal_n := ws.logistics.get_silo_stored("part_seal")
+			var relay_n := ws.logistics.get_silo_stored("part_relay")
+			var coil_n := ws.logistics.get_silo_stored("part_coil")
+			var chosen := ""
+			var cost := 1
+			for aj in ws.logistics.get_active_jobs():
+				if str(aj.get("blocked_reason", "")) in ["no_stock", "awaiting_part_delivery"]:
+					var need_p := str(aj.get("item_id", ""))
+					if need_p in ["part_seal", "part_relay", "part_coil"]:
+						var need_cost := 2 if (need_p == "part_coil" and coil_n >= 2) else 1
+						if scrap_avail >= need_cost and ws.logistics.get_silo_available(need_p) == 0:
+							chosen = need_p
+							cost = need_cost
+							break
+			if chosen.is_empty():
+				if coil_n < coil_cap and (coil_n < 2 or (_forge_slot == 0 and (cur_cycle % 2) == 0)) and scrap_avail >= (1 if coil_n < 2 else 2):
+					chosen = "part_coil"
+					cost = 1 if coil_n < 2 else 2
+				elif relay_n < relay_cap and (relay_n <= seal_n + 1 or seal_n >= seal_cap):
+					chosen = "part_relay"
+				elif seal_n < seal_cap:
+					chosen = "part_seal"
+				elif relay_n < relay_cap:
+					chosen = "part_relay"
+				elif coil_n < coil_cap and scrap_avail >= 2:
+					chosen = "part_coil"
+					cost = 2
+
+			if chosen.is_empty():
+				break
+			if ws.logistics.consume_items_for_crafting("scrap_stock", cost, foundry if not foundry.is_empty() else wh):
+				var drop_bay := _pick_bay_with_space(ws, prod_bay, wh)
+				if not drop_bay.is_empty() and ws.logistics.produce_item(drop_bay, chosen, 1):
+					foundry_parts_crafted += 1
+					foundry_idle_reason = ""
+				else:
+					foundry_idle_reason = "Foundry & Warehouse bays full — haul parts out"
+					break
+	ws.systemic_inventory = ws.logistics.get_inventory_summary()
+
+
+func _pick_bay_with_space(ws: WorldState, primary: String, secondary: String) -> String:
+	for cand in [primary, secondary]:
+		if cand.is_empty() or not ws.logistics.containers.has(cand):
+			continue
+		var c := ws.logistics.containers[cand] as Dictionary
+		if ws.logistics.get_room_total_stored(cand) < int(c.get("max_slots", 12)):
+			return cand
+	return ""
+
+
+func _step_pressure_waves(ws: WorldState, cycle_num: int) -> void:
+	if ws.clock.seconds_per_cycle < 8.0:
+		return
+	var wave_id := ""
+	if cycle_num == 6 and not triggered_waves.has("c06"):
+		wave_id = "c06"
+	elif cycle_num == 12 and not triggered_waves.has("c12"):
+		wave_id = "c12"
+	elif cycle_num == 16 and not triggered_waves.has("c16"):
+		wave_id = "c16"
+	elif cycle_num == 22 and not triggered_waves.has("c22"):
+		wave_id = "c22"
+	elif cycle_num == 26 and not triggered_waves.has("c26"):
+		wave_id = "c26"
+	if wave_id.is_empty():
+		return
+
+	triggered_waves[wave_id] = true
+	var t01_id := str(ticket_01.get("target_eq_id", ""))
+	var changed := false
+	match wave_id:
+		"c06":
+			var sc := _find_wave_equipment(ws, "air_scrub", "", [t01_id])
+			var rl := _find_wave_equipment(ws, "data_relay", "", [t01_id])
+			if not sc.is_empty():
+				changed = _stress_component(ws, sc, "impeller_seal", 14.0) or changed
+			if not rl.is_empty():
+				changed = _stress_component(ws, rl, "signal_repeater", 14.0) or changed
+			_emit_wave_event(ws, "warn", "SEAL FAILURE & RELAY BLACKOUT", "Sustained air draw blew an upper scrubber seal and snapped a Spine data repeater.")
+		"c12":
+			var gen := _find_wave_equipment(ws, "generator", "", [])
+			var sc_load := _find_wave_equipment(ws, "air_scrub", "", [])
+			var brk := _find_upstream_breaker(ws, sc_load) if not sc_load.is_empty() else ""
+			if brk.is_empty():
+				brk = _find_wave_equipment(ws, "breaker", "", [])
+			if not gen.is_empty():
+				changed = _stress_component(ws, gen, "motor_winding", 34.0) or changed
+			if not sc_load.is_empty():
+				changed = _stress_component(ws, sc_load, "impeller_seal", 12.0) or changed
+			if not brk.is_empty():
+				changed = _stress_component(ws, brk, "power_contactor", 26.0) or changed
+				var binst := ws.equipment.get_instance(brk)
+				if not binst.is_empty():
+					ws.equipment.instances[brk]["auto_reset_streak"] = maxi(int(binst.get("auto_reset_streak", 0)), 1)
+			_emit_wave_event(ws, "crit", "ACT II WAVE: TURBINE HARMONIC SURGE", "Main turbine winding, switchboard contactor, and downstream scrubber overloaded under peak load.")
+		"c16":
+			var sc1 := _find_wave_equipment(ws, "air_scrub", "", [])
+			var sc2 := _find_wave_equipment(ws, "air_scrub", "", [sc1])
+			if sc2.is_empty():
+				sc2 = _find_wave_equipment(ws, "water_pump", "", [sc1])
+			if not sc1.is_empty():
+				changed = _stress_component(ws, sc1, "impeller_seal", 12.0) or changed
+			if not sc2.is_empty():
+				changed = _stress_component(ws, sc2, "impeller_seal", 14.0) or changed
+			_emit_wave_event(ws, "crit", "ACT II WAVE: DUCT DUST FOULING", "Heavy dust clogged two life-support bays at once — triage Hot-Swap vs Safe Lockout now.")
+		"c22":
+			var pmp := _find_wave_equipment(ws, "water_pump", "", [])
+			if pmp.is_empty():
+				pmp = _find_wave_equipment(ws, "air_scrub", "", [])
+			var rl2 := _find_wave_equipment(ws, "data_relay", "", [])
+			if not pmp.is_empty():
+				changed = _stress_component(ws, pmp, "impeller_seal", 12.0) or changed
+			if not rl2.is_empty():
+				changed = _stress_component(ws, rl2, "signal_repeater", 14.0) or changed
+			_emit_wave_event(ws, "warn", "ACT III WAVE: DEEP TRUNK AGING PEAK", "Deep reservoir seal blowout and trunk link loss threaten Silo-wide circulation.")
+		"c26":
+			var g2 := _find_wave_equipment(ws, "generator", "", [])
+			var sc3 := _find_wave_equipment(ws, "air_scrub", "", [])
+			var brk2 := _find_upstream_breaker(ws, sc3) if not sc3.is_empty() else ""
+			if brk2.is_empty():
+				brk2 = _find_wave_equipment(ws, "breaker", "", [])
+			if not g2.is_empty():
+				changed = _stress_component(ws, g2, "impeller_seal", 34.0) or changed
+			if not brk2.is_empty():
+				changed = _stress_component(ws, brk2, "power_contactor", 24.0) or changed
+				if ws.equipment.instances.has(brk2):
+					ws.equipment.instances[brk2]["auto_reset_streak"] = maxi(int(ws.equipment.instances[brk2].get("auto_reset_streak", 0)), 1)
+			if not sc3.is_empty():
+				changed = _stress_component(ws, sc3, "air_sensor", 12.0) or changed
+			_emit_wave_event(ws, "crit", "ACT III CLIMAX: PEAK LOAD OVERSTRESS", "Simultaneous generator, switchboard, and scrubber failures push crews to the limit.")
+
+	if changed:
+		ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+		ws.fluid_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+		ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
+		ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
+		ws._sync_systemic_rollups()
+
+
+func _find_wave_equipment(ws: WorldState, kind: String, _tag_hint: String, exclude_ids: Array) -> String:
+	for iid in ws.equipment.order:
+		if iid in exclude_ids:
+			continue
+		var inst: Dictionary = ws.equipment.instances[iid]
+		if kind == "air_scrub" and float(inst.get("air_scrub_output", 0.0)) > 0.0:
+			return iid
+		if kind == "generator" and str(inst.get("power_role", "")) == "generator":
+			return iid
+		if kind == "breaker" and str(inst.get("power_role", "")) == "breaker":
+			return iid
+		if kind == "water_pump" and str(inst.get("water_role", "")) == "pump":
+			return iid
+		if kind == "data_relay" and str(inst.get("data_role", "")) in ["bus", "leaf"]:
+			return iid
+	return ""
+
+
+func _find_upstream_breaker(ws: WorldState, target_eq_id: String) -> String:
+	for edge in ws.power_net.edges:
+		if str(edge["to_eq"]) == target_eq_id:
+			var up := str(edge["from_eq"])
+			if str(ws.equipment.get_instance(up).get("power_role", "")) == "breaker":
+				return up
+	return ""
+
+
+func _stress_component(ws: WorldState, eq_id: String, preferred_comp: String, target_h: float) -> bool:
+	var inst := ws.equipment.get_instance(eq_id)
+	if inst.is_empty():
+		return false
+	var comps: Dictionary = inst.get("components", {})
+	var cid := preferred_comp if comps.has(preferred_comp) else (str(inst["component_order"][0]) if not (inst["component_order"] as Array).is_empty() else "")
+	if cid.is_empty():
+		return false
+	var cur_h := float((comps[cid] as Dictionary).get("health", 100.0))
+	if cur_h <= target_h:
+		return false
+	return ws.equipment.inject_component_health(eq_id, cid, target_h)
+
+
+func _emit_wave_event(ws: WorldState, severity: String, title: String, desc: String) -> void:
+	ws.causal_log.emit_event(
+		ws.clock.sim_elapsed_seconds,
+		ws.clock.format_label(),
+		"campaign_pressure_wave",
+		severity,
+		ws.get_primary_warehouse_room(),
+		"",
+		title,
+		desc
+	)
+
+
 func to_dict() -> Dictionary:
 	return {
 		"enabled": enabled,
@@ -393,6 +628,8 @@ func to_dict() -> Dictionary:
 		"last_resupply_cycle": last_resupply_cycle,
 		"low_air_collapse_s": low_air_collapse_s,
 		"foundry_parts_crafted": foundry_parts_crafted,
+		"foundry_idle_reason": foundry_idle_reason,
+		"triggered_waves": triggered_waves.duplicate(true),
 	}
 
 
@@ -407,3 +644,5 @@ func from_dict(data: Dictionary) -> void:
 	last_resupply_cycle = int(data.get("last_resupply_cycle", 0))
 	low_air_collapse_s = float(data.get("low_air_collapse_s", 0.0))
 	foundry_parts_crafted = int(data.get("foundry_parts_crafted", 0))
+	foundry_idle_reason = str(data.get("foundry_idle_reason", ""))
+	triggered_waves = (data.get("triggered_waves", {}) as Dictionary).duplicate(true)

@@ -57,6 +57,7 @@ static func serialize_systemic(ws: WorldState) -> Dictionary:
 		"sys_campaign": ws.sys_campaign.to_dict(),
 		"survival_report": ws.survival_report.to_dict(),
 		"last_repair_feedback": ws.last_repair_feedback.duplicate(true),
+		"command_queue": ws.command_bus.export_queue(),
 	}
 
 
@@ -159,5 +160,9 @@ static func deserialize_systemic(ws: WorldState, data: Dictionary) -> void:
 	else:
 		ws.survival_report.reset()
 	ws.last_repair_feedback = (sys.get("last_repair_feedback", {}) as Dictionary).duplicate(true)
+	if sys.has("command_queue"):
+		ws.command_bus.import_queue(sys["command_queue"])
+	else:
+		ws.command_bus.clear()
 	ws._sync_systemic_rollups()
 	ws._fill_room_buffers()

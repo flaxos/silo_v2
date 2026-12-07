@@ -39,6 +39,20 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 	var room_id := str(inst["room_id"])
 	var consume_part := bool(p.get("consume_part", not ws.dev_lab_enabled))
 	var require_local := bool(p.get("require_local_part", false))
+	var timed := bool(p.get("timed", false))
+
+	if timed and ws.equipment.has_active_swap(eq_id):
+		var cur_sw := ws.equipment.get_active_swap(eq_id)
+		var rem := maxf(0.0, float(cur_sw.get("duration_s", 0.0)) - float(cur_sw.get("elapsed_s", 0.0)))
+		ws.last_repair_feedback = {
+			"ok": false,
+			"eq_id": eq_id,
+			"comp_id": comp_id,
+			"reason": "swap_in_progress",
+			"message": "Swap already underway on %s (%.1fs remaining)." % [str(inst["name"]), rem],
+		}
+		return false
+
 	if consume_part:
 		if not ws.logistics.consume_item_for_repair(room_id, part_id, require_local):
 			var p_name := DwellerStore.item_display_name(part_id)
@@ -49,16 +63,71 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 				"comp_id": comp_id,
 				"reason": "part_not_in_room" if require_local else "missing_part",
 				"part_id": part_id,
-				"message": "No %s on site in %s — dispatch a Porter to haul one from Supply Bay first!" % [p_name, r_name] if require_local else "No %s left in Silo stock!" % p_name,
+				"message": "No %s on site in %s — dispatch a Porter to haul one from Silo reserves first!" % [p_name, r_name] if require_local else "No %s left in Silo stock!" % p_name,
 			}
 			return false
 		ws.systemic_inventory = ws.logistics.get_inventory_summary()
 
-	var was_healthy := str(comp["fault_state"]) == EquipmentStore.COMP_NOMINAL and float(comp["health"]) >= 80.0
 	var is_live_energized := (not bool(inst["isolated"])) and (
 		float(inst["powered_ratio"]) >= 0.45 or str(inst["power_role"]) == "generator"
 	)
 	var mode := str(p.get("mode", "hot_swap" if is_live_energized else "lockout"))
+
+	if timed:
+		var was_isolated := bool(inst["isolated"])
+		if mode == "lockout" and not was_isolated:
+			ws.equipment.set_isolated(eq_id, true)
+		var fatigue := ws.standing_policies.crew_overtime_fatigue if ws.standing_policies != null else 0.0
+		var dur_s := ws.equipment.compute_swap_duration_s(eq_id, comp_id, mode, fatigue)
+		ws.equipment.start_active_swap(eq_id, comp_id, mode, dur_s, {
+			"consume_part": consume_part,
+			"part_id": part_id,
+			"auto_unisolate": (mode == "lockout" and not was_isolated),
+		})
+		ws.last_repair_feedback = {
+			"ok": true,
+			"in_progress": true,
+			"eq_id": eq_id,
+			"comp_id": comp_id,
+			"mode": mode,
+			"duration_s": dur_s,
+			"message": "SWAPPING %s (%s — %.1fs)..." % [
+				str(comp["name"]).to_upper(),
+				"SAFE LOCKOUT · 0% ARC" if mode == "lockout" else "LIVE HOT-SWAP · 25% ARC RISK",
+				dur_s,
+			],
+		}
+		ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+		ws.fluid_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)
+		ws.data_net.solve(ws.equipment, ws.rooms, ws.room_order)
+		ws.knowledge.update_from_world(ws, ws.clock.sim_elapsed_seconds)
+		ws._sync_systemic_rollups()
+		return true
+
+	return complete_repair_component(ws, eq_id, comp_id, mode, consume_part, is_live_energized)
+
+
+static func complete_repair_component(
+	ws: WorldState,
+	eq_id: String,
+	comp_id: String,
+	mode: String = "lockout",
+	consume_part: bool = true,
+	force_live_energized: Variant = null
+) -> bool:
+	if ws == null or not ws.equipment.instances.has(eq_id):
+		return false
+	var inst: Dictionary = ws.equipment.instances[eq_id]
+	var comps: Dictionary = inst["components"]
+	if not comps.has(comp_id):
+		return false
+	var comp: Dictionary = comps[comp_id]
+	var part_id := str(comp.get("repair_item", "part_relay"))
+	var room_id := str(inst["room_id"])
+	var was_healthy := str(comp["fault_state"]) == EquipmentStore.COMP_NOMINAL and float(comp["health"]) >= 80.0
+	var is_live_energized: bool = bool(force_live_energized) if force_live_energized is bool else (
+		(not bool(inst["isolated"])) and (float(inst["powered_ratio"]) >= 0.45 or str(inst["power_role"]) == "generator")
+	)
 	var arc_fault := false
 	var tripped_upstream := ""
 
@@ -68,6 +137,8 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 		if roll < HOT_SWAP_ARC_RISK:
 			arc_fault = true
 			tripped_upstream = _trip_upstream_breaker(ws, eq_id)
+			if not tripped_upstream.is_empty():
+				ws.equipment.damage_contactor_wear(tripped_upstream, 16.0)
 			var brk_label := str(ws.equipment.get_instance(tripped_upstream).get("name", "upstream breaker")) if not tripped_upstream.is_empty() else "upstream breaker"
 			ws.eng_standing = clampf(ws.eng_standing - 10.0, 0.0, 100.0)
 			ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest + 6.0, 0.0, 100.0)
@@ -76,7 +147,7 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 				ws.clock.format_label(),
 				"arc_fault",
 				"crit",
-				str(inst["room_id"]),
+				room_id,
 				eq_id,
 				"HOT-SWAP ARC FAULT: %s" % str(inst["name"]),
 				"Live swap arced across bus (%s tripped; technician shaken)." % brk_label,
@@ -87,7 +158,7 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 				"crit",
 				"ARC FAULT DURING HOT-SWAP",
 				"Live repair on %s arced and tripped %s! Engage Safe Lockout next time." % [str(inst["name"]), brk_label],
-				str(inst["room_id"])
+				room_id
 			)
 
 	if was_healthy:
@@ -99,29 +170,40 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 			"eq_id": eq_id,
 			"comp_id": comp_id,
 			"part_used": part_id if consume_part else "",
-			"message": "WRONG COMPONENT: %s was already healthy! Consumed 1x %s — original fault still active." % [str(comp["name"]), part_id],
+			"message": "WRONG COMPONENT: %s was already healthy! Consumed 1x %s — original fault still active." % [str(comp["name"]), DwellerStore.item_display_name(part_id)],
 		}
 		ws.shadow_ops.push_alert(
 			ws.clock.format_label(),
 			"warn",
 			"WRONG COMPONENT SWAPPED",
-			"%s was healthy — check symptom gauges again (consumed 1x %s)." % [str(comp["name"]), part_id],
-			str(inst["room_id"])
+			"%s was healthy — check symptom gauges again (consumed 1x %s)." % [str(comp["name"]), DwellerStore.item_display_name(part_id)],
+			room_id
 		)
 	else:
 		ws.equipment.repair_component(eq_id, comp_id)
+		var salvaged_to := ""
+		if consume_part:
+			salvaged_to = ws.logistics.salvage_scrap_to_room(room_id, ws.get_primary_warehouse_room())
+			ws.systemic_inventory = ws.logistics.get_inventory_summary()
 		if ws.equipment.get_worst_component_health(eq_id) >= EquipmentStore.DEGRADED_HEALTH_THRESHOLD:
 			ws.knowledge.mark_reports_resolved_for(eq_id)
 		ws.causal_log.resolve_dedup("comp_failed:%s:%s" % [eq_id, comp_id])
+		var brk_name := str(ws.equipment.get_instance(tripped_upstream).get("name", "Upstream Breaker")) if not tripped_upstream.is_empty() else ""
+		var salv_tag := " (+1 Scrap salvaged)" if not salvaged_to.is_empty() else ""
 		ws.causal_log.emit_event(
 			ws.clock.sim_elapsed_seconds,
 			ws.clock.format_label(),
 			"comp_repaired",
 			"info",
-			str(inst["room_id"]),
+			room_id,
 			eq_id,
 			"REPAIRED: %s (%s)" % [str(inst["name"]), str(comp["name"])],
-			"Swapped %s via %s%s." % [str(comp["name"]), "SAFE LOCKOUT" if not is_live_energized else "LIVE HOT-SWAP", " (ARC FAULT!)" if arc_fault else ""],
+			"Swapped %s via %s%s%s." % [
+				str(comp["name"]),
+				"SAFE LOCKOUT" if mode == "lockout" or not is_live_energized else "LIVE HOT-SWAP",
+				" (ARC FAULT!)" if arc_fault else "",
+				salv_tag,
+			],
 			ws.causal_log.get_active_id("comp_failed:%s:%s" % [eq_id, comp_id])
 		)
 		ws.eng_standing = clampf(ws.eng_standing + (4.0 if not arc_fault else 0.0), 0.0, 100.0)
@@ -130,10 +212,15 @@ static func handle_repair_component(ws: WorldState, p: Dictionary) -> bool:
 			"wrong_component": false,
 			"arc_fault": arc_fault,
 			"tripped_upstream": tripped_upstream,
+			"salvaged_scrap": not salvaged_to.is_empty(),
 			"eq_id": eq_id,
 			"comp_id": comp_id,
 			"part_used": part_id if consume_part else "",
-			"message": "SWAPPED %s cleanly%s." % [str(comp["name"]), " — WARNING: arc tripped %s!" % tripped_upstream if arc_fault else " (safe zero-arc repair)"],
+			"message": "SWAPPED %s cleanly%s%s." % [
+				str(comp["name"]),
+				" — WARNING: arc tripped %s!" % brk_name if arc_fault else " (safe zero-arc repair)",
+				salv_tag,
+			],
 		}
 
 	ws.power_net.solve(0.0, ws.equipment, ws.rooms, ws.room_order)

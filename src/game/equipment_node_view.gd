@@ -34,6 +34,9 @@ var _load_ratio: float = 0.0
 var _is_tripped: bool = false
 var _is_isolated: bool = false
 var _breaker_closed: bool = true
+var _swap_ratio: float = -1.0
+var _swap_rem_s: float = 0.0
+var _breaker_lockout_s: float = 0.0
 
 
 func setup(
@@ -162,6 +165,9 @@ func update_from_role_view(view: Dictionary, inst_fallback: Dictionary, elapsed:
 		_is_tripped = false
 		_is_isolated = false
 		_breaker_closed = true
+		_swap_ratio = -1.0
+		_swap_rem_s = 0.0
+		_breaker_lockout_s = 0.0
 		_load_ratio = 0.0
 		_status_label = "NO SIGNAL"
 		_sub_label = "OFFLINE"
@@ -189,16 +195,30 @@ func update_from_sim(inst: Dictionary, elapsed: float) -> void:
 	_is_tripped = bool(inst.get("breaker_tripped", false))
 	_is_isolated = bool(inst.get("isolated", false))
 	_breaker_closed = bool(inst.get("breaker_closed", true))
+	_breaker_lockout_s = float(inst.get("auto_reset_lockout_s", 0.0))
+	var sw_raw: Variant = inst.get("active_swap", {})
+	if sw_raw is Dictionary and not (sw_raw as Dictionary).is_empty():
+		var sw := sw_raw as Dictionary
+		var dur := maxf(float(sw.get("duration_s", 1.0)), 0.1)
+		var el := clampf(float(sw.get("elapsed_s", 0.0)), 0.0, dur)
+		_swap_ratio = clampf(el / dur, 0.0, 1.0)
+		_swap_rem_s = maxf(0.0, dur - el)
+	else:
+		_swap_ratio = -1.0
+		_swap_rem_s = 0.0
 
 	_status_label = ""
 	_sub_label = ""
-	if power_role == "breaker":
+	if _swap_ratio >= 0.0:
+		_status_label = "SWAPPING"
+		_sub_label = "%.1fs" % _swap_rem_s
+	elif power_role == "breaker":
 		var load_mw := float(inst.get("last_load_mw", 0.0))
 		var trip_mw := maxf(float(inst.get("trip_rating_mw", 24.0)), 1.0)
 		_load_ratio = load_mw / trip_mw
 		if _is_tripped:
-			_status_label = "TRIPPED!"
-			_sub_label = "OVERLOAD"
+			_status_label = "LOCKED HOT!" if _breaker_lockout_s > 0.0 else "TRIPPED!"
+			_sub_label = "MANUAL RESET" if _breaker_lockout_s > 0.0 else "OVERLOAD"
 		elif not _breaker_closed:
 			_status_label = "OPEN"
 		else:
@@ -284,7 +304,12 @@ func _draw_overlay() -> void:
 			border_col = COL_OFF
 		elif _state == EquipmentStore.STATE_REPAIRED:
 			border_col = COL_REPAIRED
+		if _swap_ratio >= 0.0:
+			border_col = COL_REPAIRED
 		_overlay.draw_rect(crect, Color(0.04, 0.06, 0.08, 0.94), true)
 		_overlay.draw_rect(crect, border_col, false, 2.8)
 		var ty := crect.position.y + (ch + font.get_ascent(fs) - font.get_descent(fs)) * 0.5
 		_overlay.draw_string(font, Vector2(crect.position.x + 12.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, cw - 16.0, fs, border_col.lightened(0.25))
+		if _swap_ratio >= 0.0:
+			var prect := Rect2(crect.position.x, crect.position.y + ch - 4.0, cw * _swap_ratio, 4.0)
+			_overlay.draw_rect(prect, COL_REPAIRED, true)

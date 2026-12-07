@@ -830,7 +830,25 @@ func _drain_commands() -> Array[Dictionary]:
 
 func _advance_live_sim(sim_dt: float) -> void:
 	if blueprint_mode and live_sim_enabled and sim_dt > 0.0:
-		equipment.step(sim_dt, clock.seconds_per_cycle, 1.0)
+		var wear_m := sys_campaign.get_wear_multiplier(self) if sys_campaign != null else 1.0
+		equipment.step(sim_dt, clock.seconds_per_cycle, wear_m)
+		var completed_swaps := equipment.step_active_swaps(sim_dt)
+		for sw in completed_swaps:
+			var sw_eq := str(sw.get("eq_id", ""))
+			SystemicOps.complete_repair_component(
+				self,
+				sw_eq,
+				str(sw.get("comp_id", "")),
+				str(sw.get("mode", "lockout")),
+				bool(sw.get("consume_part", true))
+			)
+			if bool(sw.get("auto_unisolate", false)):
+				equipment.set_isolated(sw_eq, false)
+				power_net.solve(0.0, equipment, rooms, room_order)
+				fluid_net.solve(0.0, equipment, rooms, room_order)
+				data_net.solve(equipment, rooms, room_order)
+				knowledge.update_from_world(self, clock.sim_elapsed_seconds)
+				_sync_systemic_rollups()
 		power_net.solve(sim_dt, equipment, rooms, room_order)
 		for trip in power_net.last_trip_events:
 			var bid := str(trip.get("eq_id", ""))
@@ -885,6 +903,7 @@ func _advance_live_sim(sim_dt: float) -> void:
 			var cycle_dt_bp := sim_dt / maxf(clock.seconds_per_cycle, 1.0)
 			if net_changed or tick_count == 0 or (tick_count % 5) == 0:
 				_fill_room_buffers()
+			var overtime_rate := standing_policies.get_overtime_grievance_rate() if standing_policies != null else 0.0
 			dwellers.step_simulation(
 				cycle_dt_bp,
 				clock.phase,
@@ -899,7 +918,8 @@ func _advance_live_sim(sim_dt: float) -> void:
 				0,
 				habitat.it_suspicion,
 				0,
-				logistics.active_job_count > 0
+				logistics.active_job_count > 0,
+				overtime_rate
 			)
 		if net_changed or (tick_count % 5) == 0:
 			knowledge.update_from_world(self, clock.sim_elapsed_seconds)
@@ -1002,7 +1022,7 @@ func compute_state_signature() -> String:
 		clock.year,
 		clock.cycle_in_year,
 		clock.total_cycles,
-		clock.phase,
+		snappedf(clock.phase, 0.000001),
 		habitat.power_output_mw,
 		habitat.water_air_pct,
 		habitat.rations_pct,
@@ -1365,7 +1385,32 @@ func _handle_toggle_equip_breaker(p: Dictionary) -> bool:
 	if not blueprint_mode:
 		return false
 	var eq_id := str(p.get("eq_id", ""))
-	var ok := equipment.toggle_breaker(eq_id, bool(p.get("force_close", false)))
+	var is_auto := bool(p.get("auto_policy_reset", false))
+	var ok := false
+	if is_auto:
+		var ar := equipment.apply_auto_reset_breaker(eq_id)
+		ok = bool(ar.get("ok", false))
+		if bool(ar.get("locked_out", false)):
+			var binst := equipment.get_instance(eq_id)
+			var bname := str(binst.get("name", "Switchboard Breaker"))
+			causal_log.emit_event(
+				clock.sim_elapsed_seconds, clock.format_label(),
+				"breaker_lockout", "crit", str(binst.get("room_id", "")), eq_id,
+				"CONTACTOR THERMAL LOCKOUT: %s" % bname.to_upper(),
+				"Repeated Auto-Reset surges tripped thermal lockout (36s cooldown). Manual breaker reset clears immediately.",
+				"", "breaker_lockout:%s" % eq_id
+			)
+			shadow_ops.push_alert(
+				clock.format_label(), "crit",
+				"BREAKER THERMAL LOCKOUT",
+				"%s locked out after repeated Auto-Resets — flip manually to re-energize now." % bname,
+				str(binst.get("room_id", ""))
+			)
+	else:
+		ok = equipment.toggle_breaker(eq_id, bool(p.get("force_close", false)))
+		if ok:
+			equipment.record_manual_breaker_reset(eq_id)
+			causal_log.resolve_dedup("breaker_lockout:%s" % eq_id)
 	if ok:
 		if not bool(equipment.instances[eq_id]["breaker_tripped"]):
 			causal_log.resolve_dedup("breaker_tripped:%s" % eq_id)

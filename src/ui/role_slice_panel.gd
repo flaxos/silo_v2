@@ -455,7 +455,14 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		+ int(ws.quartermaster.squad_allocations.get(QuartermasterState.SQUAD_RAPID, 0)),
 		quota_sig,
 	]
-	var rkey := "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s" % [
+	var swap_sig := 0
+	for iid_s in ws.equipment.order:
+		var isw: Dictionary = ws.equipment.instances[iid_s]
+		if ws.equipment.has_active_swap(iid_s):
+			swap_sig += 1
+		if float(isw.get("auto_reset_lockout_s", 0.0)) > 0.0:
+			swap_sig += 100
+	var rkey := "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%s" % [
 		ws.active_role_id,
 		selected_eq_id,
 		selected_room_id,
@@ -473,6 +480,8 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		valve_mask,
 		qm_sig,
 		ws.sys_campaign.outcome,
+		int(ws.standing_policies.crew_overtime_fatigue / 5.0) * 10 + int(ws.standing_policies.is_resting()) + swap_sig * 100,
+		ws.sys_campaign.foundry_idle_reason,
 	]
 	if force_rebuild or rkey != _last_refresh_key:
 		_last_refresh_key = rkey
@@ -723,6 +732,20 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 		var inst_l: Dictionary = ws.equipment.instances[iid_l]
 		if str(inst_l.get("owner_dept", "engineering")) != "engineering":
 			continue
+		if ws.equipment.has_active_swap(iid_l):
+			any_ops = true
+			var sw := ws.equipment.get_active_swap(iid_l)
+			var rem_s := maxf(0.0, float(sw.get("duration_s", 1.0)) - float(sw.get("elapsed_s", 0.0)))
+			var b_sw := _fit_btn(SiloUITheme.make_btn(
+				"SWAPPING %s (%.1fs)" % [str(inst_l["name"]).to_upper(), rem_s],
+				SiloUITheme.COL_INTEL, 40.0, SiloUITheme.FS_META,
+				"Technician swap currently in progress on %s — open Workbench to inspect." % str(inst_l["name"]),
+				"parts"
+			))
+			var cap_seq := iid_l
+			b_sw.pressed.connect(func() -> void: open_workbench_requested.emit(cap_seq))
+			ov.add_child(b_sw)
+			continue
 		if bool(inst_l.get("isolated", false)):
 			any_ops = true
 			var cap_leq := iid_l
@@ -853,18 +876,28 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			swv.add_child(_make_valve_btn(iid_v, inst_v))
 
 	# === SYSTEMS TAB: STANDING POLICIES (AUTO-CREW) ===
-	var pcard := SiloUITheme.make_card(SiloUITheme.COL_OK)
+	var pcard := SiloUITheme.make_card(SiloUITheme.COL_WARN if ws.standing_policies.is_strained() else SiloUITheme.COL_OK)
 	_policy_box.add_child(pcard)
 	var pv := _make_vbox(pcard, 5)
 	pv.add_child(SiloUITheme.make_section_header("✓", "STANDING POLICIES (AUTO-CREW)", SiloUITheme.COL_OK, "parts"))
+	var fatigue_pct := int(round(ws.standing_policies.crew_overtime_fatigue))
+	var f_state := "RESTING (%.0fs)" % ws.standing_policies.rest_cooldown_s if ws.standing_policies.is_resting() else ("OVERTIME STRAIN (%d%%)" % fatigue_pct if ws.standing_policies.is_strained() else "FRESH (%d%%)" % fatigue_pct)
+	var f_hex := SiloUITheme.HEX_CRIT if ws.standing_policies.is_resting() else (SiloUITheme.HEX_WARN if ws.standing_policies.is_strained() else SiloUITheme.HEX_OK)
+	var fnd_line := ("\n[color=%s]Foundry: %s[/color]" % [SiloUITheme.HEX_WARN, ws.sys_campaign.foundry_idle_reason]) if not ws.sys_campaign.foundry_idle_reason.is_empty() else ""
 	var pl_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-	pl_rt.text = "[color=%s]%s[/color]  ([b]%d[/b] auto actions)" % [SiloUITheme.HEX_PROSE, ws.standing_policies.last_action_text, ws.standing_policies.actions_taken]
+	pl_rt.text = "[color=%s]%s[/color]  ([b]%d[/b] auto)\n%s%s" % [
+		SiloUITheme.HEX_PROSE,
+		ws.standing_policies.last_action_text,
+		ws.standing_policies.actions_taken,
+		SiloUITheme.bb_kv("Crew Fatigue", f_state, f_hex),
+		fnd_line,
+	]
 	pv.add_child(pl_rt)
 
 	for pspec in [
-		[StandingPolicies.POLICY_AUTO_HAUL, "Auto-Haul Spares (<45% Wear)", "Automatically send Porters down the Spine whenever an Engineering machine needs a part."],
-		[StandingPolicies.POLICY_AUTO_REPAIR, "Auto-Repair Wear (<40%)", "Automatically dispatch Technicians in Safe Lockout once the needed spare part arrives."],
-		[StandingPolicies.POLICY_AUTO_RESET, "Auto-Reset Cleared Breakers", "Automatically close tripped breakers after their downstream overload fault is fixed."],
+		[StandingPolicies.POLICY_AUTO_HAUL, "Auto-Haul Spares (<45% Wear)", "Automatically send Porters down the Spine whenever a machine needs a part (+Fatigue)."],
+		[StandingPolicies.POLICY_AUTO_REPAIR, "Auto-Repair Wear (<40%)", "Automatically dispatch Technicians in Safe Lockout once spare arrives (+Fatigue)."],
+		[StandingPolicies.POLICY_AUTO_RESET, "Auto-Reset Breakers (Max 2)", "Re-closes cleared breakers automatically (+14% contactor wear; 3rd surge locks hot)."],
 	]:
 		var pid := str(pspec[0])
 		var on := ws.standing_policies.get_policy(pid)
@@ -885,11 +918,13 @@ func _make_breaker_btn(iid: String, inst: Dictionary, bv: Dictionary) -> Button:
 	var tripped := bool(bv.get("breaker_tripped", false))
 	var closed := bool(bv.get("breaker_closed", true))
 	var load_mw := float(bv.get("load_mw", 0.0))
+	var brk_lock := float(inst.get("auto_reset_lockout_s", 0.0))
 	var raw_bn := str(inst["name"])
-	var b_short := raw_bn.replace(" Breaker", "").replace(" Switchboard", "") if raw_bn.length() > 24 else raw_bn
-	var tag := "TRIPPED! (RESET)" if tripped else ("OPEN (CLOSE)" if not closed else "ON (%.0f MW)" % load_mw)
+	var b_short := raw_bn.replace(" Breaker", "").replace(" Switchboard", "") if (raw_bn.length() > 24 or (tripped and brk_lock > 0.0)) else raw_bn
+	var tag := "HOT LOCKOUT (%.0fs) · RESET!" % brk_lock if (tripped and brk_lock > 0.0) else ("TRIPPED! (RESET)" if tripped else ("OPEN (CLOSE)" if not closed else "ON (%.0f MW)" % load_mw))
 	var col := SiloUITheme.COL_CRIT_BORDER if tripped else (SiloUITheme.COL_WARN if not closed else SiloUITheme.COL_OK)
-	var b_br := _fit_btn(SiloUITheme.make_btn("%s: %s" % [b_short.to_upper(), tag], col, 38.0, SiloUITheme.FS_META, "%s — flip or reset this physical switchboard breaker." % str(inst["name"]), "power"))
+	var tip := "%s — repeated auto-resets triggered thermal contactor lockout; click to reset manually immediately." % str(inst["name"]) if (tripped and brk_lock > 0.0) else "%s — flip or reset this physical switchboard breaker." % str(inst["name"])
+	var b_br := _fit_btn(SiloUITheme.make_btn("%s: %s" % [b_short.to_upper(), tag], col, 38.0, SiloUITheme.FS_META, tip, "power"))
 	var cap_b := iid
 	b_br.pressed.connect(func() -> void:
 		command_requested.emit(WorldState.CMD_TOGGLE_EQUIP_BREAKER, {"eq_id": cap_b})

@@ -1,22 +1,46 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-11 — Core Bug Sweep, Desktop Controls, Multi-Fault Visibility & Campaign Outcome Closure (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR OWNER PLAYTEST)
-NEXT SPRINT:   V3-12 — Tactical Engineering Tension, Timed Work & Real Resource Scarcity (pending owner review of V3-11 / improvement roadmap)
-BRANCH:        feat/v3-11-bugs-controls-closure (stacked on feat/v3-10-interactive-tutorial 1fc4641 / PR #19 -> PR #18)
+ACTIVE SPRINT: V3-12 — Tactical Engineering Tension, Timed Work & Real Resource Scarcity (AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPEN FOR PLAYTEST)
+NEXT SPRINT:   V3-13 — IT Epistemic Tension, Blind-Spot Cover & Counter-Play
+BRANCH:        feat/v3-12-engineering-tension-scarcity (branched off merged main @ ccc1eca)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-11 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,129 passed, 0 failed across 26 suites (+38 V3-11 tests; 0 script errors)
-AUTO UAT:      148 passed, 0 failed across S0-S9 + V3-1..V3-11 live-scene UAT suites (`builds/uat_report_latest.txt`, 0 script errors)
-50-YR SOAK:    10 / 10 systemic 600-cycle (50-year) seeds PASSED on V3-11 (`builds/soak_v3_11_report.txt`; 100% conservation, bounded archives)
-ANDROID APK:   Skipped per owner preference until requested (`--verify-only` full 6-stage gate PASSED)
-PERF:          1,200-dweller step_fixed(0.20) = 1.211–1.216 ms (legacy) / 1.723–1.775 ms (31R systemic, < 2.500 ms); Live Vulkan: 91.8/90.3 FPS Systemic Desktop/Touch 1.4x
-SIGN-OFF:      All Automated V3-0..V3-11 Gates PASSED — Stacked Branch Ready for Owner Playtest Sign-Off
+ART QUOTA:     V3-12 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,179 passed, 0 failed across 27 suites (+50 V3-12 tests; 0 script errors)
+AUTO UAT:      150 passed, 0 failed across S0-S9 + V3-1..V3-12 live-scene UAT suites (`builds/uat_report_v3_12.txt`, 0 script errors)
+50-YR SOAK:    20 / 20 seeds PASSED (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; `builds/soak_report_v3_12.txt`; 99.6%–100.0% air, 100% conservation)
+ANDROID APK:   Skipped per owner preference until requested (`--verify-only` gate)
+PERF:          1,200-dweller step_fixed(0.20) = 1.475 ms (legacy < 2.000 ms) / 1.812 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (1.748 ms / 2.438 ms)
+SIGN-OFF:      All Automated V3-0..V3-12 Gates PASSED — Ready for Owner Playtest Sign-Off
 ```
 
 ---
 
-## Completed Sprint: `V3-11` — Core Bug Sweep, Desktop Controls, Multi-Fault Visibility & Campaign Outcome Closure *(AUTOMATED GATES & LIVE VULKAN QA PASSED)*
+## Completed Sprint: `V3-12` — Tactical Engineering Tension, Timed Work & Real Resource Scarcity *(AUTOMATED GATES & LIVE VULKAN QA PASSED)*
+
+### Completed Deliverables
+- [x] **Catalog-Driven Timed Component Swaps & Mid-Swap Save v2 Parity (`EquipmentStore`, `LogisticsSim`, `SystemicOps`, `CommandBus`, `SaveManager v2`):**
+  - Replaced instant workbench repairs with catalog `repair_s`-scaled timed swaps (`Safe Lockout`: `clampf(repair_s * 0.50, 3.0, 9.0)` with `0%` arc risk and automatic post-swap un-isolation for 1-click live Lockout swaps vs `Hot-Swap`: `0.60×` duration with `25%` arc risk and `+16%` contactor wear on arc trips; `LogisticsSim.enqueue_repair_job()` uses the same shared formula).
+  - Serialized `active_swap` timers and pending `CommandBus` queue entries (`export_queue()` / `import_queue()`) across `SaveManager v2` snapshots plus `snappedf(clock.phase, 0.000001)` signature stabilization for bit-exact mid-swap reload parity.
+- [x] **Standing Policy Overtime Fatigue, Breaker Contactor Thermal Lockout & Anti-Ping-Pong Logistics (`StandingPolicies`, `EquipmentStore`, `LogisticsSim`, `DwellerStore`, `DeptAIController`):**
+  - Added Crew Overtime Fatigue (`0–100%`, `+7.0` per auto-dispatch, `+2.0` per second simultaneous policy): `>= 65%` triggers **Overtime Strain** (`1.35×` longer swaps + overtime grievance on Engineering, Porters, and Deep strata) and `>= 90%` triggers `10.0s` Shift Cooldown (`RESTING`), defeating hands-off `AFK` Standing Policy exploits (`B_Eng_AFK_AllPolicies` dismissed `Cycle 19` while active tactical Engineer cleared `Cycle 30` with `100%` Standing & `100%` Air).
+  - Added Breaker Contactor Fatigue (`MAX_AUTO_RESETS_PER_EPISODE = 2`, `+14%` contactor wear/auto-reset -> `36.0s` **Contactor Thermal Lockout** requiring manual flip reset or cooldown decay) and fixed lockout clearance at `>= 55.0%` (`DEGRADED_HEALTH_THRESHOLD`) plus critical-first sorting in both `StandingPolicies` and `DeptAIController` (`<= 1` reserve gating for non-critical wear) and `_room_needs_part()` anti-ping-pong haul protection in `LogisticsSim`.
+- [x] **Scrap-Backed Foundry & Act I–III Failure Pressure Waves (`SystemicCampaign`, `SystemicOps`):**
+  - Replaced free Foundry part printing with strictly conserved `scrap_stock` reclamation (`1` reclaimed/cycle + `+1` salvaged per valid component swap, up to `2` spares forged/cycle prioritizing active backlog repairs) that halts cleanly with `foundry_idle_reason` whenever power bays black out.
+  - Added escalating Watch wear multipliers (`1.0 / 1.20 / 1.42 / 1.32 / 1.55`) and `5` plain-English Act I–III Pressure Waves (`C06`, `C12`, `C16`, `C22`, `C26`).
+- [x] **Tactile Countdown Workbench, Switchboard & Cutaway Feedback (`EquipmentWorkbenchModal`, `RoleSlicePanel`, `EquipmentNodeView`):**
+  - Pinned live swap progress bar above Workbench `ScrollContainer`, added dual `SAFE LOCKOUT` vs `HOT-SWAP` action cards, surfaced `SWAPPING` + `HOT LOCKOUT (Xs) · RESET!` + `Crew Fatigue` / `foundry_idle_reason` in `RoleSlicePanel` without ellipsis, added cutaway chip swap progress bars (`SWAPPING`), and renamed `"Supply Bay"` -> `"Silo Reserves"`.
+- [x] **Headless Suite, 20-Seed 50-Year Soak, Live-Scene UAT & Live Vulkan `1600×900` Visual QA (`tests/simulation/test_v3_12_engineering_tension_scarcity.gd`, `tools/uat_runner.gd`, `builds/qa_v3_12/*.png`):**
+  - Added `50` deterministic `V3-12` tests (`1,179/1,179` across `27` suites, `0` failed, `0` script errors), `2` new live-scene `V3-12` UAT scenarios (`150/150` PASS, `0` script errors), `20/20` 600-cycle soak seeds (`10` Legacy + `10` Multi-Role Systemic across Engineering/IT/QM/Observer), `profile_1200_dwellers.gd` `PASS`, and visually verified `1600×900` Vulkan screenshots (`builds/qa_v3_12/workbench_dual_choice_1600.png`, `workbench_timed_progress_1600.png`, `systems_fatigue_lockout_1600.png`).
+
+### Verification Split & Known Issues
+- **Automated Tests, UAT, 20-Seed 50-Year Soak, Profiler, Visual QA & Guardrails:** **PASSED** (`1,179/1,179` tests across `27` suites, `150/150` UAT, `20/20` 600-cycle soak seeds, `1.475 ms` legacy / `1.812 ms` 31R systemic sim step in `test_runner.gd`, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off:** **QUEUED FOR OWNER PLAYTEST** (PR opened from `feat/v3-12-engineering-tension-scarcity` -> `main`).
+
+---
+
+## Completed Sprint: `V3-11` — Core Bug Sweep, Desktop Controls, Multi-Fault Visibility & Campaign Outcome Closure *(MERGED INTO `main` @ `ccc1eca`)*
 
 ### Completed Deliverables
 - [x] **Quartermaster Reserve Quota & Knowledge Parity (`BUG-01`, `BUG-08`):**
