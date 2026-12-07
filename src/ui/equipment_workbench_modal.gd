@@ -22,6 +22,10 @@ var _feedback_lbl: Label
 var _lockout_btn: Button
 var _breaker_btn: Button
 var _pause_btn: Button
+var _close_btn: Button
+var _scroll: ScrollContainer
+var _left_v: VBoxContainer
+var _right_v: VBoxContainer
 var _comp_box: VBoxContainer
 var _swap_prog_panel: PanelContainer
 var _swap_prog_lbl: Label
@@ -68,6 +72,8 @@ func setup() -> void:
 	_title_lbl = Label.new()
 	_title_lbl.text = "EQUIPMENT CUTAWAY WORKBENCH"
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.clip_text = true
+	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
 	_title_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_TITLE)
 	_title_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
@@ -84,9 +90,9 @@ func setup() -> void:
 	_pause_btn.pressed.connect(func() -> void: command_requested.emit(WorldState.CMD_TOGGLE_PAUSE, {}))
 	hdr.add_child(_pause_btn)
 
-	var close_btn := SiloUITheme.make_btn("CLOSE [ESC]", SiloUITheme.COL_CRIT_BORDER, 34.0, SiloUITheme.FS_META, "Close workbench and restore normal simulation speed.")
-	close_btn.pressed.connect(close_workbench)
-	hdr.add_child(close_btn)
+	_close_btn = SiloUITheme.make_btn(SiloUITheme.label_for_input("CLOSE [ESC]", "CLOSE"), SiloUITheme.COL_CRIT_BORDER, 34.0, SiloUITheme.FS_META, "Close workbench and restore normal simulation speed.")
+	_close_btn.pressed.connect(close_workbench)
+	hdr.add_child(_close_btn)
 
 	# Feedback Banner (Wrong component / Arc fault / Clean repair)
 	_feedback_panel = PanelContainer.new()
@@ -120,26 +126,26 @@ func setup() -> void:
 	spv.add_child(_swap_prog_bar)
 
 	# Main 2-Column Body inside ScrollContainer (safe for compact/mobile viewports!)
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size = Vector2(820.0, 420.0)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_v.add_child(sc)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size = Vector2(820.0, 420.0)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_v.add_child(_scroll)
 
 	var cols := HBoxContainer.new()
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_theme_constant_override("separation", 14)
-	sc.add_child(cols)
+	_scroll.add_child(cols)
 
 	# Left Column: Cutaway Machine Visual + Physical Diagnostic Gauges
-	var left_v := VBoxContainer.new()
-	left_v.custom_minimum_size = Vector2(360.0, 0.0)
-	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_v.add_theme_constant_override("separation", 8)
-	cols.add_child(left_v)
+	_left_v = VBoxContainer.new()
+	_left_v.custom_minimum_size = Vector2(360.0, 0.0)
+	_left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left_v.add_theme_constant_override("separation", 8)
+	cols.add_child(_left_v)
 
 	var img_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
-	left_v.add_child(img_card)
+	_left_v.add_child(img_card)
 	var img_v := VBoxContainer.new()
 	img_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	img_v.add_theme_constant_override("separation", 6)
@@ -163,7 +169,7 @@ func setup() -> void:
 	img_v.add_child(_comp_strip)
 
 	var gauge_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
-	left_v.add_child(gauge_card)
+	_left_v.add_child(gauge_card)
 	var gv := VBoxContainer.new()
 	gv.add_theme_constant_override("separation", 6)
 	gauge_card.add_child(gv)
@@ -172,7 +178,7 @@ func setup() -> void:
 	gv.add_child(_gauges_rt)
 
 	var clue_card := SiloUITheme.make_card(SiloUITheme.COL_WARN)
-	left_v.add_child(clue_card)
+	_left_v.add_child(clue_card)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 4)
 	clue_card.add_child(cv)
@@ -181,14 +187,14 @@ func setup() -> void:
 	cv.add_child(_clues_rt)
 
 	# Right Column: Lockout Switch + Component Swap Bays
-	var right_v := VBoxContainer.new()
-	right_v.custom_minimum_size = Vector2(420.0, 0.0)
-	right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_v.add_theme_constant_override("separation", 8)
-	cols.add_child(right_v)
+	_right_v = VBoxContainer.new()
+	_right_v.custom_minimum_size = Vector2(420.0, 0.0)
+	_right_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right_v.add_theme_constant_override("separation", 8)
+	cols.add_child(_right_v)
 
 	var safe_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
-	right_v.add_child(safe_card)
+	_right_v.add_child(safe_card)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
 	safe_card.add_child(sv)
@@ -205,17 +211,56 @@ func setup() -> void:
 	sv.add_child(_breaker_btn)
 
 	var bays_hdr := SiloUITheme.make_section_header("⚙", "STEP 2: DIAGNOSE & SWAP COMPONENT", SiloUITheme.COL_OK, "parts")
-	right_v.add_child(bays_hdr)
+	_right_v.add_child(bays_hdr)
 
 	_comp_box = VBoxContainer.new()
 	_comp_box.add_theme_constant_override("separation", 8)
-	right_v.add_child(_comp_box)
+	_right_v.add_child(_comp_box)
+	fit_viewport()
+
+
+func fit_viewport(vp_size: Vector2 = Vector2.ZERO) -> void:
+	if not _built:
+		return
+	var vp := vp_size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size if is_inside_tree() else Vector2(1600.0, 900.0)
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1600.0, 900.0)
+	var compact := SiloUITheme.touch_mode or vp.x < 1420.0 or vp.y < 760.0
+	var modal_w := clampf(vp.x - 28.0, 560.0, 892.0)
+	var modal_h := clampf(vp.y - 24.0, 420.0, 636.0)
+	var left_edge := clampf((vp.x - modal_w) * 0.5, 14.0, maxf(14.0, vp.x - modal_w - 14.0)) if compact else 48.0
+	set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	offset_left = left_edge
+	offset_right = left_edge + modal_w
+	offset_top = -modal_h * 0.5
+	offset_bottom = modal_h * 0.5
+	custom_minimum_size = Vector2(modal_w, modal_h)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(maxf(500.0, modal_w - 42.0), maxf(240.0, modal_h - 165.0))
+	if _left_v != null:
+		_left_v.custom_minimum_size.x = clampf(modal_w * 0.42, 236.0, 360.0)
+	if _right_v != null:
+		_right_v.custom_minimum_size.x = clampf(modal_w * 0.49, 270.0, 420.0)
+	if _sprite_preview != null:
+		_sprite_preview.custom_minimum_size = Vector2(118.0, 88.0) if compact else Vector2(148.0, 112.0)
+	if _close_btn != null:
+		_close_btn.text = SiloUITheme.label_for_input("CLOSE [ESC]", "CLOSE")
+		_close_btn.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+	if _pause_btn != null:
+		_pause_btn.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+	if _lockout_btn != null:
+		_lockout_btn.custom_minimum_size.y = SiloUITheme.btn_h(42.0)
+	if _breaker_btn != null:
+		_breaker_btn.custom_minimum_size.y = SiloUITheme.btn_h(40.0)
 
 
 func open_for_equipment(ws: WorldState, eq_id: String) -> void:
 	if ws == null or not ws.equipment.instances.has(eq_id):
 		return
 	setup()
+	fit_viewport()
 	_ws = ws
 	active_eq_id = eq_id
 	_last_cards_sig = ""

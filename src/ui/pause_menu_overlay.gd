@@ -16,6 +16,8 @@ signal return_to_title_requested()
 var scenario_picker: ScenarioRolePicker
 
 var _built: bool = false
+var _frame: PanelContainer
+var _scroll: ScrollContainer
 var _was_paused_before_open: bool = false
 var _context_lbl: Label
 var _status_lbl: Label
@@ -43,15 +45,19 @@ func setup() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(460.0, 0.0)
-	frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 6, 20, 18))
-	center.add_child(frame)
+	_frame = PanelContainer.new()
+	_frame.custom_minimum_size = Vector2(460.0, 0.0)
+	_frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 6, 20, 18))
+	center.add_child(_frame)
+
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_frame.add_child(_scroll)
 
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)
-	frame.add_child(v)
+	_scroll.add_child(v)
 
 	var title_lbl := Label.new()
 	title_lbl.text = "OPERATIONS PAUSED"
@@ -80,7 +86,7 @@ func setup() -> void:
 	var sep1 := HSeparator.new()
 	v.add_child(sep1)
 
-	_resume_btn = SiloUITheme.make_btn("RESUME OPERATION [ESC]", SiloUITheme.COL_OK, 46.0, SiloUITheme.FS_CARD)
+	_resume_btn = SiloUITheme.make_btn(SiloUITheme.label_for_input("RESUME OPERATION [ESC]", "RESUME OPERATION"), SiloUITheme.COL_OK, 46.0, SiloUITheme.FS_CARD)
 	_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_resume_btn.pressed.connect(close_menu)
 	v.add_child(_resume_btn)
@@ -143,8 +149,27 @@ func setup() -> void:
 	add_child(scenario_picker)
 
 
+func fit_viewport(vp_size: Vector2 = Vector2.ZERO) -> void:
+	if not _built or _frame == null:
+		return
+	var vp := vp_size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size if is_inside_tree() else Vector2(1600.0, 900.0)
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1600.0, 900.0)
+	var fw := clampf(vp.x - 32.0, 380.0, 460.0)
+	var max_scroll_h := clampf(vp.y - 68.0, 340.0, 520.0)
+	_frame.custom_minimum_size = Vector2(fw, 0.0)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(fw - 40.0, minf(480.0, max_scroll_h))
+	if _resume_btn != null:
+		_resume_btn.text = SiloUITheme.label_for_input("RESUME OPERATION [ESC]", "RESUME OPERATION")
+		_resume_btn.custom_minimum_size.y = SiloUITheme.btn_h(46.0)
+
+
 func open_menu(ws: WorldState, scenario_path: String, hints_enabled: bool) -> void:
 	setup()
+	fit_viewport()
 	_active_scenario_path = scenario_path
 	_active_role_id = ws.active_role_id if ws != null else KnowledgeStore.ROLE_ENG
 	_was_paused_before_open = ws.clock.paused if ws != null else false

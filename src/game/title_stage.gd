@@ -42,10 +42,6 @@ var _pan_max_y: float = 4200.0
 
 
 func _ready() -> void:
-	var is_mobile := OS.has_feature("mobile") or OS.has_feature("android")
-	if is_mobile:
-		SiloUITheme.touch_mode = true
-
 	catalog = EquipmentCatalog.load_from_file()
 	_light_tex = CutawayLayoutBuilder.create_radial_light_texture()
 	_unshaded_add_mat = CutawayLayoutBuilder.create_unshaded_add_material()
@@ -54,6 +50,8 @@ func _ready() -> void:
 	_ambient_modulate.name = "TitleAmbient"
 	_ambient_modulate.color = Color(0.56, 0.61, 0.67, 1.0)
 	add_child(_ambient_modulate)
+
+	SiloUITheme.apply_mobile_display_settings(self, _ambient_modulate, Color(0.56, 0.61, 0.67, 1.0))
 
 	_cutaway_root = Node2D.new()
 	_cutaway_root.name = "LiveCutawayBackdrop"
@@ -124,23 +122,30 @@ func _build_ui() -> void:
 	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(scrim)
 
-	# Left Title Column
+	# Left Title Column (Scroll-safe on compact/mobile viewports so nothing ever clips!)
+	var compact_title := SiloUITheme.touch_mode or (get_viewport_rect().size.y > 10.0 and get_viewport_rect().size.y < 760.0)
 	var col_wrap := MarginContainer.new()
 	col_wrap.anchor_left = 0.0
 	col_wrap.anchor_top = 0.0
 	col_wrap.anchor_right = 0.0
 	col_wrap.anchor_bottom = 1.0
-	col_wrap.offset_left = 54.0
-	col_wrap.offset_right = 510.0
-	col_wrap.offset_top = 56.0
-	col_wrap.offset_bottom = -42.0
+	col_wrap.offset_left = 26.0 if compact_title else 54.0
+	col_wrap.offset_right = 490.0 if compact_title else 510.0
+	col_wrap.offset_top = 18.0 if compact_title else 56.0
+	col_wrap.offset_bottom = -16.0 if compact_title else -42.0
 	root.add_child(col_wrap)
+
+	var col_scroll := ScrollContainer.new()
+	col_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col_wrap.add_child(col_scroll)
 
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 12)
-	col_wrap.add_child(col)
+	col.add_theme_constant_override("separation", 8 if compact_title else 12)
+	col_scroll.add_child(col)
 
 	var eyebrow := Label.new()
 	eyebrow.text = "SUBTERRANEAN INSTITUTIONAL SURVIVAL"

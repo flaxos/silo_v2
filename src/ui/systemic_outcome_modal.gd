@@ -11,6 +11,7 @@ signal return_to_title_requested()
 
 var _built: bool = false
 var _frame: PanelContainer
+var _scroll: ScrollContainer
 var _title_lbl: Label
 var _grade_lbl: Label
 var _reason_lbl: Label
@@ -44,10 +45,14 @@ func setup() -> void:
 	_frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_OK, 2, 6, 22, 18))
 	center.add_child(_frame)
 
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_frame.add_child(_scroll)
+
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)
-	_frame.add_child(v)
+	_scroll.add_child(v)
 
 	var hdr := HBoxContainer.new()
 	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,9 +123,29 @@ func setup() -> void:
 	v.add_child(_title_btn)
 
 
+func fit_viewport(vp_size: Vector2 = Vector2.ZERO) -> void:
+	if not _built or _frame == null:
+		return
+	var vp := vp_size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size if is_inside_tree() else Vector2(1600.0, 900.0)
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1600.0, 900.0)
+	var fw := clampf(vp.x - 32.0, 460.0, 560.0)
+	var fh := clampf(vp.y - 32.0, 420.0, 620.0)
+	_frame.custom_minimum_size = Vector2(fw, 0.0)
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(fw - 44.0, minf(480.0, fh - 40.0))
+	if _stats_rt != null:
+		_stats_rt.custom_minimum_size.x = fw - 48.0
+	if _notes_rt != null:
+		_notes_rt.custom_minimum_size.x = fw - 48.0
+
+
 func open_outcome(ws: WorldState) -> void:
 	if not _built:
 		setup()
+	fit_viewport()
 	if ws == null:
 		return
 	var sc := ws.sys_campaign

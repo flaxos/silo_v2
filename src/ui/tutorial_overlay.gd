@@ -296,12 +296,12 @@ func refresh_step(director: TutorialDirector, live_status_suffix: String = "") -
 	_step_lbl.text = "COMPLETE" if is_grad else "STEP %d / %d" % [director.step_index + 1, director.get_step_count()]
 	_progress_bar.value = director.get_progress_ratio()
 
-	_title_lbl.text = str(step.get("title", ""))
+	_title_lbl.text = SiloUITheme.adapt_copy_for_input(str(step.get("title", "")))
 	_title_lbl.add_theme_color_override("font_color", accent)
-	_body_lbl.text = str(step.get("body", ""))
-	var mv := str(step.get("move", ""))
+	_body_lbl.text = SiloUITheme.adapt_copy_for_input(str(step.get("body", "")))
+	var mv := SiloUITheme.adapt_copy_for_input(str(step.get("move", "")))
 	if not live_status_suffix.is_empty():
-		mv += "\n" + live_status_suffix
+		mv += "\n" + SiloUITheme.adapt_copy_for_input(live_status_suffix)
 	_move_lbl.text = "YOUR MOVE: " + mv if not is_grad else mv
 
 	_focus_room = str(step.get("focus_room", ""))
@@ -338,8 +338,8 @@ func update_layout_and_spotlight(delta: float, top_bar_bottom: float, level_rail
 		vp = Vector2(1600.0, 900.0)
 
 	if workbench_open:
-		# Dock cleanly as a slim single-move bar below EquipmentWorkbenchModal (y=160..740 -> card y=756..888)
-		var w := minf(CARD_WORKBENCH_W, vp.x - 96.0)
+		# Dock cleanly as a slim bar below EquipmentWorkbenchModal without exceeding compact viewports
+		var w := clampf(vp.x - 48.0, 380.0, CARD_WORKBENCH_W)
 		_card.custom_minimum_size.x = w
 		_body_lbl.visible = false
 		_act_row.visible = false
@@ -347,12 +347,12 @@ func update_layout_and_spotlight(delta: float, top_bar_bottom: float, level_rail
 		_title_lbl.visible = false
 		_card.reset_size()
 		var ch := _card.get_combined_minimum_size().y
-		_card.position = Vector2(48.0, maxf(top_bar_bottom + 8.0, vp.y - ch - 12.0))
+		var dock_x := clampf((vp.x - w) * 0.5, 14.0, maxf(14.0, vp.x - w - 14.0)) if (SiloUITheme.touch_mode or vp.x < 1420.0) else 48.0
+		_card.position = Vector2(dock_x, maxf(top_bar_bottom + 8.0, vp.y - ch - 12.0))
 		_card.size = Vector2(w, ch)
 	else:
-		var left_x := 74.0 if level_rail_visible else 14.0
-		var w := minf(CARD_NORMAL_W, vp.x - left_x - 466.0)
-		w = maxf(w, 360.0)
+		var left_x := 126.0 if (level_rail_visible and (SiloUITheme.touch_mode or vp.y < 760.0)) else (74.0 if level_rail_visible else 14.0)
+		var w := clampf(vp.x - left_x - 456.0, 320.0, CARD_NORMAL_W)
 		_card.custom_minimum_size.x = w
 		_title_lbl.visible = true
 		_body_lbl.visible = true

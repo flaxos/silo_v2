@@ -82,6 +82,8 @@ var selected_role_id: String = KnowledgeStore.ROLE_ENG
 var mid_run_notice: bool = false
 
 var _built: bool = false
+var _frame: PanelContainer
+var _close_btn: Button
 var _title_lbl: Label
 var _notice_lbl: Label
 var _scenario_list: VBoxContainer
@@ -107,16 +109,16 @@ func setup() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(980.0, 620.0)
-	frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 6, 18, 16))
-	center.add_child(frame)
+	_frame = PanelContainer.new()
+	_frame.custom_minimum_size = Vector2(980.0, 620.0)
+	_frame.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 6, 18, 16))
+	center.add_child(_frame)
 
 	var root_v := VBoxContainer.new()
 	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_v.add_theme_constant_override("separation", 12)
-	frame.add_child(root_v)
+	_frame.add_child(root_v)
 
 	# Header
 	var hdr := HBoxContainer.new()
@@ -141,9 +143,9 @@ func setup() -> void:
 	_notice_lbl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
 	hv.add_child(_notice_lbl)
 
-	var b_close := SiloUITheme.make_btn("CLOSE [ESC]", SiloUITheme.COL_BORDER_STEEL, 36.0, SiloUITheme.FS_META)
-	b_close.pressed.connect(close_picker)
-	hdr.add_child(b_close)
+	_close_btn = SiloUITheme.make_btn(SiloUITheme.label_for_input("CLOSE [ESC]", "CLOSE"), SiloUITheme.COL_BORDER_STEEL, 36.0, SiloUITheme.FS_META)
+	_close_btn.pressed.connect(close_picker)
+	hdr.add_child(_close_btn)
 
 	# Two-column body
 	var cols := HBoxContainer.new()
@@ -214,8 +216,25 @@ func setup() -> void:
 	foot.add_child(_launch_btn)
 
 
+func fit_viewport(vp_size: Vector2 = Vector2.ZERO) -> void:
+	if not _built or _frame == null:
+		return
+	var vp := vp_size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = get_viewport_rect().size if is_inside_tree() else Vector2(1600.0, 900.0)
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1600.0, 900.0)
+	_frame.custom_minimum_size = Vector2(minf(980.0, maxf(600.0, vp.x - 28.0)), minf(620.0, maxf(440.0, vp.y - 24.0)))
+	if _close_btn != null:
+		_close_btn.text = SiloUITheme.label_for_input("CLOSE [ESC]", "CLOSE")
+		_close_btn.custom_minimum_size.y = SiloUITheme.btn_h(36.0)
+	if _launch_btn != null:
+		_launch_btn.custom_minimum_size.y = SiloUITheme.btn_h(44.0)
+
+
 func open_picker(initial_scenario_path: String = "", initial_role_id: String = "", is_mid_run: bool = false) -> void:
 	setup()
+	fit_viewport()
 	mid_run_notice = is_mid_run
 	_title_lbl.text = "SWITCH SCENARIO OR ROLE" if is_mid_run else "CHOOSE SCENARIO & DEPARTMENT ROLE"
 	_notice_lbl.text = "Starting a new scenario or role resets the active run (save first if you want to keep progress)." if is_mid_run else "Pick a Silo scenario on the left and your department seat on the right."

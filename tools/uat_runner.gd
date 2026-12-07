@@ -91,6 +91,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_13()
 	# V3-14 UAT suite verifies unified 26-machine SILO-09 with playable Quartermaster Role #3, Water/Heat lenses, Bottler & Deep Lathe!
 	await _run_uat_v3_14()
+	# V3-15 UAT suite verifies mobile touch ergonomics at 1.25x scale (zoom-aware hitboxes, non-clipping RoleSlicePanel/Workbench, non-keyboard labels)!
+	await _run_uat_v3_15()
 	_finish(report_path)
 
 
@@ -2525,6 +2527,66 @@ func _run_uat_v3_14() -> void:
 		]
 	)
 
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_15() -> void:
+	_log("\n--- UAT SUITE V3-15: MOBILE TOUCH ERGONOMICS, ZOOM HITBOXES & RESPONSIVE SCALING ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-15-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	sl.start_role_scenario(KnowledgeStore.ROLE_ENG, 9001, VerticalSliceStage.SCENARIO_SILO_09)
+	sl.apply_display_settings(true, 1.25)
+	for _i in range(4):
+		sl._process(0.10)
+	await process_frame
+
+	var vp := sl.get_viewport_rect().size
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1280.0, 720.0)
+	var rp_r := sl._role_panel.get_global_rect()
+	var lens_r := sl._lens_panel.get_global_rect()
+	var rail_r := sl._level_rail.get_global_rect()
+	var dir_r := sl._directive_card.get_global_rect()
+	var no_overlap := (not lens_r.intersects(rp_r)) and (not rail_r.intersects(lens_r)) and (not dir_r.intersects(rp_r))
+	var panel_in_bounds := rp_r.position.x >= 0.0 and rp_r.end.x <= vp.x + 1.0 and rp_r.end.y <= vp.y + 1.0
+	var clean_labels := sl._menu_btn.text == "MENU" and (sl._lens_btns["water"] as Button).text == "WATER"
+	var rail_2col := sl._level_rail.columns == 2
+	var btns_48 := sl._menu_btn.custom_minimum_size.y >= 48.0 and (sl._lens_btns["water"] as Button).custom_minimum_size.y >= 48.0
+	_check(
+		no_overlap and panel_in_bounds and clean_labels and rail_2col and btns_48,
+		"V3-15-MobileHUDLayout",
+		"Touch 1.25x layout keeps RoleSlicePanel/LensBar/2-col Rail inside %.0fx%.0f with non-keyboard >=48px buttons (overlap=%s)" % [
+			vp.x, vp.y, str(not no_overlap)
+		]
+	)
+
+	# Verify zoom-aware touch hitbox picks machine cleanly at overview zoom & opens centered Workbench cleanly inside viewport
+	var ev := sl._equipment_views["eq_pump_l06"] as EquipmentNodeView
+	var edge_pos := ev.global_position + Vector2(minf(ev.get_world_hitbox(sl._camera.zoom.x, true).size.x * 0.42, 110.0), 0.0)
+	var picked := sl._pick_equipment_at(edge_pos)
+	sl.open_equipment_workbench("eq_pump_l06")
+	await process_frame
+	var wb_r := sl._workbench_modal.get_global_rect()
+	var wb_fits := wb_r.position.x >= 0.0 and wb_r.end.x <= vp.x + 1.0 and wb_r.position.y >= 0.0 and wb_r.end.y <= vp.y + 1.0
+	var wb_clean := sl._workbench_modal._close_btn.text == "CLOSE" and sl._workbench_modal._lockout_btn.custom_minimum_size.y >= 48.0
+	sl.close_equipment_workbench()
+	_check(
+		picked == "eq_pump_l06" and wb_fits and wb_clean,
+		"V3-15-ZoomHitboxAndWB",
+		"Zoom-aware touch hitbox hits L06 Pump from finger offset (%s) and Workbench fits %.0fx%.0f (%s) with CLOSE >=48px" % [
+			picked, vp.x, vp.y, str(wb_r)
+		]
+	)
+
+	# Restore desktop defaults cleanly before tearing down UAT scene
+	sl.apply_display_settings(false, 1.0)
 	root.remove_child(sl)
 	sl.free()
 

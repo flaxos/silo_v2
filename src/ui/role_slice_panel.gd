@@ -1042,7 +1042,7 @@ func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_roo
 			sv.add_child(b_open)
 	else:
 		var hl := Label.new()
-		hl.text = "Click any machine or glowing Alert Pin on the cutaway to inspect or open its Workbench."
+		hl.text = SiloUITheme.adapt_copy_for_input("Click any machine or glowing Alert Pin on the cutaway to inspect or open its Workbench.")
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		sv.add_child(hl)
