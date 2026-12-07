@@ -410,10 +410,11 @@ func _collect_porter_pins(ws: WorldState, room_rects: Dictionary, out: Array[Dic
 
 func _layout_pins(canvas_xform: Transform2D, safe_rect: Rect2, avoid_rect: Rect2 = Rect2()) -> void:
 	var placed_rects: Array[Rect2] = []
-	if avoid_rect.size.x > 1.0 and avoid_rect.size.y > 1.0:
-		placed_rects.append(avoid_rect.grow(6.0))
+	var avoid_pad := avoid_rect.grow(8.0) if (avoid_rect.size.x > 1.0 and avoid_rect.size.y > 1.0) else Rect2()
 	var btn_h := 48.0 if SiloUITheme.touch_mode else 30.0
 	var pulse_boost := 0.5 + 0.5 * sin(_elapsed * 5.0)
+	var min_x := safe_rect.position.x + 6.0
+	var min_y := safe_rect.position.y + 6.0
 
 	for i in range(MAX_PINS):
 		var b: Button = _pin_pool[i]
@@ -444,24 +445,44 @@ func _layout_pins(canvas_xform: Transform2D, safe_rect: Rect2, avoid_rect: Rect2
 
 		var bw := maxf(b.get_combined_minimum_size().x, 128.0)
 		var bh := maxf(b.get_combined_minimum_size().y, btn_h)
-		var px := clampf(spos.x - bw * 0.5, safe_rect.position.x + 6.0, maxf(safe_rect.position.x + 6.0, safe_rect.end.x - bw - 6.0))
-		var py := clampf(spos.y - bh - 12.0, safe_rect.position.y + 6.0, maxf(safe_rect.position.y + 6.0, safe_rect.end.y - bh - 6.0))
+		var max_x := maxf(min_x, safe_rect.end.x - bw - 6.0)
+		var max_y := maxf(min_y, safe_rect.end.y - bh - 6.0)
+		var px := clampf(spos.x - bw * 0.5, min_x, max_x)
+		var py := clampf(spos.y - bh - 12.0, min_y, max_y)
 		var rect := Rect2(px, py, bw, bh)
 
-		# Simple vertical de-overlap so stacked pins in the same bay never collide
-		for tries in range(4):
+		# Keep pins clear of DirectiveCard (`avoid_pad`) and stacked sibling pins without bouncing back into avoid_pad
+		for tries in range(6):
 			var hit := false
-			for pr in placed_rects:
-				if rect.grow(3.0).intersects(pr):
-					rect.position.y = pr.position.y - bh - 6.0
-					if rect.position.y < safe_rect.position.y + 6.0:
-						rect.position.y = pr.end.y + 6.0
-					hit = true
-					break
+			if avoid_pad.size.x > 1.0 and rect.grow(2.0).intersects(avoid_pad):
+				var below_y := avoid_pad.end.y + 6.0
+				var right_x := avoid_pad.end.x + 8.0
+				if below_y <= max_y:
+					rect.position.y = below_y
+				elif right_x <= max_x:
+					rect.position.x = right_x
+				hit = true
+			if not hit:
+				for pr in placed_rects:
+					if rect.grow(3.0).intersects(pr):
+						var cand_down := pr.end.y + 6.0
+						var cand_up := pr.position.y - bh - 6.0
+						var up_hits_avoid := avoid_pad.size.x > 1.0 and Rect2(rect.position.x, cand_up, bw, bh).grow(2.0).intersects(avoid_pad)
+						if cand_down <= max_y:
+							rect.position.y = cand_down
+						elif cand_up >= min_y and not up_hits_avoid:
+							rect.position.y = cand_up
+						elif pr.end.x + 8.0 <= max_x:
+							rect.position.x = pr.end.x + 8.0
+						else:
+							rect.position.x = clampf(pr.position.x - bw - 8.0, min_x, max_x)
+						hit = true
+						break
 			if not hit:
 				break
 
-		rect.position.y = clampf(rect.position.y, safe_rect.position.y + 6.0, maxf(safe_rect.position.y + 6.0, safe_rect.end.y - bh - 6.0))
+		rect.position.x = clampf(rect.position.x, min_x, max_x)
+		rect.position.y = clampf(rect.position.y, min_y, max_y)
 		b.position = rect.position
 		b.size = rect.size
 		b.visible = true

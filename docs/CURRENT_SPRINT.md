@@ -1,22 +1,44 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-12 — Tactical Engineering Tension, Timed Work & Real Resource Scarcity (AUTOMATED GATES & LIVE VULKAN QA PASSED — PR OPEN FOR PLAYTEST)
-NEXT SPRINT:   V3-13 — IT Epistemic Tension, Blind-Spot Cover & Counter-Play
-BRANCH:        feat/v3-12-engineering-tension-scarcity (branched off merged main @ ccc1eca)
+ACTIVE SPRINT: V3-13 — IT Epistemic Tension, Cutaway Thriller Levers & Live UX Polish (MERGED INTO main — ADVANCING TO V3-14)
+NEXT SPRINT:   V3-14 — Unified 3-Role SILO-09 Triangle (IT <-> Engineering <-> Quartermaster)
+BRANCH:        feat/v3-13-it-agency-thriller-ux (branched off merged main @ 0008ff6)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-12 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,179 passed, 0 failed across 27 suites (+50 V3-12 tests; 0 script errors)
-AUTO UAT:      150 passed, 0 failed across S0-S9 + V3-1..V3-12 live-scene UAT suites (`builds/uat_report_v3_12.txt`, 0 script errors)
-50-YR SOAK:    20 / 20 seeds PASSED (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; `builds/soak_report_v3_12.txt`; 99.6%–100.0% air, 100% conservation)
+ART QUOTA:     V3-13 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,223 passed, 0 failed across 28 suites (+44 V3-13 tests; 0 script errors)
+AUTO UAT:      152 passed, 0 failed across S0-S9 + V3-1..V3-13 live-scene UAT suites (`builds/uat_report_v0.21.0-v3-13.txt`, 0 script errors)
+50-YR SOAK:    20 / 20 seeds PASSED (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; 99.6%–100.0% air, 100% water, 100% conservation)
 ANDROID APK:   Skipped per owner preference until requested (`--verify-only` gate)
-PERF:          1,200-dweller step_fixed(0.20) = 1.475 ms (legacy < 2.000 ms) / 1.812 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (1.748 ms / 2.438 ms)
-SIGN-OFF:      All Automated V3-0..V3-12 Gates PASSED — Ready for Owner Playtest Sign-Off
+PERF:          1,200-dweller step_fixed(0.20) = 0.999 ms (legacy < 2.000 ms) / 1.608 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (1.074 ms / 1.531 ms)
+SIGN-OFF:      All Automated V3-0..V3-13 Gates + Live Vulkan 1600x900 Desktop UAT PASSED
 ```
 
 ---
 
-## Completed Sprint: `V3-12` — Tactical Engineering Tension, Timed Work & Real Resource Scarcity *(AUTOMATED GATES & LIVE VULKAN QA PASSED)*
+## Completed Sprint: `V3-13` — IT Epistemic Tension, Cutaway Thriller Levers & Live UX Polish *(MERGED INTO `main`)*
+
+### Completed Deliverables
+- [x] **Eliminated `Head of IT` AFK Exploit & Added Real Multi-Department Disclosure Trade-Offs (`DeptAIController`, `SystemicOps`, `SystemicCampaign`, `KnowledgeStore`, `DwellerStore`, `WorldState`):**
+  - Enforced campaign walkthrough delay (`18.0s` while `eng_trust_in_it >= 40%`, `10.0s` when distrusted; `1.0s` preserved for `Observer`, `ROLE_QM`, and trusted `>= 60%` Veteran Endless runs) + tracked IT Watch Oversight neglect (`it_neglect_s` escalating after `18s` idle / `24s` grace into trust & suspicion pressure; `eng_trust_in_it <= 12%` Dismissed, `it_suspicion >= 92%` Purged; honest quiet watch decays `-1.5%/cycle` suspicion and Verified reports cool `-3.5%` suspicion while critical verified alerts stir `+4.5` bay grievance).
+  - Wired real consequences for `ALTER` (`+6%` suspicion, calms target room `-3.5`, diverts AI walkthrough -> audit exposure on discovery) and `SUPPRESS` (`+4%` suspicion, calms bay `-3.0`, suppresses AI walkthrough into target bay for `12.0s`), plus calibrated sustained water collapse (`low_water_collapse_s >= 180s` post-Ticket #01 / Cycle 3 so `SILO-09` Cycle 0 pump failure never instant-fails) and non-fatal Sub-Sector 06 Sandbox collapse warnings.
+- [x] **Activated Cutaway Thriller Levers in Systemic Blueprint Mode (`ShadowOps`, `VaultAndCrises`, `RoomBayView`, `VerticalSliceStage`, `RoleSlicePanel`):**
+  - Unlocked `CMD_WIRETAP_ROOM`, `CMD_TOGGLE_DOOR_LOCK`, `CMD_SPOOF_MASK_FAULT`, and `CMD_SPOOF_FAKE_HAZARD` in `blueprint_mode` (stepping timers deterministically in `WorldState._advance_live_sim`, uncovering Vault dossiers + `+10 CMP` + room-wide `eq_snapshots` `SIG_INFORMANT` recon in `KnowledgeStore`, clearing strikes via `CRISIS_STRIKE`, and preserving bit-exact Save v2 parity via updated `compute_state_signature()`).
+  - Surfaced Covert Bay Overrides inside `IT TELEMETRY INSPECTOR` (`OPS`) and populated the Head of IT `SYSTEMS` tab (`TRUST, AUDIT & SURVEILLANCE` + `SECTOR OVERRIDES & POWER DESK`), while syncing live `wiretapped`, `crisis_state`, room wear, and grievance visuals in `VerticalSliceStage`.
+- [x] **Live Desktop UX Fixes (`EquipmentWorkbenchModal`, `ScenarioRolePicker`, `CutawayHudOverlay`, `RoleSlicePanel`):**
+  - Kept Workbench `_breaker_btn` permanently mounted (`UPSTREAM BREAKER: NOMINAL` disabled vs `RESET TRIPPED ...`), increased modal height (`-318..+318`) with compact sprite framing so `FIELD SYMPTOM CLUES` never clips during timed swaps, and replaced `DISPATCH PORTER` / `CREW REPAIR` with disabled `TECHNICIAN SWAPPING...` status on the actively swapping card.
+  - Enabled full-card left-click selection across scenario and role card containers in `ScenarioRolePicker`, fixed `CutawayHudOverlay._layout_pins()` against `DirectiveCard` (`avoid_rect`), and fixed `RoleSlicePanel` / `SystemicCampaign` blind-spot attribution so `unpowered` or unwired nodes never falsely blame `L06 Reservoir Data Relay`.
+- [x] **Verification, Live Vulkan `1600×900` Interactive QA & Release Verify Gate (`tests/simulation/test_v3_13_it_agency_thriller.gd`, `tools/uat_runner.gd`, `builds/desktop-uat/`):**
+  - `1,223/1,223` tests across `28` suites (`+44` `V3-13` checks), `152/152` UAT (`builds/uat_report_v0.21.0-v3-13.txt`), `./tools/release_sprint.sh v0.21.0-v3-13 --verify-only` PASS (`80/80` art, `20/20` catalog anchors, `4/4` blueprints `0/0`), `profile_1200_dwellers.gd` PASS (`1.074 ms` / `1.531 ms`), `20/20` 600-cycle soak seeds PASS, and live Xvfb/Vulkan `1600×900` interactive desktop QA passed across `ScenarioRolePicker`, `SILO-09` IT Covert Overrides, and `Chief Engineer` timed Workbench swap.
+
+### Verification Split & Known Issues
+- **Automated Tests, UAT, 20-Seed 50-Year Soak, Profiler, Release `--verify-only` & Live Vulkan Desktop QA:** **PASSED** (`1,223/1,223` tests, `152/152` UAT, `20/20` 600-cycle soak seeds, `0` script errors, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Next Active Sprint:** **`V3-14`** (`feat/v3-14-unified-three-role-silo09`).
+
+---
+
+## Completed Sprint: `V3-12` — Tactical Engineering Tension, Timed Work & Real Resource Scarcity *(MERGED INTO `main` @ `9c2b312` / `0008ff6`)*
 
 ### Completed Deliverables
 - [x] **Catalog-Driven Timed Component Swaps & Mid-Swap Save v2 Parity (`EquipmentStore`, `LogisticsSim`, `SystemicOps`, `CommandBus`, `SaveManager v2`):**

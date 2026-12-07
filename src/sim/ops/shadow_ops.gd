@@ -57,41 +57,74 @@ func get_op_spec(op_key: String) -> Dictionary:
 
 
 func execute_spoof_mask_fault(ws: WorldState, room_id: String) -> bool:
-	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
+	if not ws.blueprint_mode and not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
 		return false
 	if not ws.rooms.has(room_id):
 		return false
 	var spec := get_op_spec("spoof_mask_fault")
-	var cost := float(spec.get("compute_cost", 18.0))
-	if ws.habitat.it_compute < cost:
+	var cost := 14.0 if ws.blueprint_mode else float(spec.get("compute_cost", 18.0))
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < cost:
 		return false
 
-	ws.habitat.it_compute -= cost
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute -= cost
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 5.0)), 0.0, 100.0)
 	ws.rooms[room_id]["spoof_mask_cycles"] = float(spec.get("duration_cycles", 2.5))
-
 	var rname := str(ws.rooms[room_id]["name"])
+	if ws.blueprint_mode:
+		ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
+		ws.dwellers.apply_room_grievance_shift(room_id, -4.5)
+		if str(ws.rooms[room_id].get("crisis_state", "")) == VaultAndCrises.CRISIS_STRIKE:
+			ws.rooms[room_id]["crisis_state"] = VaultAndCrises.CRISIS_NONE
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"spoof_mask_fault",
+			"warn",
+			room_id,
+			"",
+			"TELEMETRY MASKED: %s" % rname.to_upper(),
+			"Suppressed crew warning indicators for 2.5 cycles (-4.5 room grievance, +5% Suspicion)."
+		)
+
 	push_alert(ws.clock.format_label(), "ops", "TELEMETRY SPOOFED: %s" % rname, "Diagnostic wear masked from Council & Engineering for 2.5 Cycles.", room_id)
 	return true
 
 
 func execute_spoof_fake_hazard(ws: WorldState, room_id: String) -> bool:
-	if not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
+	if not ws.blueprint_mode and not ws.campaign.is_protocol_unlocked(CampaignDirector.PROTO_SPOOF):
 		return false
 	if not ws.rooms.has(room_id):
 		return false
 	var spec := get_op_spec("spoof_fake_hazard")
-	var cost := float(spec.get("compute_cost", 22.0))
-	if ws.habitat.it_compute < cost:
+	var cost := 18.0 if ws.blueprint_mode else float(spec.get("compute_cost", 22.0))
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < cost:
 		return false
 
-	ws.habitat.it_compute -= cost
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute -= cost
 	ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 7.0)), 0.0, 100.0)
 	ws.habitat.civil_unrest = clampf(ws.habitat.civil_unrest - float(spec.get("unrest_relief", 6.5)), 0.0, 100.0)
 	ws.rooms[room_id]["fake_hazard_cycles"] = float(spec.get("duration_cycles", 2.0))
 	ws.dwellers.seed_rumor_wave(7, 0.14, ws.rng)
 
 	var rname := str(ws.rooms[room_id]["name"])
+	if ws.blueprint_mode:
+		ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
+		ws.dwellers.apply_room_grievance_shift(room_id, -5.5)
+		if str(ws.rooms[room_id].get("crisis_state", "")) == VaultAndCrises.CRISIS_STRIKE:
+			ws.rooms[room_id]["crisis_state"] = VaultAndCrises.CRISIS_NONE
+		ws._fill_room_buffers()
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"spoof_fake_hazard",
+			"warn",
+			room_id,
+			"",
+			"FAKE HAZARD ALARM: %s" % rname.to_upper(),
+			"Triggered false hazard evacuation clearing bay strike & diverting workers (+7% Suspicion)."
+		)
 	ws.heads.set_directive("security", "Responding to emergency gas telemetry alarm in %s." % rname)
 	push_alert(ws.clock.format_label(), "ops", "FAKE HAZARD ALARM: %s" % rname, "Evacuating floor & diverting crews along The Spine.", room_id)
 	ws.vault.on_fake_hazard_triggered(ws, room_id)
@@ -179,11 +212,25 @@ func execute_toggle_door_lock(ws: WorldState, room_id: String) -> bool:
 	var currently_locked := bool(r.get("door_locked", false))
 	var spec := get_op_spec("override_lock_door")
 	var cost := float(spec.get("compute_cost", 14.0)) if not currently_locked else 4.0
-	if ws.habitat.it_compute < cost:
+	if not ws.dev_lab_enabled and ws.habitat.it_compute < cost:
 		return false
 
-	ws.habitat.it_compute -= cost
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute -= cost
 	r["door_locked"] = not currently_locked
+	if ws.blueprint_mode:
+		ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
+		ws._fill_room_buffers()
+		ws.causal_log.emit_event(
+			ws.clock.sim_elapsed_seconds,
+			ws.clock.format_label(),
+			"door_lock_override",
+			"warn" if not currently_locked else "info",
+			room_id,
+			"",
+			"%s: %s" % ["BLAST DOORS SEALED" if not currently_locked else "BLAST DOORS RELEASED", str(r["name"]).to_upper()],
+			"Lockdown blocks Porters and seals vents in %s." % str(r["name"]) if not currently_locked else "Cleared bulkhead lockdown on %s." % str(r["name"])
+		)
 	if not currently_locked:
 		ws.campaign.record_hard_override()
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 11.5)), 0.0, 100.0)
@@ -222,10 +269,14 @@ func execute_toggle_badge(ws: WorldState, dweller_idx: int) -> bool:
 	if ws.habitat.it_compute < cost:
 		return false
 
-	ws.habitat.it_compute -= cost
+	if not ws.dev_lab_enabled:
+		ws.habitat.it_compute -= cost
 	var now_revoked := ws.dwellers.toggle_badge_revoked(dweller_idx)
 	var cname := ws.dwellers.names[dweller_idx]
 	var croom := ws.dwellers.room_ids[ws.dwellers.current_room_idx[dweller_idx]]
+	if ws.blueprint_mode:
+		ws.sys_campaign.record_it_action(ws.clock.sim_elapsed_seconds)
+		ws.dwellers.apply_grievance_shift(2.0 if now_revoked else -1.5, ws.dwellers.stratum[dweller_idx])
 	if now_revoked:
 		ws.campaign.record_hard_override()
 		ws.habitat.it_suspicion = clampf(ws.habitat.it_suspicion + float(spec.get("suspicion_delta", 7.5)), 0.0, 100.0)

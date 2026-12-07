@@ -44,8 +44,8 @@ func setup() -> void:
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	offset_left = 48.0
 	offset_right = 940.0
-	offset_top = -290.0
-	offset_bottom = 290.0
+	offset_top = -318.0
+	offset_bottom = 318.0
 	add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_AMBER_HDR, 2, 4, 16, 14, 6))
 
 	var root_v := VBoxContainer.new()
@@ -122,7 +122,7 @@ func setup() -> void:
 	# Main 2-Column Body inside ScrollContainer (safe for compact/mobile viewports!)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size = Vector2(820.0, 440.0)
+	sc.custom_minimum_size = Vector2(820.0, 420.0)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root_v.add_child(sc)
 
@@ -146,7 +146,7 @@ func setup() -> void:
 	img_card.add_child(img_v)
 
 	_sprite_preview = TextureRect.new()
-	_sprite_preview.custom_minimum_size = Vector2(164.0, 134.0)
+	_sprite_preview.custom_minimum_size = Vector2(148.0, 112.0)
 	_sprite_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_sprite_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img_v.add_child(_sprite_preview)
@@ -198,8 +198,9 @@ func setup() -> void:
 	_lockout_btn.pressed.connect(_on_toggle_lockout)
 	sv.add_child(_lockout_btn)
 
-	_breaker_btn = SiloUITheme.make_btn("RESET UPSTREAM TRIPPED BREAKER", SiloUITheme.COL_CRIT_BORDER, 40.0, SiloUITheme.FS_BODY, "Re-close the tripped breaker once the overload fault is repaired.")
-	_breaker_btn.visible = false
+	_breaker_btn = SiloUITheme.make_btn("UPSTREAM BREAKER: NOMINAL", SiloUITheme.COL_BORDER_STEEL, 40.0, SiloUITheme.FS_BODY, "Upstream feeder breaker status. When tripped, repair the overload fault then re-close here.")
+	_breaker_btn.visible = true
+	_breaker_btn.disabled = true
 	_breaker_btn.pressed.connect(_on_reset_upstream_breaker)
 	sv.add_child(_breaker_btn)
 
@@ -320,10 +321,16 @@ func refresh(ws: WorldState) -> void:
 			_lockout_btn.modulate = SiloUITheme.COL_INTEL.lightened(0.12)
 
 	var up_trip := _find_tripped_upstream_breaker(ws, active_eq_id)
-	_breaker_btn.visible = not up_trip.is_empty()
+	_breaker_btn.visible = true
 	if not up_trip.is_empty():
 		var brk_lock := float(ws.equipment.get_instance(up_trip).get("auto_reset_lockout_s", 0.0))
+		_breaker_btn.disabled = false
 		_breaker_btn.text = "%sRESET TRIPPED %s" % ["MANUAL OVERRIDE · " if brk_lock > 0.0 else "", _plain_breaker_name(up_trip).to_upper()]
+		_breaker_btn.modulate = SiloUITheme.COL_CRIT.lightened(0.18)
+	else:
+		_breaker_btn.disabled = true
+		_breaker_btn.text = "UPSTREAM BREAKER: NOMINAL"
+		_breaker_btn.modulate = Color(0.76, 0.80, 0.86, 0.82)
 
 	# Feedback Banner (suppress redundant in-progress banner when live ProgressBar is visible!)
 	var fb := ws.last_repair_feedback
@@ -342,10 +349,11 @@ func refresh(ws: WorldState) -> void:
 	else:
 		_feedback_panel.visible = false
 
-	var cards_sig := _compute_cards_sig(ws, inst, live_hot, swap_busy, str(active_sw.get("comp_id", "")))
+	var sw_comp_id := str(active_sw.get("comp_id", ""))
+	var cards_sig := _compute_cards_sig(ws, inst, live_hot, swap_busy, sw_comp_id)
 	if cards_sig != _last_cards_sig:
 		_last_cards_sig = cards_sig
-		_rebuild_component_cards(ws, inst, live_hot, swap_busy)
+		_rebuild_component_cards(ws, inst, live_hot, swap_busy, sw_comp_id)
 
 
 func _compute_cards_sig(ws: WorldState, inst: Dictionary, live_hot: bool, swap_busy: bool, sw_comp: String) -> String:
@@ -363,7 +371,7 @@ func _compute_cards_sig(ws: WorldState, inst: Dictionary, live_hot: bool, swap_b
 	return "|".join(parts_sig)
 
 
-func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, swap_busy: bool = false) -> void:
+func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, swap_busy: bool = false, sw_comp: String = "") -> void:
 	for c in _comp_box.get_children():
 		_comp_box.remove_child(c)
 		c.queue_free()
@@ -399,7 +407,7 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, 
 			bay_chip.add_child(bv)
 			var btr := TextureRect.new()
 			btr.texture = comp_tex
-			btr.custom_minimum_size = Vector2(50.0, 50.0)
+			btr.custom_minimum_size = Vector2(44.0, 44.0)
 			btr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			btr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			bv.add_child(btr)
@@ -462,8 +470,12 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, 
 		nl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
 		top_r.add_child(nl)
 
+		var is_this_swapping := swap_busy and cid == sw_comp
 		var pl := Label.new()
-		if local_stock > 0:
+		if is_this_swapping:
+			pl.text = "%s: TECHNICIAN SWAPPING..." % part_name
+			pl.add_theme_color_override("font_color", SiloUITheme.COL_INTEL)
+		elif local_stock > 0:
 			pl.text = "%s: %d ON SITE" % [part_name, local_stock]
 			pl.add_theme_color_override("font_color", SiloUITheme.COL_OK)
 		elif haul_in_flight:
@@ -489,7 +501,16 @@ func _rebuild_component_cards(ws: WorldState, inst: Dictionary, live_hot: bool, 
 		var lock_dur_s := ws.equipment.compute_swap_duration_s(active_eq_id, cap_cid, "lockout", fatigue)
 		var hot_dur_s := ws.equipment.compute_swap_duration_s(active_eq_id, cap_cid, "hot_swap", fatigue)
 		var cap_mode := "hot_swap" if live_hot else "lockout"
-		if local_stock > 0:
+		if is_this_swapping:
+			var b_sw := SiloUITheme.make_btn(
+				"TECHNICIAN SWAPPING %s..." % str(comp["name"]).to_upper(),
+				SiloUITheme.COL_INTEL, 44.0, SiloUITheme.FS_META,
+				"Technician is currently swapping this assembly; see countdown bar above.",
+				"item_" + part_id
+			)
+			b_sw.disabled = true
+			cv.add_child(b_sw)
+		elif local_stock > 0:
 			if live_hot:
 				var sw_row := HBoxContainer.new()
 				sw_row.add_theme_constant_override("separation", 6)

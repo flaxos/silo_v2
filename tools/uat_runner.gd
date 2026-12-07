@@ -87,6 +87,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_11()
 	# V3-12 UAT suite verifies timed Workbench Swap UI & 3D-lite cutaway badge, Standing Policy Fatigue, Contactor Lockout override & Scrap-Backed Foundry!
 	await _run_uat_v3_12()
+	# V3-13 UAT suite verifies Head of IT live Cutaway Wiretap/DoorLock/Spoof overrides, SYSTEMS trust UI, Picker card clicks & Workbench alignment!
+	await _run_uat_v3_13()
 	_finish(report_path)
 
 
@@ -2389,6 +2391,62 @@ func _run_uat_v3_12() -> void:
 		sys_ok and manual_reset_ok and int(v12_fonts["min_font"]) >= 12 and (v12_fonts["bad"] as Array).is_empty(),
 		"V3-12-StrainAndLockoutUI",
 		"SYSTEMS tab surfaces Overtime Strain + Contactor Lockout, Manual Reset clears immediately (min_font=%dpx)" % int(v12_fonts["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_13() -> void:
+	_log("\n--- UAT SUITE V3-13: IT CUTAWAY THRILLER OVERRIDES, SYSTEMS DESK & UI ALIGNMENT ---")
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-13-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	sl.start_role_scenario(KnowledgeStore.ROLE_IT, 9001, VerticalSliceStage.SCENARIO_SILO_09)
+	await process_frame
+	var ws := sl.world_state
+	ws.habitat.it_compute = 48.0
+	sl.selected_eq_id = ""
+	sl.selected_room_id = "l06_water_reservoir_tanks"
+	sl.focus_room("l06_water_reservoir_tanks")
+	sl._role_panel.refresh(ws, sl.selected_eq_id, sl.selected_room_id, true)
+	await process_frame
+
+	var b_wt := _find_button_prefix(sl._role_panel._selection_box, "PLANT ROOM WIRETAP")
+	var b_lk := _find_button_prefix(sl._role_panel._selection_box, "LOCK BLAST DOORS")
+	var has_overrides := b_wt != null and b_lk != null
+	if b_wt != null:
+		b_wt.pressed.emit()
+	if b_lk != null:
+		b_lk.pressed.emit()
+	for _s13 in range(90):
+		sl._process(0.20)
+	await process_frame
+
+	var rv_l06 := sl._room_views["l06_water_reservoir_tanks"] as RoomBayView
+	var tapped_live := bool(rv_l06._wiretapped) and ws.vault.dossiers.size() >= 1
+	var door_sealed := ws.is_room_door_locked("l06_water_reservoir_tanks") and str(ws.get_role_view(KnowledgeStore.ROLE_IT, "eq_pump_l06").get("signal_status", "")) == KnowledgeStore.SIG_INFORMANT
+	_check(
+		has_overrides and tapped_live and door_sealed,
+		"V3-13-ITCutawayLevers",
+		"Live Stage IT Wiretap + Door Lock render on RoomBayView, uncover Vault dossier & grant Informant eyes"
+	)
+
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_SYSTEMS)
+	sl._role_panel.refresh(ws, sl.selected_eq_id, sl.selected_room_id, true)
+	await process_frame
+	var it_sys_ok := _has_ui_text(sl._role_panel, "TRUST, AUDIT & SURVEILLANCE") and _has_ui_text(sl._role_panel, "SECTOR OVERRIDES")
+	var v13_fonts := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._role_panel, v13_fonts)
+	_check(
+		it_sys_ok and int(v13_fonts["min_font"]) >= 12 and (v13_fonts["bad"] as Array).is_empty(),
+		"V3-13-ITSystemsTab",
+		"Head of IT SYSTEMS tab renders Trust, Audit & Sector Overrides cleanly (min_font=%dpx)" % int(v13_fonts["min_font"])
 	)
 
 	root.remove_child(sl)

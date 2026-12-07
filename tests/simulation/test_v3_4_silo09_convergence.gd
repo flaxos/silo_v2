@@ -246,12 +246,21 @@ func _test_full_30_cycle_campaign_both_roles_and_conservation(ctx) -> void:
 	ctx.assert_true(not is_nan(ws_eng.atmosphere.avg_air_quality_pct) and ws_eng.atmosphere.avg_air_quality_pct >= 65.0, "30-Cycle Chief Engineer air stable with zero NaNs (%.1f%%)" % ws_eng.atmosphere.avg_air_quality_pct)
 	ws_eng.dispose()
 
-	# 2. Head of IT 30-Cycle Campaign (resolving L06 relay & verified disclosure, then surviving 30 cycles alongside AI Engineering)
+	# 2. Head of IT 30-Cycle Campaign (actively restoring failed relays & filing verified disclosures alongside AI Engineering)
 	var ws_it := WorldState.new(9001)
 	ws_it.load_scenario(SILO09_SCENARIO_PATH, KnowledgeStore.ROLE_IT, 9001, fast_sim_cfg, bal_cfg)
 	ws_it.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": "eq_relay_l06"})
 	ws_it.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": "eq_pump_l06", "choice": KnowledgeStore.CHOICE_VERIFIED})
 	for _t2 in range(1520):
+		if (_t2 % 10) == 0:
+			var off_r := ws_it.data_net.get_offline_relays(ws_it.equipment)
+			if not off_r.is_empty() and ws_it.habitat.it_compute >= SystemicOps.RELAY_REPAIR_COMPUTE_COST:
+				ws_it.enqueue_command(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": off_r[0]})
+			var peq := ws_it.get_primary_fault_target()
+			if not peq.is_empty() and ws_it.equipment.get_worst_component_health(peq) < 55.0 and not ws_it.knowledge.has_filed_report_for(peq):
+				var pv := ws_it.get_role_view(KnowledgeStore.ROLE_IT, peq)
+				if str(pv.get("signal_status", "")) in [KnowledgeStore.SIG_LIVE, KnowledgeStore.SIG_INFORMANT]:
+					ws_it.enqueue_command(WorldState.CMD_FILE_IT_DISCLOSURE, {"eq_id": peq, "choice": KnowledgeStore.CHOICE_VERIFIED})
 		ws_it.step_fixed(0.20)
 		if ws_it.sys_campaign.outcome != SystemicCampaign.OUTCOME_ACTIVE:
 			break

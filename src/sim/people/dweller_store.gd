@@ -1054,6 +1054,16 @@ func apply_grievance_shift(delta: float, target_stratum: int = -1) -> void:
 	_coh_ready = false
 
 
+func apply_room_grievance_shift(room_id: String, delta: float) -> void:
+	var ridx := int(room_id_to_idx.get(room_id, -1))
+	if ridx < 0:
+		return
+	for i in range(count):
+		if current_room_idx[i] == ridx or work_room_idx[i] == ridx:
+			grievance[i] = clampf(grievance[i] + delta, 0.0, 100.0)
+	_coh_ready = false
+
+
 func seed_rumor_wave(p_rumor_id: int, fraction: float, rng: SeededRandom) -> void:
 	for i in range(count):
 		if rng.chance(fraction):

@@ -306,16 +306,25 @@ func _rebuild_lists() -> void:
 		))
 		_scenario_list.add_child(card)
 
+		var cap_p := p
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_select_scenario(cap_p)
+		)
+
 		var cv := VBoxContainer.new()
 		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 
 		var top_r := HBoxContainer.new()
+		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_r.add_theme_constant_override("separation", 8)
 		cv.add_child(top_r)
 
-		var cap_p := p
 		var b_sel := SiloUITheme.make_btn(
 			("%s" % str(sc["name"])).to_upper(),
 			bcol if is_sel else SiloUITheme.COL_BORDER_STEEL,
@@ -329,6 +338,7 @@ func _rebuild_lists() -> void:
 
 		var badge_lbl := Label.new()
 		badge_lbl.text = str(sc["badge"])
+		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
 		badge_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		badge_lbl.add_theme_color_override("font_color", bcol)
@@ -336,6 +346,7 @@ func _rebuild_lists() -> void:
 
 		var blurb := Label.new()
 		blurb.text = str(sc["blurb"])
+		blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		blurb.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		blurb.add_theme_color_override("font_color", SiloUITheme.COL_PROSE if is_sel else SiloUITheme.COL_MUTED)
@@ -360,16 +371,25 @@ func _rebuild_lists() -> void:
 		))
 		_role_list.add_child(rcard)
 
+		var cap_r := rid
+		rcard.mouse_filter = Control.MOUSE_FILTER_STOP
+		rcard.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		rcard.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_select_role(cap_r)
+		)
+
 		var rv := VBoxContainer.new()
 		rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rv.add_theme_constant_override("separation", 4)
 		rcard.add_child(rv)
 
 		var rtop := HBoxContainer.new()
+		rtop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rtop.add_theme_constant_override("separation", 8)
 		rv.add_child(rtop)
 
-		var cap_r := rid
 		var rb := SiloUITheme.make_btn(
 			str(rc["title"]).to_upper(),
 			rcol if is_sel else SiloUITheme.COL_BORDER_STEEL,
@@ -386,6 +406,7 @@ func _rebuild_lists() -> void:
 		if rid == def_role:
 			var rec_l := Label.new()
 			rec_l.text = "RECOMMENDED"
+			rec_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rec_l.add_theme_font_override("font", SiloUITheme.mono_bold())
 			rec_l.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 			rec_l.add_theme_color_override("font_color", SiloUITheme.COL_OK)
@@ -393,6 +414,7 @@ func _rebuild_lists() -> void:
 
 		var rsub := Label.new()
 		rsub.text = str(rc["subtitle"])
+		rsub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rsub.add_theme_font_override("font", SiloUITheme.sans_bold())
 		rsub.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		rsub.add_theme_color_override("font_color", rcol)
@@ -400,6 +422,7 @@ func _rebuild_lists() -> void:
 
 		var rdesc := Label.new()
 		rdesc.text = str(rc["desc"])
+		rdesc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rdesc.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		rdesc.add_theme_color_override("font_color", SiloUITheme.COL_PROSE if is_sel else SiloUITheme.COL_MUTED)

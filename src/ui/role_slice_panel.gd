@@ -462,7 +462,26 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 			swap_sig += 1
 		if float(isw.get("auto_reset_lockout_s", 0.0)) > 0.0:
 			swap_sig += 100
-	var rkey := "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%s" % [
+	var it_cmp_mask := (
+		int(ws.habitat.it_compute >= 4.0)
+		+ int(ws.habitat.it_compute >= 6.0) * 2
+		+ int(ws.habitat.it_compute >= 8.0) * 4
+		+ int(ws.habitat.it_compute >= 10.0) * 8
+		+ int(ws.habitat.it_compute >= 14.0) * 16
+		+ int(ws.habitat.it_compute >= 18.0) * 32
+	)
+	var room_thr_mask := 0
+	for ri_m in range(ws.room_order.size()):
+		var rm_d: Dictionary = ws.rooms[ws.room_order[ri_m]]
+		if bool(rm_d.get("door_locked", false)):
+			room_thr_mask += (1 + ri_m) * 13
+		if float(rm_d.get("wiretap_cycles", 0.0)) > 0.0:
+			room_thr_mask += (1 + ri_m) * 37
+		if float(rm_d.get("spoof_mask_cycles", 0.0)) > 0.0:
+			room_thr_mask += (1 + ri_m) * 71
+		if float(rm_d.get("fake_hazard_cycles", 0.0)) > 0.0:
+			room_thr_mask += (1 + ri_m) * 113
+	var rkey := "%s|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%d|%s|%d|%d" % [
 		ws.active_role_id,
 		selected_eq_id,
 		selected_room_id,
@@ -473,7 +492,7 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		ws.knowledge.signed_reports.size(),
 		ws.knowledge.informant_intel.size(),
 		on_site_qty + act_jobs.size() * 10,
-		int(ws.habitat.it_compute >= 6.0) * 2 + int(ws.habitat.it_compute >= 8.0),
+		it_cmp_mask,
 		ws.standing_policies.get_enabled_count() * 100 + ws.standing_policies.actions_taken,
 		int(ws.sys_campaign.ticket_01_resolved),
 		iso_mask,
@@ -482,6 +501,8 @@ func refresh(ws: WorldState, selected_eq_id: String, selected_room_id: String, f
 		ws.sys_campaign.outcome,
 		int(ws.standing_policies.crew_overtime_fatigue / 5.0) * 10 + int(ws.standing_policies.is_resting()) + swap_sig * 100,
 		ws.sys_campaign.foundry_idle_reason,
+		room_thr_mask,
+		int(ws.knowledge.eng_trust_in_it / 5.0) * 100 + int(ws.sys_campaign.it_neglect_s >= 15.0) * 10 + ws.vault.dossiers.size(),
 	]
 	if force_rebuild or rkey != _last_refresh_key:
 		_last_refresh_key = rkey
@@ -603,15 +624,26 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 		elif not tknown and shown_blind < 2 and not seen_blind_rooms.has(target_room):
 			seen_blind_rooms[target_room] = true
 			shown_blind += 1
-			var failed_hop := str(ws.data_net.eq_failed_hop.get(target_eq, ""))
-			var relay_eq := failed_hop if (not failed_hop.is_empty() and str(ws.equipment.get_instance(failed_hop).get("data_role", "none")) == "bus") else relay_eq_default
-			var relay_name := str(ws.equipment.get_instance(relay_eq).get("name", "Spine Data Relay"))
+			var trace_b := ws.data_net.get_signal_trace(target_eq, ws.equipment)
+			var failed_hop := str(trace_b.get("failed_at_eq_id", ""))
+			var fail_reason := str(trace_b.get("reason", "no_route"))
+			var fh_inst := ws.equipment.get_instance(failed_hop) if not failed_hop.is_empty() else {}
+			var fh_role := str(fh_inst.get("data_role", "none"))
+			var fh_name := str(fh_inst.get("name", "Upstream Data Link"))
+			var relay_eq := failed_hop if (not failed_hop.is_empty() and fh_role in ["root", "bus", "leaf"] and fail_reason in ["repeater_failed", "optic_failed", "mainframe_fault"]) else ""
 			var bcard := SiloUITheme.make_card(SiloUITheme.COL_CRIT_BORDER, SiloUITheme.COL_CRIT_BG)
 			_ops_urgent_box.add_child(bcard)
 			var bv := _make_vbox(bcard, 6)
 			bv.add_child(SiloUITheme.make_section_header("!", "BLIND SPOT: %s" % _short_name(target_rname, 26).to_upper(), SiloUITheme.COL_CRIT))
 			var bl := Label.new()
-			bl.text = "%s reads [NO SIGNAL]. Restore %s or ask an Informant to uncover telemetry." % [target_rname, relay_name]
+			if fail_reason == "unpowered" and not failed_hop.is_empty():
+				bl.text = "%s reads [NO SIGNAL] — %s has no feeder power. Ask an Informant or request Engineering power." % [target_rname, fh_name]
+			elif fail_reason == "isolated" and not failed_hop.is_empty():
+				bl.text = "%s reads [NO SIGNAL] — %s is manually locked out. Ask an Informant for human-eyes telemetry." % [target_rname, fh_name]
+			elif not relay_eq.is_empty():
+				bl.text = "%s reads [NO SIGNAL] — %s offline. Restore %s or ask an Informant to uncover telemetry." % [target_rname, fh_name, fh_name]
+			else:
+				bl.text = "%s has no live data link ([NO SIGNAL]). Ask an Informant or plant a Wiretap for local intel." % target_rname
 			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			bl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 			bv.add_child(bl)
@@ -625,9 +657,16 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 			)
 			bv.add_child(b_tr)
 
-			if not relay_eq.is_empty():
+			if fail_reason == "unpowered" and not failed_hop.is_empty():
+				var cap_fh_rm := str(fh_inst.get("room_id", target_room))
+				var b_reqp := _fit_btn(SiloUITheme.make_btn("REQUEST POWER: %s" % fh_name.to_upper(), SiloUITheme.COL_AMBER_HDR, 40.0, SiloUITheme.FS_META, "Alert Engineering AI that %s needs electrical power." % fh_name))
+				b_reqp.pressed.connect(func() -> void:
+					command_requested.emit(WorldState.CMD_REQUEST_ENG_POWER, {"room_id": cap_fh_rm})
+				)
+				bv.add_child(b_reqp)
+			elif not relay_eq.is_empty():
 				var cap_rel := relay_eq
-				var b_rel := _fit_btn(SiloUITheme.make_btn("RESTORE %s (8 CMP)" % relay_name.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META, "Spend 8 IT Compute to re-sync %s and lift the blind spot." % relay_name))
+				var b_rel := _fit_btn(SiloUITheme.make_btn("RESTORE %s (8 CMP)" % fh_name.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META, "Spend 8 IT Compute to re-sync %s and lift the blind spot." % fh_name))
 				b_rel.disabled = ws.habitat.it_compute < SystemicOps.RELAY_REPAIR_COMPUTE_COST
 				b_rel.pressed.connect(func() -> void:
 					command_requested.emit(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": cap_rel})
@@ -643,6 +682,18 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 				)
 				bv.add_child(b_inf)
 
+	if shown_disc == 0 and shown_blind == 0:
+		var watch_card := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL, SiloUITheme.COL_BG_INSET)
+		_ops_urgent_box.add_child(watch_card)
+		var wv := _make_vbox(watch_card, 4)
+		wv.add_child(SiloUITheme.make_section_header("◈", "DATA TRUNKS WATCHING · NOMINAL", SiloUITheme.COL_OK))
+		var wl := Label.new()
+		wl.text = "No unfiled faults or blind spots. Audit Silo bays below or plant Wiretaps / Locks."
+		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
+		wl.add_theme_color_override("font_color", SiloUITheme.COL_MUTED)
+		wv.add_child(wl)
+
 	# Selected Equipment / Room Epistemic Inspector (OPS tab — strictly get_role_view("it", ...))
 	var scard := SiloUITheme.make_card(SiloUITheme.COL_BORDER_STEEL)
 	_selection_box.add_child(scard)
@@ -652,52 +703,189 @@ func _build_it_cards(ws: WorldState, selected_eq_id: String, selected_room_id: S
 	var target := selected_eq_id if not selected_eq_id.is_empty() else selected_room_id
 	if target.is_empty():
 		var hl := Label.new()
-		hl.text = "Click any room, relay, or cutaway pin to trace its data link."
+		hl.text = "Click any room, relay, or cutaway pin to trace its link & access overrides."
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 		sv.add_child(hl)
-		return
-
-	var view := ws.get_role_view(KnowledgeStore.ROLE_IT, target)
-	var sig := str(view.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
-	var srt := SiloUITheme.make_rich(SiloUITheme.FS_META)
-	if sig == KnowledgeStore.SIG_NO_SIGNAL:
-		var trace := ws.data_net.get_signal_trace(target, ws.equipment)
-		var fhop := str(trace.get("failed_at_eq_id", ""))
-		var fhop_name := str(ws.equipment.get_instance(fhop).get("name", "Unwired / No Trunk")) if not fhop.is_empty() else "Unwired / No Trunk"
-		srt.text = "[b]%s[/b]\n%s\n%s" % [
-			str(view.get("name", target)),
-			SiloUITheme.bb_kv("Telemetry", "NO SIGNAL · BLIND SPOT", SiloUITheme.HEX_CRIT),
-			SiloUITheme.bb_kv("Broken Link", fhop_name, SiloUITheme.HEX_WARN),
-		]
 	else:
-		var extra_line := ""
-		if str(view.get("entity_type", "")) == "equipment":
-			extra_line = SiloUITheme.bb_kv("Est. Health", "%d%% (%s)" % [int(round(float(view.get("worst_health_est", 100.0)))), str(view.get("operational_state", "")).to_upper()], SiloUITheme.HEX_INTEL)
+		var view := ws.get_role_view(KnowledgeStore.ROLE_IT, target)
+		var sig := str(view.get("signal_status", KnowledgeStore.SIG_NO_SIGNAL))
+		var srt := SiloUITheme.make_rich(SiloUITheme.FS_META)
+		var sel_trace := ws.data_net.get_signal_trace(target, ws.equipment)
+		var sel_fhop := str(sel_trace.get("failed_at_eq_id", ""))
+		var sel_reason := str(sel_trace.get("reason", "no_route"))
+		if sig == KnowledgeStore.SIG_NO_SIGNAL:
+			var fhop_name := str(ws.equipment.get_instance(sel_fhop).get("name", "No Data Cable Route")) if not sel_fhop.is_empty() else "Unwired / No Cable Route"
+			if sel_reason == "unpowered" and not sel_fhop.is_empty():
+				fhop_name += " (Unpowered)"
+			srt.text = "[b]%s[/b]\n%s\n%s" % [
+				str(view.get("name", target)),
+				SiloUITheme.bb_kv("Telemetry", "NO SIGNAL · BLIND SPOT", SiloUITheme.HEX_CRIT),
+				SiloUITheme.bb_kv("Broken Link", fhop_name, SiloUITheme.HEX_WARN),
+			]
 		else:
-			extra_line = SiloUITheme.bb_kv("Room Air", "%d%% (%s)" % [int(round(float(view.get("air_quality_pct", 100.0)))), str(view.get("power_state", "")).to_upper()], SiloUITheme.HEX_OK)
-		srt.text = "[b]%s[/b]\n%s\n%s" % [
-			str(view.get("name", target)),
-			SiloUITheme.bb_kv("Signal Channel", "%s (%s)" % [sig.to_upper(), str(view.get("channel", "")).to_upper()], SiloUITheme.HEX_INTEL),
-			extra_line,
-		]
-	sv.add_child(srt)
+			var extra_line := ""
+			if str(view.get("entity_type", "")) == "equipment":
+				extra_line = SiloUITheme.bb_kv("Est. Health", "%d%% (%s)" % [int(round(float(view.get("worst_health_est", 100.0)))), str(view.get("operational_state", "")).to_upper()], SiloUITheme.HEX_INTEL)
+			else:
+				extra_line = SiloUITheme.bb_kv("Room Air", "%d%% (%s)" % [int(round(float(view.get("air_quality_pct", 100.0)))), str(view.get("power_state", "")).to_upper()], SiloUITheme.HEX_OK)
+			srt.text = "[b]%s[/b]\n%s\n%s" % [
+				str(view.get("name", target)),
+				SiloUITheme.bb_kv("Signal Channel", "%s (%s)" % [sig.to_upper(), str(view.get("channel", "")).to_upper()], SiloUITheme.HEX_INTEL),
+				extra_line,
+			]
+		sv.add_child(srt)
 
-	var b_ping := _fit_btn(SiloUITheme.make_btn("TRACE SIGNAL PULSE", SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META))
-	b_ping.pressed.connect(func() -> void: trace_signal_requested.emit(target))
-	sv.add_child(b_ping)
+		var b_ping := _fit_btn(SiloUITheme.make_btn("TRACE SIGNAL PULSE", SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META))
+		b_ping.pressed.connect(func() -> void: trace_signal_requested.emit(target))
+		sv.add_child(b_ping)
 
-	if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
-		var drole := str(ws.equipment.instances[selected_eq_id].get("data_role", "none"))
-		if drole in ["bus", "leaf"] and not ws.data_net.is_equipment_online(selected_eq_id):
-			var eq_plain := str(ws.equipment.instances[selected_eq_id].get("name", "Data Relay"))
-			var b_fix := _fit_btn(SiloUITheme.make_btn("RESTORE %s (8 CMP)" % eq_plain.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META))
-			b_fix.disabled = ws.habitat.it_compute < SystemicOps.RELAY_REPAIR_COMPUTE_COST
-			var cap_eq := selected_eq_id
-			b_fix.pressed.connect(func() -> void:
-				command_requested.emit(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": cap_eq})
+		if not selected_eq_id.is_empty() and ws.equipment.instances.has(selected_eq_id):
+			var sel_eq_inst: Dictionary = ws.equipment.instances[selected_eq_id]
+			var drole := str(sel_eq_inst.get("data_role", "none"))
+			if drole in ["bus", "leaf", "root"] and not ws.data_net.is_equipment_online(selected_eq_id):
+				var eq_plain := str(sel_eq_inst.get("name", "Data Relay"))
+				if str(ws.data_net.eq_fail_reason.get(selected_eq_id, "")) == "unpowered":
+					var b_pwr_s := _fit_btn(SiloUITheme.make_btn("REQUEST ENG POWER: %s" % eq_plain.to_upper(), SiloUITheme.COL_AMBER_HDR, 40.0, SiloUITheme.FS_META))
+					var cap_prid := str(sel_eq_inst.get("room_id", ""))
+					b_pwr_s.pressed.connect(func() -> void:
+						command_requested.emit(WorldState.CMD_REQUEST_ENG_POWER, {"room_id": cap_prid})
+					)
+					sv.add_child(b_pwr_s)
+				else:
+					var b_fix := _fit_btn(SiloUITheme.make_btn("RESTORE %s (8 CMP)" % eq_plain.to_upper(), SiloUITheme.COL_OK, 40.0, SiloUITheme.FS_META))
+					b_fix.disabled = ws.habitat.it_compute < SystemicOps.RELAY_REPAIR_COMPUTE_COST
+					var cap_eq := selected_eq_id
+					b_fix.pressed.connect(func() -> void:
+						command_requested.emit(WorldState.CMD_REPAIR_DATA_RELAY, {"eq_id": cap_eq})
+					)
+					sv.add_child(b_fix)
+
+		var sel_rid := selected_room_id if ws.rooms.has(selected_room_id) else str(ws.equipment.get_instance(selected_eq_id).get("room_id", ""))
+		if not sel_rid.is_empty() and ws.rooms.has(sel_rid):
+			_append_it_bay_overrides(ws, sv, sel_rid)
+
+	_build_it_systems_cards(ws)
+
+
+func _append_it_bay_overrides(ws: WorldState, parent_box: VBoxContainer, rid: String) -> void:
+	var r: Dictionary = ws.rooms[rid]
+	var rname := _short_name(str(r.get("name", rid)), 24).to_upper()
+	var locked := bool(r.get("door_locked", false))
+	var tapped := ws.vault.wiretaps.has(rid) or float(r.get("wiretap_cycles", 0.0)) > 0.0
+	var masked := float(r.get("spoof_mask_cycles", 0.0)) > 0.0
+	var fhaz := float(r.get("fake_hazard_cycles", 0.0)) > 0.0
+	var cap_rid := rid
+
+	var hdr := SiloUITheme.make_section_header("⚑", "COVERT BAY OVERRIDES · %s" % rname, SiloUITheme.COL_WARN)
+	parent_box.add_child(hdr)
+
+	var lock_cost := 4.0 if locked else 14.0
+	var b_lock := _fit_btn(SiloUITheme.make_btn(
+		"RELEASE BLAST DOORS (4 CMP)" if locked else "LOCK BLAST DOORS (14 CMP)",
+		SiloUITheme.COL_OK if locked else SiloUITheme.COL_CRIT_BORDER,
+		38.0, SiloUITheme.FS_META,
+		"Seal or open physical bulkheads on this bay (+11.5% Suspicion when locking; blocks Porters & seals vents)."
+	))
+	b_lock.disabled = ws.habitat.it_compute < lock_cost
+	b_lock.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_TOGGLE_DOOR_LOCK, {"room_id": cap_rid})
+	)
+	parent_box.add_child(b_lock)
+
+	var b_tap := _fit_btn(SiloUITheme.make_btn(
+		"WIRETAP ACTIVE IN BAY" if tapped else "PLANT ROOM WIRETAP (10 CMP)",
+		SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META,
+		"Bug local comms (+2.5% Suspicion). Reveals blind-spot bay status, intercepts +10 CMP & Vault intel."
+	))
+	b_tap.disabled = tapped or ws.habitat.it_compute < 10.0
+	b_tap.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": cap_rid})
+	)
+	parent_box.add_child(b_tap)
+
+	var b_mask := _fit_btn(SiloUITheme.make_btn(
+		"TELEMETRY MASKED" if masked else "MASK FAULT ALERTS (14 CMP)",
+		SiloUITheme.COL_WARN, 38.0, SiloUITheme.FS_META,
+		"Mask warning lights & calm workers in this bay for 2.5 cycles (+5% Suspicion, -4.5 room grievance)."
+	))
+	b_mask.disabled = masked or ws.habitat.it_compute < 14.0
+	b_mask.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_SPOOF_MASK_FAULT, {"room_id": cap_rid})
+	)
+	parent_box.add_child(b_mask)
+
+	var b_haz := _fit_btn(SiloUITheme.make_btn(
+		"EVACUATION ACTIVE" if fhaz else "SPOOF FAKE HAZARD (18 CMP)",
+		SiloUITheme.COL_CRIT_BORDER, 38.0, SiloUITheme.FS_META,
+		"Trigger false gas alarm to evacuate floor, halt strikes & lower unrest (+7% Suspicion)."
+	))
+	b_haz.disabled = fhaz or ws.habitat.it_compute < 18.0
+	b_haz.pressed.connect(func() -> void:
+		command_requested.emit(WorldState.CMD_SPOOF_FAKE_HAZARD, {"room_id": cap_rid})
+	)
+	parent_box.add_child(b_haz)
+
+
+func _build_it_systems_cards(ws: WorldState) -> void:
+	var audit_card := SiloUITheme.make_card(SiloUITheme.COL_INTEL)
+	_sys_controls_box.add_child(audit_card)
+	var av := _make_vbox(audit_card, 6)
+	av.add_child(SiloUITheme.make_section_header("◈", "TRUST, AUDIT & SURVEILLANCE", SiloUITheme.COL_INTEL))
+	var art := SiloUITheme.make_rich(SiloUITheme.FS_META)
+	var neg_tag := "CRITICAL NEGLECT" if ws.sys_campaign.it_neglect_s >= 24.0 else ("IDLE WARNING" if ws.sys_campaign.it_neglect_s >= 10.0 else "RESPONSIVE")
+	var neg_hex := SiloUITheme.HEX_CRIT if ws.sys_campaign.it_neglect_s >= 24.0 else (SiloUITheme.HEX_WARN if ws.sys_campaign.it_neglect_s >= 10.0 else SiloUITheme.HEX_OK)
+	art.text = "%s\n%s\n%s\n%s\n[color=%s]Verified filings clear -3.5%% Suspicion (crit faults stir bay panic). Suppressed/Altered filings buy quiet at audit & trust risk.[/color]" % [
+		SiloUITheme.bb_kv("Eng Trust in IT", "%d%% (Purge <= 12%%)" % int(round(ws.knowledge.eng_trust_in_it)), SiloUITheme.metric_hex(ws.knowledge.eng_trust_in_it, true)),
+		SiloUITheme.bb_kv("Watch Oversight", "%s (%.0fs)" % [neg_tag, ws.sys_campaign.it_neglect_s], neg_hex),
+		SiloUITheme.bb_kv("Discrepancies Caught", "%d" % ws.knowledge.discrepancies_detected, SiloUITheme.HEX_CRIT if ws.knowledge.discrepancies_detected > 0 else SiloUITheme.HEX_OK),
+		SiloUITheme.bb_kv("Vault Intercepts", "%d dossiers · %d active wiretaps" % [ws.vault.dossiers.size(), ws.vault.wiretaps.size()], SiloUITheme.HEX_INTEL),
+		SiloUITheme.HEX_MUTED,
+	]
+	av.add_child(art)
+
+	var sec_card := SiloUITheme.make_card(SiloUITheme.COL_AMBER_HDR)
+	_sys_controls_box.add_child(sec_card)
+	var sv2 := _make_vbox(sec_card, 6)
+	sv2.add_child(SiloUITheme.make_section_header("⚡", "SECTOR OVERRIDES & POWER DESK", SiloUITheme.COL_AMBER_HDR))
+
+	var sent_pwr := false
+	for iid_p in ws.equipment.order:
+		var peq: Dictionary = ws.equipment.instances[iid_p]
+		if str(peq.get("data_role", "none")) in ["root", "bus", "leaf"] and str(ws.data_net.eq_fail_reason.get(iid_p, "")) == "unpowered":
+			sent_pwr = true
+			var cap_pr := str(peq.get("room_id", ""))
+			var b_pr := _fit_btn(SiloUITheme.make_btn("REQUEST POWER: %s" % str(peq.get("name", iid_p)).to_upper(), SiloUITheme.COL_AMBER_HDR, 38.0, SiloUITheme.FS_META))
+			b_pr.pressed.connect(func() -> void:
+				command_requested.emit(WorldState.CMD_REQUEST_ENG_POWER, {"room_id": cap_pr})
 			)
-			sv.add_child(b_fix)
+			sv2.add_child(b_pr)
+			break
+	if not sent_pwr:
+		var req_rm := ws.resolve_room_tag("it_core", ws.get_primary_warehouse_room())
+		var b_req_gen := _fit_btn(SiloUITheme.make_btn("PING ENGINEERING POWER DESK", SiloUITheme.COL_BORDER_STEEL, 38.0, SiloUITheme.FS_META, "Send an operational grid request to AI Engineering."))
+		b_req_gen.pressed.connect(func() -> void:
+			command_requested.emit(WorldState.CMD_REQUEST_ENG_POWER, {"room_id": req_rm})
+		)
+		sv2.add_child(b_req_gen)
+
+	var key_tags := ["scrubber", "water_pump", "foundry", "canteen"]
+	for kt in key_tags:
+		var krid := ws.resolve_room_tag(kt, "")
+		if krid.is_empty() or not ws.rooms.has(krid):
+			continue
+		var kr_name := _short_name(str(ws.rooms[krid].get("name", kt)), 18).to_upper()
+		var ktapped := ws.vault.wiretaps.has(krid) or float(ws.rooms[krid].get("wiretap_cycles", 0.0)) > 0.0
+		var b_wt := _fit_btn(SiloUITheme.make_btn(
+			"WIRETAP ACTIVE · %s" % kr_name if ktapped else "WIRETAP %s (10 CMP)" % kr_name,
+			SiloUITheme.COL_INTEL, 38.0, SiloUITheme.FS_META,
+			"Plant local surveillance wiretap in %s." % str(ws.rooms[krid].get("name", krid))
+		))
+		b_wt.disabled = ktapped or ws.habitat.it_compute < 10.0
+		b_wt.pressed.connect(func() -> void:
+			command_requested.emit(WorldState.CMD_WIRETAP_ROOM, {"room_id": krid})
+		)
+		sv2.add_child(b_wt)
 
 
 func _build_engineer_cards(ws: WorldState, selected_eq_id: String, _selected_room_id: String) -> void:
