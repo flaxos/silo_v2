@@ -831,7 +831,7 @@ func _drain_commands() -> Array[Dictionary]:
 func _advance_live_sim(sim_dt: float) -> void:
 	if blueprint_mode and live_sim_enabled and sim_dt > 0.0:
 		var wear_m := sys_campaign.get_wear_multiplier(self) if sys_campaign != null else 1.0
-		equipment.step(sim_dt, clock.seconds_per_cycle, wear_m)
+		equipment.step(sim_dt, clock.seconds_per_cycle, wear_m, rooms)
 		var completed_swaps := equipment.step_active_swaps(sim_dt)
 		for sw in completed_swaps:
 			var sw_eq := str(sw.get("eq_id", ""))
@@ -1092,7 +1092,7 @@ func compute_state_signature() -> String:
 				mask_n += 1
 			if float(r_s.get("fake_hazard_cycles", 0.0)) > 0.0:
 				haz_n += 1
-		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|t%.1f|w%.1f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d|qm:%s.%d.%d|thr:%d.%d.%d.%d|ng%.1f|tr%.1f" % [
+		acc += "|bp:%.2f/%.2f/%.2f|air%.2f|t%.1f|w%.1f|tr%d|dn%d|ev%d|rp%d|ds%d|ps%d|lg:%d.%d.%d.%d|qm:%s.%d.%d.%d.%d|thr:%d.%d.%d.%d|ng%.1f|tr%.1f" % [
 			power_net.total_supply_mw,
 			power_net.total_demand_mw,
 			power_net.total_allocated_mw,
@@ -1112,6 +1112,8 @@ func compute_state_signature() -> String:
 			quartermaster.priority_lane,
 			quartermaster.completed_crafts,
 			quartermaster.craft_queue.size(),
+			quartermaster.ration_deliveries,
+			1 if quartermaster._famine_warned else 0,
 			lock_n,
 			vault.wiretaps.size(),
 			mask_n,

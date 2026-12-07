@@ -38,6 +38,7 @@ var did_recompute: bool = false
 var _feeder_cache: Dictionary = {}
 var _last_sig: int = -1
 var _has_active_cisterns: bool = false
+var _cistern_step_rates_lpm: Dictionary = {}
 
 
 func configure(blueprint: Dictionary, room_order: Array[String], rooms: Dictionary) -> void:
@@ -50,6 +51,7 @@ func configure(blueprint: Dictionary, room_order: Array[String], rooms: Dictiona
 	_feeder_cache.clear()
 	_last_sig = -1
 	_has_active_cisterns = false
+	_cistern_step_rates_lpm.clear()
 	did_recompute = false
 
 	var nets: Dictionary = blueprint.get("networks", {})
@@ -119,12 +121,38 @@ func solve(sim_dt: float, equipment: EquipmentStore, rooms: Dictionary, room_ord
 		active_leak_count = 0
 		return
 
-	# Fast steady-state skip when no cisterns are charging/discharging and equipment state is unchanged
-	if sim_dt > 0.0 and not _has_active_cisterns and _last_sig != -1 and not islands.is_empty():
+	# Fast steady-state skip: update cistern charge/discharge in O(C) without re-running pipe BFS when topology/faults are unchanged
+	if sim_dt > 0.0 and _last_sig != -1 and not islands.is_empty():
 		var fsig := _compute_fluid_sig(equipment)
 		if fsig == _last_sig:
-			did_recompute = false
-			return
+			if not _has_active_cisterns:
+				did_recompute = false
+				return
+			var still_active := false
+			var crossed := false
+			var dt_scale := (sim_dt / 60.0) * CISTERN_PACE_MULT
+			for cid_s in _cistern_step_rates_lpm.keys():
+				var ci: Dictionary = equipment.instances.get(cid_s, {})
+				if ci.is_empty():
+					continue
+				var rate_lpm := float(_cistern_step_rates_lpm[cid_s])
+				var prev_l := float(ci.get("cistern_stored_l", 0.0))
+				var cap_l := float(ci.get("cistern_capacity_l", 400.0))
+				var next_l := clampf(prev_l + rate_lpm * dt_scale, 0.0, cap_l)
+				ci["cistern_stored_l"] = next_l
+				if rate_lpm < 0.0:
+					if next_l <= 0.1:
+						crossed = true
+					else:
+						still_active = true
+				elif rate_lpm > 0.0 and next_l < cap_l - 0.05:
+					still_active = true
+			_has_active_cisterns = still_active
+			if not crossed:
+				_last_sig = _compute_fluid_sig(equipment)
+				did_recompute = false
+				return
+			sim_dt = 0.0 # Already integrated above; recompute downstream collapse cleanly
 
 	did_recompute = true
 	_solve_pass(sim_dt, equipment, rooms, room_order)
@@ -135,13 +163,15 @@ func _compute_fluid_sig(equipment: EquipmentStore) -> int:
 	var sig := edges.size() * 29 + equipment.order.size() * 17
 	for iid in equipment.order:
 		var inst: Dictionary = equipment.instances[iid]
-		if str(inst.get("water_role", "none")) == "none":
+		var wrole := str(inst.get("water_role", "none"))
+		if wrole == "none":
 			continue
 		var bits := (1 if bool(inst.get("isolated", false)) else 0)
 		bits |= (2 if bool(inst.get("valve_open", true)) else 0)
 		bits |= (4 if float(inst.get("powered_ratio", 0.0)) >= 0.45 else 0)
+		bits |= (8 if (wrole == "cistern" and float(inst.get("cistern_stored_l", 0.0)) > 0.1) else 0)
 		var comps: Dictionary = inst["components"]
-		var shift := 3
+		var shift := 4
 		for cid in inst["component_order"]:
 			var fs := str(comps[cid]["fault_state"])
 			var code := 0 if fs == EquipmentStore.COMP_NOMINAL else (1 if fs == EquipmentStore.COMP_DEGRADED else 2)
@@ -159,6 +189,7 @@ func _solve_pass(sim_dt: float, equipment: EquipmentStore, rooms: Dictionary, ro
 	var node_leak: Dictionary = {}
 	var node_demand: Dictionary = {}
 	_has_active_cisterns = false
+	_cistern_step_rates_lpm.clear()
 
 	for iid in equipment.order:
 		var inst: Dictionary = equipment.instances[iid]
@@ -305,22 +336,26 @@ func _solve_pass(sim_dt: float, equipment: EquipmentStore, rooms: Dictionary, ro
 			var draw_cis := minf(deficit, cistern_cap_lpm)
 			eff_sup += draw_cis
 			if not active_cisterns.is_empty():
-				var per_c_liters := (draw_cis / float(active_cisterns.size())) * (sim_dt / 60.0) * CISTERN_PACE_MULT
+				var rate_lpm_d := -(draw_cis / float(active_cisterns.size()))
+				var per_c_liters := (-rate_lpm_d) * (sim_dt / 60.0) * CISTERN_PACE_MULT
 				for cid in active_cisterns:
 					var ci: Dictionary = equipment.instances[cid]
 					var prev_l := float(ci.get("cistern_stored_l", 0.0))
 					if prev_l > 0.0:
+						_cistern_step_rates_lpm[cid] = rate_lpm_d
 						if sim_dt > 0.0:
 							ci["cistern_stored_l"] = maxf(0.0, prev_l - per_c_liters)
 						_has_active_cisterns = true
 		elif pump_sup > dem + 0.5 and not active_cisterns.is_empty():
 			var surplus := pump_sup - dem
-			var add_l := (surplus / float(active_cisterns.size())) * (sim_dt / 60.0) * CISTERN_PACE_MULT
+			var rate_lpm_c := surplus / float(active_cisterns.size())
+			var add_l := rate_lpm_c * (sim_dt / 60.0) * CISTERN_PACE_MULT
 			for cid in active_cisterns:
 				var ci: Dictionary = equipment.instances[cid]
 				var prev_l := float(ci.get("cistern_stored_l", 0.0))
 				var cap_l := float(ci.get("cistern_capacity_l", 400.0))
 				if prev_l < cap_l - 0.05:
+					_cistern_step_rates_lpm[cid] = rate_lpm_c
 					if sim_dt > 0.0:
 						ci["cistern_stored_l"] = minf(cap_l, prev_l + add_l)
 					_has_active_cisterns = true

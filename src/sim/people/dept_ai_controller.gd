@@ -66,12 +66,6 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		return
 	_accum_s = maxf(0.0, _accum_s - CADENCE_S)
 
-	# Keep long-run AI memory bounded across 600-cycle (50-year) soaks
-	while _acted_report_ids.size() > MAX_AI_MEMORY:
-		_acted_report_ids.erase(_acted_report_ids.keys()[0])
-	while _queued_divert_inspections.size() > MAX_AI_MEMORY:
-		_queued_divert_inspections.erase(_queued_divert_inspections.keys()[0])
-
 	if dual_observer_mode:
 		_decide_it(ws)
 		_decide_engineering(ws)
@@ -89,6 +83,12 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		_decide_it(ws)
 		_decide_quartermaster(ws)
 		status_text = it_status_text
+
+	# Keep long-run AI memory strictly bounded across 600-cycle (50-year) soaks after new entries
+	while _acted_report_ids.size() > MAX_AI_MEMORY:
+		_acted_report_ids.erase(_acted_report_ids.keys()[0])
+	while _queued_divert_inspections.size() > MAX_AI_MEMORY:
+		_queued_divert_inspections.erase(_queued_divert_inspections.keys()[0])
 
 
 func _sync_logistics_completions(ws: WorldState) -> void:
@@ -391,6 +391,11 @@ func _decide_quartermaster(ws: WorldState) -> void:
 			DwellerStore.item_display_name(str(cur_c["output_item"])),
 			clampf(float(cur_c["elapsed_s"]) / maxf(float(cur_c["duration_s"]), 1.0) * 100.0, 0.0, 100.0),
 		]
+		return
+	# Auto-dispatch Ration Relief when active campaign rations dip below 62%
+	if ws.sys_campaign != null and ws.sys_campaign.enabled and ws.habitat.rations_pct < 62.0 and not ws.quartermaster.has_active_ration_job() and ws.logistics.get_silo_available("crate_rations") >= 1:
+		ws.command_bus.enqueue(WorldState.CMD_QM_DISPATCH_RATIONS, {"item_id": "crate_rations"}, meta)
+		qm_status_text = "Dispatching Ration Relief crates toward Crown Canteen"
 		return
 	# Auto-replenish critically depleted coils/seals/relays from scrap_stock when a powered lathe/workshop exists!
 	var scrap_avail := ws.logistics.get_silo_available("scrap_stock")

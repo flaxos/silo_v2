@@ -50,7 +50,7 @@ func _test_canonical_silo09_blueprint_and_roundtrip(ctx) -> void:
 
 	var bp: Dictionary = svc.blueprint
 	ctx.assert_eq((bp.get("rooms", []) as Array).size(), 31, "Canonical SILO-09 has all 31 rooms")
-	ctx.assert_eq((bp.get("equipment", []) as Array).size(), 18, "Canonical SILO-09 wires all 18 core machines")
+	ctx.assert_eq((bp.get("equipment", []) as Array).size(), 26, "Canonical SILO-09 wires all 26 core machines")
 	ctx.assert_true(not bool((bp.get("rules", {}) as Dictionary).get("allow_lifts", true)), "Canonical SILO-09 enforces allow_lifts == false (ADR-007/038)")
 
 	var res := BlueprintResolver.new()

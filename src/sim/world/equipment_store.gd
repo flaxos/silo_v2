@@ -129,7 +129,7 @@ func configure(blueprint: Dictionary, p_catalog: EquipmentCatalog) -> void:
 		_refresh_operational_state(instances[iid])
 
 
-func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0) -> void:
+func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0, rooms: Dictionary = {}) -> void:
 	if sim_dt <= 0.0 or order.is_empty():
 		return
 	var cycle_dt := sim_dt / maxf(seconds_per_cycle, 1.0)
@@ -155,6 +155,12 @@ func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0) -> vo
 			is_active = false
 
 		if is_active:
+			var room_t := 22.0
+			if not rooms.is_empty():
+				var rvar: Variant = rooms.get(inst.get("room_id", ""))
+				if rvar is Dictionary:
+					room_t = float((rvar as Dictionary).get("temp_c", 22.0))
+			var thermal_mult := 1.0 + clampf((room_t - 34.0) * 0.08, 0.0, 1.4) if room_t >= 36.0 else 1.0
 			var comps: Dictionary = inst["components"]
 			var worst_h := 100.0
 			for cid in inst["component_order"]:
@@ -162,7 +168,7 @@ func step(sim_dt: float, seconds_per_cycle: float, wear_mult: float = 1.0) -> vo
 				var cur_h := float(c["health"])
 				var wr := float(c["wear_rate"])
 				if wr > 0.0 and cur_h > 0.0:
-					cur_h = clampf(cur_h - wr * cycle_dt * wear_mult, 0.0, 100.0)
+					cur_h = clampf(cur_h - wr * cycle_dt * wear_mult * thermal_mult, 0.0, 100.0)
 					c["health"] = cur_h
 					var next_fs := _classify_comp_health(cur_h)
 					if next_fs != str(c["fault_state"]):

@@ -556,7 +556,7 @@ func _step_haul_job(ws: WorldState, job: Dictionary, sim_dt: float) -> void:
 	elif st == ST_HAULING:
 		d.set_worker_destination(wid, dst_rid)
 		if ws.quartermaster != null and d.current_room_idx[wid] != d.target_room_idx[wid]:
-			var spd_m := ws.quartermaster.get_haul_speed_multiplier(item_id)
+			var spd_m := ws.quartermaster.get_haul_speed_multiplier(item_id, ws)
 			if spd_m > 1.02 and d.travel_progress[wid] < 0.98:
 				d.travel_progress[wid] = minf(0.99, d.travel_progress[wid] + (spd_m - 1.0) * 0.04 * sim_dt)
 		if d.get_worker_room_id(wid) == dst_rid and d.current_room_idx[wid] == d.target_room_idx[wid]:

@@ -66,6 +66,9 @@ var completed_crafts: int = 0
 var ration_deliveries: int = 0
 var qm_standing: float = 76.0
 var _ration_jobs: Dictionary = {} # job_id -> dst_room_id
+var _famine_warned: bool = false
+var _cached_def_eq_ids: Dictionary = {} # def_id -> cached eq_id or "" (O(1) hot-path lookup)
+var _cached_eq_count: int = -1
 
 
 func reset() -> void:
@@ -89,6 +92,9 @@ func reset() -> void:
 	ration_deliveries = 0
 	qm_standing = 76.0
 	_ration_jobs.clear()
+	_famine_warned = false
+	_cached_def_eq_ids.clear()
+	_cached_eq_count = -1
 
 
 func set_reserve_quota(item_id: String, target_qty: int) -> bool:
@@ -116,19 +122,84 @@ func assign_squad_delta(squad_id: String, delta: int) -> bool:
 	return true
 
 
-func get_haul_speed_multiplier(item_id: String) -> float:
-	## Applies physical Spine Porter Squad & Priority Lane speed bonus!
+func has_active_ration_job() -> bool:
+	return not _ration_jobs.is_empty()
+
+
+func get_equipment_status_by_def(ws: WorldState, def_id: String, needs_potable_water: bool = false) -> Dictionary:
+	if ws == null or not ws.blueprint_mode:
+		return {}
+	if _cached_eq_count != ws.equipment.order.size():
+		_cached_def_eq_ids.clear()
+		_cached_eq_count = ws.equipment.order.size()
+	var target_iid := ""
+	if _cached_def_eq_ids.has(def_id):
+		var cached := str(_cached_def_eq_ids[def_id])
+		if cached.is_empty():
+			return {}
+		if ws.equipment.instances.has(cached) and str((ws.equipment.instances[cached] as Dictionary).get("def_id", "")) == def_id:
+			target_iid = cached
+	if target_iid.is_empty():
+		for iid in ws.equipment.order:
+			var inst_s: Dictionary = ws.equipment.instances[iid]
+			if str(inst_s.get("def_id", "")) == def_id:
+				target_iid = iid
+				break
+		_cached_def_eq_ids[def_id] = target_iid
+	if target_iid.is_empty():
+		return {}
+	var inst: Dictionary = ws.equipment.instances[target_iid]
+	var rid := str(inst.get("room_id", ""))
+	var iso := bool(inst.get("isolated", false))
+	var powered := (not iso) and (
+		str(inst.get("power_role", "none")) == "none" or float(inst.get("powered_ratio", 0.0)) >= 0.45
+	)
+	var wp := ws.fluid_net.get_room_pressure(rid) if (needs_potable_water and ws.fluid_net != null) else 100.0
+	var wq := ws.fluid_net.get_room_purity(rid) if (needs_potable_water and ws.fluid_net != null) else 100.0
+	var watered := (not needs_potable_water) or (wp >= 35.0 and wq >= 65.0)
+	var op_ok := str(inst.get("operational_state", "")) != EquipmentStore.STATE_FAULTED
+	var active := powered and watered and op_ok
+	var reason := "online"
+	if iso:
+		reason = "locked out"
+	elif not op_ok:
+		reason = "faulted"
+	elif not powered:
+		reason = "no power"
+	elif not watered:
+		reason = "no water" if wp < 35.0 else "unfiltered water"
+	return {
+		"found": true,
+		"eq_id": target_iid,
+		"room_id": rid,
+		"name": str(inst.get("name", def_id)),
+		"powered": powered,
+		"watered": watered,
+		"water_pressure": wp,
+		"water_purity": wq,
+		"active": active,
+		"reason": reason,
+	}
+
+
+func get_haul_speed_multiplier(item_id: String, ws = null) -> float:
+	## Applies physical Spine Porter Squad, Priority Lane & powered Cargo Dispatch Desk speed bonus!
 	var rapid_bonus := 1.0 + float(int(squad_allocations.get(SQUAD_RAPID, 1))) * 0.08
+	var cargo_bonus := 0.0
+	if ws != null and ws is WorldState and (ws as WorldState).blueprint_mode:
+		var desk := get_equipment_status_by_def(ws as WorldState, "eq_def_cargo_dispatch", false)
+		if bool(desk.get("active", false)):
+			cargo_bonus = 0.10
 	var is_part := item_id in ["part_seal", "part_relay", "part_coil"]
 	var is_ration := item_id == "crate_rations"
 	var is_med := item_id == "kit_medical"
 	if priority_lane == LANE_PARTS_EXPRESS and is_part:
-		return clampf(rapid_bonus + 0.28 + float(int(squad_allocations.get(SQUAD_DEEP, 2))) * 0.05, 1.0, 1.85)
+		return clampf(rapid_bonus + cargo_bonus + 0.28 + float(int(squad_allocations.get(SQUAD_DEEP, 2))) * 0.05, 1.0, 1.95)
 	if priority_lane == LANE_RATIONS_RELIEF and is_ration:
-		return clampf(rapid_bonus + 0.28 + float(int(squad_allocations.get(SQUAD_UPPER, 2))) * 0.05, 1.0, 1.85)
+		return clampf(rapid_bonus + cargo_bonus + 0.28 + float(int(squad_allocations.get(SQUAD_UPPER, 2))) * 0.05, 1.0, 1.95)
 	if priority_lane == LANE_MEDICAL_URGENT and is_med:
-		return clampf(rapid_bonus + 0.30, 1.0, 1.85)
-	return clampf(rapid_bonus, 1.0, 1.50)
+		return clampf(rapid_bonus + cargo_bonus + 0.30, 1.0, 1.95)
+	return clampf(rapid_bonus + cargo_bonus, 1.0, 1.60)
 
 
 func find_crafting_station(ws: WorldState) -> Dictionary:
@@ -298,6 +369,34 @@ func step(ws: WorldState, sim_dt: float) -> void:
 		for fid in finished_ids:
 			_ration_jobs.erase(fid)
 
+	# 3. Active-campaign potable ration bottling vs Silo consumption & famine oversight (cycle-normalized!)
+	if ws.sys_campaign != null and ws.sys_campaign.enabled and not ws.sys_campaign.endless_continued and ws.clock.seconds_per_cycle >= 8.0:
+		var cycle_dt := sim_dt / maxf(ws.clock.seconds_per_cycle, 1.0)
+		var bottler := get_equipment_status_by_def(ws, "eq_def_ration_station", true)
+		var bottling_offset := 4.6 if bool(bottler.get("active", false)) else 0.0
+		ws.habitat.rations_pct = clampf(ws.habitat.rations_pct + (bottling_offset - 7.2) * cycle_dt, 0.0, 100.0)
+		if ws.habitat.rations_pct < 35.0:
+			if ws.active_role_id == KnowledgeStore.ROLE_QM:
+				qm_standing = maxf(0.0, qm_standing - 16.0 * cycle_dt)
+			if ws.dwellers != null and ws.dwellers.count > 0:
+				ws.dwellers.apply_grievance_shift(1.0 * cycle_dt)
+			if not _famine_warned:
+				_famine_warned = true
+				var br_id := str(bottler.get("room_id", ws.resolve_room_tag("canteen", ws.get_primary_warehouse_room())))
+				var be_id := str(bottler.get("eq_id", ""))
+				ws.causal_log.emit_event(
+					ws.clock.sim_elapsed_seconds,
+					ws.clock.format_label(),
+					"qm_ration_shortage",
+					"crit",
+					br_id,
+					be_id,
+					"RATION RESERVE CRITICAL (<35%)",
+					"Potable bottling (%s) cannot cover demand — dispatch Ration Crates urgently." % str(bottler.get("reason", "offline"))
+				)
+		elif ws.habitat.rations_pct >= 52.0:
+			_famine_warned = false
+
 
 func get_open_requisitions(ws: WorldState) -> Array[Dictionary]:
 	## Builds a live plain-English list of urgent supply requests across the Silo (no hidden IT secrets!).
@@ -351,6 +450,7 @@ func to_dict() -> Dictionary:
 		"ration_deliveries": ration_deliveries,
 		"qm_standing": qm_standing,
 		"ration_jobs": _ration_jobs.duplicate(true),
+		"famine_warned": _famine_warned,
 	}
 
 
@@ -377,3 +477,4 @@ func from_dict(data: Dictionary) -> void:
 		for rk in (rj as Dictionary).keys():
 			var rv: Variant = (rj as Dictionary)[rk]
 			_ration_jobs[int(str(rk))] = (rv as Dictionary).duplicate(true) if rv is Dictionary else rv
+	_famine_warned = bool(data.get("famine_warned", false))

@@ -9,7 +9,7 @@
   "population": 800,
   "campaign_cycles": 30,
   "difficulty": "director",
-  "playable_roles": ["engineering", "it", "observer"],
+  "playable_roles": ["engineering", "it", "quartermaster", "observer"],
   "default_role": "engineering",
   "ticket_01": {
     "id": "contested_parts_shipment",
@@ -34,6 +34,7 @@
   ],
   "objectives": {
     "engineering": ["stabilize_l06_pump_and_breaker", "survive_30_cycles_above_65_air"],
-    "it": ["resolve_l06_reservoir_disclosure", "survive_30_cycles_below_80_suspicion"]
+    "it": ["resolve_l06_reservoir_disclosure", "survive_30_cycles_below_80_suspicion"],
+    "quartermaster": ["keep_lathe_crafting_and_parts_stocked", "prevent_famine_and_survive_30_cycles"]
   }
 }

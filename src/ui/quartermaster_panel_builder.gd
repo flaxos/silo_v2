@@ -80,6 +80,20 @@ static func build_cards(
 				)
 				rv.add_child(b_req)
 
+	var bottler_st := qm.get_equipment_status_by_def(ws, "eq_def_ration_station", true)
+	var desk_st := qm.get_equipment_status_by_def(ws, "eq_def_cargo_dispatch", false)
+	var b_ok := bool(bottler_st.get("active", false))
+	var d_ok := bool(desk_st.get("active", false))
+	if bool(bottler_st.get("found", false)) or bool(desk_st.get("found", false)):
+		var fac_rt := SiloUITheme.make_rich(SiloUITheme.FS_META)
+		var b_txt := "ONLINE (Potable)" if b_ok else "STALLED (%s)" % str(bottler_st.get("reason", "offline")).to_upper()
+		var d_txt := "ONLINE (+10% Spine Speed)" if d_ok else "OFFLINE (%s)" % str(desk_st.get("reason", "offline")).to_upper()
+		fac_rt.text = "%s\n%s" % [
+			SiloUITheme.bb_kv("Ration Bottling", b_txt, SiloUITheme.HEX_OK if b_ok else SiloUITheme.HEX_CRIT),
+			SiloUITheme.bb_kv("Cargo Desk", d_txt, SiloUITheme.HEX_OK if d_ok else SiloUITheme.HEX_WARN),
+		]
+		rv.add_child(fac_rt)
+
 	var rat_avail := ws.logistics.get_silo_available("crate_rations")
 	var b_rat := _fit_btn(SiloUITheme.make_btn(
 		"DISPATCH RATION RELIEF (%d CRATES)" % rat_avail,
@@ -106,8 +120,8 @@ static func build_cards(
 	spd_rt.text = "Active Lane: [b][color=%s]%s[/color][/b]  ·  Parts: [b]%.2fx[/b] · Rations: [b]%.2fx[/b]" % [
 		HEX_QM_GOLD,
 		qm.priority_lane.replace("_", " ").to_upper(),
-		qm.get_haul_speed_multiplier("part_seal"),
-		qm.get_haul_speed_multiplier("crate_rations"),
+		qm.get_haul_speed_multiplier("part_seal", ws),
+		qm.get_haul_speed_multiplier("crate_rations", ws),
 	]
 	sv.add_child(spd_rt)
 
