@@ -89,6 +89,8 @@ func _run_uat() -> void:
 	await _run_uat_v3_12()
 	# V3-13 UAT suite verifies Head of IT live Cutaway Wiretap/DoorLock/Spoof overrides, SYSTEMS trust UI, Picker card clicks & Workbench alignment!
 	await _run_uat_v3_13()
+	# V3-14 UAT suite verifies unified 26-machine SILO-09 with playable Quartermaster Role #3, Water/Heat lenses, Bottler & Deep Lathe!
+	await _run_uat_v3_14()
 	_finish(report_path)
 
 
@@ -1507,19 +1509,19 @@ func _run_uat_v3_4() -> void:
 	root.add_child(sl)
 	await process_frame
 
-	# 1. Boot full 31-room SILO-09 Systemic Campaign (Seed 9001, 800 dwellers, 18 machines, 10-level Floor Rail)
+	# 1. Boot full 31-room SILO-09 Systemic Campaign (Seed 9001, 800 dwellers, 26 machines, 10-level Floor Rail)
 	var bres := sl.start_silo09_campaign(KnowledgeStore.ROLE_ENG, 9001)
 	await process_frame
 	var ws := sl.world_state
 	_check(
 		bool(bres.get("ok", false))
 		and sl._room_views.size() == 31
-		and sl._equipment_views.size() == 18
+		and sl._equipment_views.size() == 26
 		and ws.dwellers.count == 800
 		and sl._level_rail.visible
 		and sl._level_rail.get_child_count() == 11,
 		"V3-4-Silo09Boot",
-		"Full 31-room SILO-09 mounts 31 RoomBayViews, 18 EquipmentNodeViews, 800 dwellers & L01..L10 Floor Rail"
+		"Full 31-room SILO-09 mounts 31 RoomBayViews, 26 EquipmentNodeViews, 800 dwellers & L01..L10 Floor Rail"
 	)
 
 	# 2. Plain-English Guided Objective Banner + FOCUS BAY camera jump
@@ -2447,6 +2449,80 @@ func _run_uat_v3_13() -> void:
 		it_sys_ok and int(v13_fonts["min_font"]) >= 12 and (v13_fonts["bad"] as Array).is_empty(),
 		"V3-13-ITSystemsTab",
 		"Head of IT SYSTEMS tab renders Trust, Audit & Sector Overrides cleanly (min_font=%dpx)" % int(v13_fonts["min_font"])
+	)
+
+	root.remove_child(sl)
+	sl.free()
+
+
+func _run_uat_v3_14() -> void:
+	_log("\n--- UAT SUITE V3-14: UNIFIED 3-ROLE SILO-09 (26 MACHINES, WATER/HEAT LENSES & QUARTERMASTER) ---")
+	var picker := ScenarioRolePicker.new()
+	picker.open_picker(VerticalSliceStage.SCENARIO_SILO_09, KnowledgeStore.ROLE_QM, false)
+	var picker_has_qm := false
+	for ch in picker._role_list.get_children():
+		if _has_ui_text(ch, "QUARTERMASTER"):
+			picker_has_qm = true
+			break
+	picker.free()
+	_check(picker_has_qm, "V3-14-Silo09PickerQM", "ScenarioRolePicker exposes playable Quartermaster Role #3 on canonical SILO-09")
+
+	var packed: PackedScene = load("res://src/game/vertical_slice_stage.tscn")
+	if packed == null:
+		_check(false, "V3-14-Boot", "vertical_slice_stage.tscn failed to load")
+		return
+	var sl: VerticalSliceStage = packed.instantiate() as VerticalSliceStage
+	root.add_child(sl)
+	await process_frame
+
+	var bres := sl.start_role_scenario(KnowledgeStore.ROLE_QM, 9001, VerticalSliceStage.SCENARIO_SILO_09)
+	for _i in range(6):
+		sl._process(0.20)
+	await process_frame
+	var ws := sl.world_state
+	var boot_ok := (
+		bool(bres.get("ok", false))
+		and ws.active_role_id == KnowledgeStore.ROLE_QM
+		and sl._room_views.size() == 31
+		and sl._equipment_views.size() == 26
+		and ws.fluid_net.has_water_network
+	)
+	_check(boot_ok, "V3-14-Silo09QMBoot", "SILO-09 Quartermaster boots cleanly with 31 rooms, 26 machines & active water network")
+
+	var ops_txt_ok := _has_ui_text(sl._role_panel, "Ration Bottling") and _has_ui_text(sl._role_panel, "Cargo Desk")
+	var b_rat := _find_button_prefix(sl._role_panel._ops_urgent_box, "DISPATCH RATION RELIEF")
+	if b_rat != null:
+		b_rat.pressed.emit()
+	sl._process(0.20)
+	await process_frame
+	var rat_ok := ws.quartermaster.has_active_ration_job()
+
+	sl._role_panel.set_active_tab(RoleSlicePanel.TAB_SYSTEMS)
+	sl._role_panel.refresh(ws, sl.selected_eq_id, sl.selected_room_id, true)
+	await process_frame
+	var lathe_ok := _has_ui_text(sl._role_panel, "Deep Foundry Fabrication Lathe")
+	var b_seal := _find_button_prefix(sl._role_panel._sys_controls_box, "SEAL (1 SCRAP)")
+	if b_seal != null:
+		b_seal.pressed.emit()
+	sl._process(0.20)
+	await process_frame
+	var craft_ok := ws.quartermaster.craft_queue.size() >= 1
+
+	sl._apply_lens("water")
+	await process_frame
+	var water_lens_ok := sl.active_lens == "water"
+	sl._apply_lens("heat")
+	await process_frame
+	var heat_lens_ok := sl.active_lens == "heat"
+
+	var v14_fonts := {"min_font": 99, "bad": [], "hdr_count": 0, "min_hdr": 99}
+	_audit_ui_fonts(sl._role_panel, v14_fonts)
+	_check(
+		ops_txt_ok and rat_ok and lathe_ok and craft_ok and water_lens_ok and heat_lens_ok and int(v14_fonts["min_font"]) >= 12 and (v14_fonts["bad"] as Array).is_empty(),
+		"V3-14-QMLoopsAndLenses",
+		"SILO-09 QM surfaces Bottler/Cargo (%s), dispatches Rations (%s), shows Deep Lathe (%s), crafts (%s) & Water/Heat (%s/%s, min_font=%dpx)" % [
+			str(ops_txt_ok), str(rat_ok), str(lathe_ok), str(craft_ok), str(water_lens_ok), str(heat_lens_ok), int(v14_fonts["min_font"])
+		]
 	)
 
 	root.remove_child(sl)

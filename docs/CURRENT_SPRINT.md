@@ -1,18 +1,38 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-13 — IT Epistemic Tension, Cutaway Thriller Levers & Live UX Polish (MERGED INTO main — ADVANCING TO V3-14)
-NEXT SPRINT:   V3-14 — Unified 3-Role SILO-09 Triangle (IT <-> Engineering <-> Quartermaster)
-BRANCH:        feat/v3-13-it-agency-thriller-ux (branched off merged main @ 0008ff6)
+ACTIVE SPRINT: V3-14 — Unified 3-Role SILO-09 Triangle (IT <-> Engineering <-> Quartermaster) (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR FINAL PR)
+NEXT SPRINT:   Owner Human Playtest Sign-Off & Post-Pivot Horizon Planning
+BRANCH:        feat/v3-14-unified-three-role-silo09 (branched off merged main @ b7d0099)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-13 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,223 passed, 0 failed across 28 suites (+44 V3-13 tests; 0 script errors)
-AUTO UAT:      152 passed, 0 failed across S0-S9 + V3-1..V3-13 live-scene UAT suites (`builds/uat_report_v0.21.0-v3-13.txt`, 0 script errors)
-50-YR SOAK:    20 / 20 seeds PASSED (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; 99.6%–100.0% air, 100% water, 100% conservation)
+ART QUOTA:     V3-14 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,269 passed, 0 failed across 29 suites (+46 V3-14 tests; 0 script errors)
+AUTO UAT:      155 passed, 0 failed across S0-S9 + V3-1..V3-14 live-scene UAT suites (`builds/uat_report_v0.22.0-v3-14.txt`, 0 script errors)
+50-YR SOAK:    20 / 20 seeds PASSED in 803.0s (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; 99.6%–100.0% air, 57%–100% water, 100% conservation, caps <= 64)
 ANDROID APK:   Skipped per owner preference until requested (`--verify-only` gate)
-PERF:          1,200-dweller step_fixed(0.20) = 0.999 ms (legacy < 2.000 ms) / 1.608 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (1.074 ms / 1.531 ms)
-SIGN-OFF:      All Automated V3-0..V3-13 Gates + Live Vulkan 1600x900 Desktop UAT PASSED
+PERF:          1,200-dweller step_fixed(0.20) = 0.965 ms (legacy < 2.000 ms) / 1.521 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (`1.193 ms` legacy / `1.523 ms` 31R systemic)
+SIGN-OFF:      All Automated V3-0..V3-14 Gates + Live Vulkan 1600x900 Desktop QA PASSED
 ```
+
+---
+
+## Completed Sprint: `V3-14` — Unified 3-Role `SILO-09` Triangle (`IT <-> Engineering <-> Quartermaster`) *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR PENDING)*
+
+### Completed Deliverables
+- [x] **Unified 26-Machine Canonical `SILO-09` Blueprint & Playable `Quartermaster` Entry (`data/blueprints/silo_09_canonical.json`, `data/scenarios/silo_09_campaign.json`):**
+  - Expanded canonical `SILO-09` from `18 -> 26` simulation-wired machines (reusing existing `V3-5`/`V3-7` Style-A props at `0 / 0` AI art quota, `0` lifts preserved) across Water (`eq_pump_l06 -> eq_cistern_l06 -> eq_valve_l06 -> eq_filter_l05 -> {eq_exchanger_l05, eq_chiller_l10, eq_ration_station_l01}`), Thermal Cooling, powered `Deep Foundry Fabrication Lathe` (`eq_lathe_l08`), and `L04 Cargo Dispatch Desk` (`eq_cargo_desk_l04`) with upgraded generator/breaker capacity (`150 MW` / `135 MW` / `46 MW`) while preserving `L06 Life-Support` breaker trip behavior on Ticket #01.
+  - Added `"quartermaster"` alongside `"it"` and `"engineering"` in `silo_09_campaign.json` and validated `4/4` shipped blueprints (`0` errors / `0` warnings via `blueprint_cli.gd`).
+- [x] **Interlocking 3-Role Causality & Performance Optimization (`EquipmentStore`, `QuartermasterState`, `FluidNetworkSim`, `DeptAIController`, `SystemicCampaign`, `LogisticsSim`, `WorldState`, `QuartermasterPanelBuilder`):**
+  - Wired bay overheating thermal wear escalation in `EquipmentStore.step()` (`temp_c >= 36.0°C` scales wear `1.0 + clamp((temp_c - 34.0) * 0.08, 0.0, 1.4)` with zero perturbation below `36.0°C`).
+  - Added `QuartermasterState.get_equipment_status_by_def()` (O(1) cached `eq_id` lookup), Cargo Dispatch Desk `+0.10x` Porter Spine speed bonus across simulation & UI (`get_haul_speed_multiplier`), cycle-normalized potable Ration Bottling vs active-campaign consumption (`-7.2%/cycle` draw offset `+4.6%/cycle` when `eq_def_ration_station` is powered & receives filtered water `>= 35%` pressure / `>= 65%` purity), and `< 35%` famine dismissal oversight for AFK `ROLE_QM` paired with `DeptAIController` Ration Relief auto-dispatch (`< 62%`) for `Observer`/`IT`/`ENG`.
+  - Extended `SystemicCampaign` QM objectives (stalled Ration Bottling, low rations, offline Lathe) & Act II/III filtration/chiller/lathe wave stress, fixed `DeptAIController` post-decision `_acted_report_ids` / `_queued_divert_inspections` cap pruning (`<= 64`, caught on Cycle 596 of soak `seed=8009`), and added O(C) cistern trickle integration inside `FluidNetworkSim.solve()` (cutting `1,200`-dweller `SILO-09` fixed step from `2.535 ms` down to `1.523 ms`).
+- [x] **Verification, 50-Year Soak, Profiler, Live Vulkan `1600×900` Interactive QA & Release Verify Gate (`tests/simulation/test_v3_14_unified_silo09.gd`, `tools/uat_runner.gd`, `builds/desktop-uat/`):**
+  - `1,269/1,269` tests across `29` suites (`+46` `V3-14` checks; updated `test_v3_4` & `uat_runner.gd` machine counts `18 -> 26`), `155/155` UAT (`builds/uat_report_v0.22.0-v3-14.txt`), `./tools/release_sprint.sh v0.22.0-v3-14 --verify-only` PASS (`80/80` art, `20/20` catalog anchors, `4/4` blueprints `0/0`), `profile_1200_dwellers.gd` PASS (`1.193 ms` / `1.523 ms`), `20/20` 600-cycle soak seeds PASS in `803.0s`, and live `1600×900` Vulkan desktop QA passed `4/4` checkpoints (`SILO-09` Picker Quartermaster, `F4 WATER` Bottler/Cargo Desk, `F6 HEAT` gradient, `Deep Foundry Fabrication Lathe` crafting).
+
+### Verification Split & Known Issues
+- **Automated Tests, UAT, 20-Seed 50-Year Soak, Profiler, Release `--verify-only` & Live Vulkan Desktop QA:** **PASSED** (`1,269/1,269` tests, `155/155` UAT, `20/20` 600-cycle soak seeds, `0` script errors, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Android APK:** Skipped per owner preference until requested.
+- **Human Playtest Sign-Off:** **QUEUED FOR OWNER PLAYTEST** (`feat/v3-14-unified-three-role-silo09` -> `main`).
 
 ---
 

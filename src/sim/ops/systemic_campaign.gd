@@ -284,6 +284,24 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 		}
 
 	if role == KnowledgeStore.ROLE_QM:
+		var bottler_qm := ws.quartermaster.get_equipment_status_by_def(ws, "eq_def_ration_station", true)
+		if ws.habitat.rations_pct < 55.0 and ws.logistics.get_silo_available("crate_rations") >= 1:
+			return {
+				"headline": "LOW RATIONS (%d%%) — DISPATCH RELIEF CRATE" % int(round(ws.habitat.rations_pct)),
+				"next_step": "Click DISPATCH RATION RELIEF in the right panel (or set Rations Relief lane) before hunger erodes Quartermaster standing.",
+				"focus_room_id": ws.get_primary_warehouse_room(),
+				"focus_eq_id": "",
+				"severity": "crit" if ws.habitat.rations_pct < 38.0 else "warn",
+			}
+		if bool(bottler_qm.get("found", false)) and not bool(bottler_qm.get("active", false)):
+			var breason := str(bottler_qm.get("reason", "offline"))
+			return {
+				"headline": "RATION BOTTLING STALLED: %s" % breason.to_upper(),
+				"next_step": "Potable bottling halted (%s). Dispatch Ration Relief crates while Engineering restores L06 Water, L05 Filtration, or power." % breason,
+				"focus_room_id": str(bottler_qm.get("room_id", ws.get_primary_warehouse_room())),
+				"focus_eq_id": str(bottler_qm.get("eq_id", "")),
+				"severity": "warn",
+			}
 		var reqs := ws.quartermaster.get_open_requisitions(ws)
 		if not reqs.is_empty():
 			var r0: Dictionary = reqs[0]
@@ -301,6 +319,15 @@ func get_guided_objective(ws: WorldState) -> Dictionary:
 				"next_step": "Click CRAFT %s in the Workshop card to turn Reclaimed Scrap into spare parts." % str(r0["item_name"]).to_upper(),
 				"focus_room_id": str(r0["room_id"]),
 				"focus_eq_id": "",
+				"severity": "warn",
+			}
+		var lathe_qm := ws.quartermaster.get_equipment_status_by_def(ws, "eq_def_parts_lathe", false)
+		if bool(lathe_qm.get("found", false)) and not bool(lathe_qm.get("active", false)):
+			return {
+				"headline": "PARTS LATHE OFFLINE (%s)" % str(lathe_qm.get("reason", "offline")).to_upper(),
+				"next_step": "Deep Engineering Lathe cannot fabricate spare parts until power and repairs finish.",
+				"focus_room_id": str(lathe_qm.get("room_id", ws.get_primary_warehouse_room())),
+				"focus_eq_id": str(lathe_qm.get("eq_id", "")),
 				"severity": "warn",
 			}
 		return {
@@ -605,23 +632,32 @@ func _step_pressure_waves(ws: WorldState, cycle_num: int) -> void:
 		"c16":
 			var sc1 := _find_wave_equipment(ws, "air_scrub", "", [])
 			var sc2 := _find_wave_equipment(ws, "air_scrub", "", [sc1])
+			var wf := _find_wave_equipment(ws, "water_filter", "", [sc1, sc2])
 			if sc2.is_empty():
 				sc2 = _find_wave_equipment(ws, "water_pump", "", [sc1])
 			if not sc1.is_empty():
 				changed = _stress_component(ws, sc1, "impeller_seal", 12.0) or changed
 			if not sc2.is_empty():
 				changed = _stress_component(ws, sc2, "impeller_seal", 14.0) or changed
-			_emit_wave_event(ws, "crit", "ACT II WAVE: DUCT DUST FOULING", "Heavy dust clogged two life-support bays at once — triage Hot-Swap vs Safe Lockout now.")
+			if not wf.is_empty():
+				changed = _stress_component(ws, wf, "impeller_seal", 28.0) or changed
+			_emit_wave_event(ws, "crit", "ACT II WAVE: DUCT DUST FOULING", "Heavy dust clogged two life-support bays and fouled filtration seals — triage Lockout vs Hot-Swap now.")
 		"c22":
 			var pmp := _find_wave_equipment(ws, "water_pump", "", [])
 			if pmp.is_empty():
 				pmp = _find_wave_equipment(ws, "air_scrub", "", [])
 			var rl2 := _find_wave_equipment(ws, "data_relay", "", [])
+			var chl := _find_wave_equipment(ws, "coolant_chiller", "", [])
+			var lth := _find_wave_equipment(ws, "parts_lathe", "", [])
 			if not pmp.is_empty():
 				changed = _stress_component(ws, pmp, "impeller_seal", 12.0) or changed
 			if not rl2.is_empty():
 				changed = _stress_component(ws, rl2, "signal_repeater", 14.0) or changed
-			_emit_wave_event(ws, "warn", "ACT III WAVE: DEEP TRUNK AGING PEAK", "Deep reservoir seal blowout and trunk link loss threaten Silo-wide circulation.")
+			if not chl.is_empty():
+				changed = _stress_component(ws, chl, "impeller_seal", 28.0) or changed
+			if not lth.is_empty():
+				changed = _stress_component(ws, lth, "motor_winding", 32.0) or changed
+			_emit_wave_event(ws, "warn", "ACT III WAVE: DEEP TRUNK AGING PEAK", "Deep reservoir seal blowout, chiller fouling, lathe strain, and trunk link loss threaten Silo-wide circulation.")
 		"c26":
 			var g2 := _find_wave_equipment(ws, "generator", "", [])
 			var sc3 := _find_wave_equipment(ws, "air_scrub", "", [])
@@ -658,6 +694,12 @@ func _find_wave_equipment(ws: WorldState, kind: String, _tag_hint: String, exclu
 		if kind == "breaker" and str(inst.get("power_role", "")) == "breaker":
 			return iid
 		if kind == "water_pump" and str(inst.get("water_role", "")) == "pump":
+			return iid
+		if kind == "water_filter" and str(inst.get("def_id", "")) == "eq_def_water_filter":
+			return iid
+		if kind == "coolant_chiller" and str(inst.get("def_id", "")) == "eq_def_coolant_chiller":
+			return iid
+		if kind == "parts_lathe" and str(inst.get("def_id", "")) == "eq_def_parts_lathe":
 			return iid
 		if kind == "data_relay" and str(inst.get("data_role", "")) in ["bus", "leaf"]:
 			return iid

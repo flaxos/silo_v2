@@ -1483,7 +1483,7 @@
       ],
       "initial_state": {
         "isolated": false,
-        "rated_supply_mw": 135.0
+        "rated_supply_mw": 150.0
       }
     },
     {
@@ -1497,7 +1497,7 @@
       ],
       "initial_state": {
         "closed": true,
-        "trip_rating_mw": 120.0
+        "trip_rating_mw": 135.0
       }
     },
     {
@@ -1525,7 +1525,7 @@
       ],
       "initial_state": {
         "closed": true,
-        "trip_rating_mw": 30.0
+        "trip_rating_mw": 46.0
       }
     },
     {
@@ -1710,6 +1710,111 @@
         -0.22
       ],
       "initial_state": {}
+    },
+    {
+      "instance_id": "eq_cistern_l06",
+      "label": "L06 Reserve Water Cistern",
+      "def_id": "eq_def_water_cistern",
+      "room_id": "l06_water_reservoir_tanks",
+      "local_pos": [
+        0.16,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_valve_l06",
+      "label": "L06 Water Isolation Valve",
+      "def_id": "eq_def_water_valve",
+      "room_id": "l06_water_reservoir_tanks",
+      "local_pos": [
+        0.36,
+        0.24
+      ],
+      "initial_state": {
+        "valve_open": true,
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_filter_l05",
+      "label": "L05 Filtration Bank",
+      "def_id": "eq_def_water_filter",
+      "room_id": "l05_water_filtration",
+      "local_pos": [
+        0.22,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_exchanger_l05",
+      "label": "Agro-Deck Heat Exchanger",
+      "def_id": "eq_def_heat_exchanger",
+      "room_id": "l05_agro_farm_atrium",
+      "local_pos": [
+        0.24,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_chiller_l10",
+      "label": "L10 Deep Coolant Chiller",
+      "def_id": "eq_def_coolant_chiller",
+      "room_id": "l10_deep_sump_cooling",
+      "local_pos": [
+        -0.14,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_lathe_l08",
+      "label": "Deep Foundry Fabrication Lathe",
+      "def_id": "eq_def_parts_lathe",
+      "room_id": "l08_foundry_reclamation",
+      "local_pos": [
+        0.18,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_cargo_desk_l04",
+      "label": "Supply Cargo Dispatch Desk",
+      "def_id": "eq_def_cargo_dispatch",
+      "room_id": "l04_supply_warehouse",
+      "local_pos": [
+        0.24,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
+    },
+    {
+      "instance_id": "eq_ration_station_l01",
+      "label": "Crown Water & Ration Bottler",
+      "def_id": "eq_def_ration_station",
+      "room_id": "l01_crown_cafeteria",
+      "local_pos": [
+        0.24,
+        0.24
+      ],
+      "initial_state": {
+        "isolated": false
+      }
     }
   ],
   "networks": {
@@ -1720,7 +1825,7 @@
         "from_port": "pwr_out",
         "to_eq": "eq_breaker_hv_main",
         "to_port": "pwr_in",
-        "rated_mw": 130.0
+        "rated_mw": 150.0
       },
       {
         "edge_id": "pe_hv_crown",
@@ -1752,7 +1857,7 @@
         "from_port": "pwr_out_b",
         "to_eq": "eq_breaker_agro_deep",
         "to_port": "pwr_in",
-        "rated_mw": 35.0
+        "rated_mw": 48.0
       },
       {
         "edge_id": "pe_crown_relay",
@@ -1817,6 +1922,54 @@
         "to_eq": "eq_scrubber_l05",
         "to_port": "pwr_in",
         "rated_mw": 22.0
+      },
+      {
+        "edge_id": "pe_crown_ration",
+        "from_eq": "eq_breaker_crown",
+        "from_port": "pwr_out_b",
+        "to_eq": "eq_ration_station_l01",
+        "to_port": "pwr_in",
+        "rated_mw": 8.0
+      },
+      {
+        "edge_id": "pe_it_cargo",
+        "from_eq": "eq_breaker_it_ops",
+        "from_port": "pwr_out_a",
+        "to_eq": "eq_cargo_desk_l04",
+        "to_port": "pwr_in",
+        "rated_mw": 6.0
+      },
+      {
+        "edge_id": "pe_agro_filter",
+        "from_eq": "eq_breaker_agro_deep",
+        "from_port": "pwr_out_a",
+        "to_eq": "eq_filter_l05",
+        "to_port": "pwr_in",
+        "rated_mw": 10.0
+      },
+      {
+        "edge_id": "pe_agro_exchanger",
+        "from_eq": "eq_breaker_agro_deep",
+        "from_port": "pwr_out_a",
+        "to_eq": "eq_exchanger_l05",
+        "to_port": "pwr_in",
+        "rated_mw": 10.0
+      },
+      {
+        "edge_id": "pe_agro_chiller",
+        "from_eq": "eq_breaker_agro_deep",
+        "from_port": "pwr_out_b",
+        "to_eq": "eq_chiller_l10",
+        "to_port": "pwr_in",
+        "rated_mw": 12.0
+      },
+      {
+        "edge_id": "pe_agro_lathe",
+        "from_eq": "eq_breaker_agro_deep",
+        "from_port": "pwr_out_b",
+        "to_eq": "eq_lathe_l08",
+        "to_port": "pwr_in",
+        "rated_mw": 10.0
       }
     ],
     "data": [
@@ -1903,6 +2056,112 @@
         "from_port": "data_out",
         "to_eq": "eq_cctv_l07",
         "to_port": "data_in"
+      },
+      {
+        "edge_id": "de_crown_ration",
+        "from_eq": "eq_relay_crown",
+        "from_port": "data_out",
+        "to_eq": "eq_ration_station_l01",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_l06_cistern",
+        "from_eq": "eq_relay_l06",
+        "from_port": "data_out",
+        "to_eq": "eq_cistern_l06",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_l06_valve",
+        "from_eq": "eq_relay_l06",
+        "from_port": "data_out",
+        "to_eq": "eq_valve_l06",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_l06_cargo",
+        "from_eq": "eq_relay_l06",
+        "from_port": "data_out",
+        "to_eq": "eq_cargo_desk_l04",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_deep_filter",
+        "from_eq": "eq_relay_deep",
+        "from_port": "data_out",
+        "to_eq": "eq_filter_l05",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_deep_exchanger",
+        "from_eq": "eq_relay_deep",
+        "from_port": "data_out",
+        "to_eq": "eq_exchanger_l05",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_deep_chiller",
+        "from_eq": "eq_relay_deep",
+        "from_port": "data_out",
+        "to_eq": "eq_chiller_l10",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "de_deep_lathe",
+        "from_eq": "eq_relay_deep",
+        "from_port": "data_out",
+        "to_eq": "eq_lathe_l08",
+        "to_port": "data_tap"
+      }
+    ],
+    "water": [
+      {
+        "edge_id": "we_pump_cistern",
+        "from_eq": "eq_pump_l06",
+        "from_port": "water_out",
+        "to_eq": "eq_cistern_l06",
+        "to_port": "water_in",
+        "rated_lpm": 60.0
+      },
+      {
+        "edge_id": "we_cistern_valve",
+        "from_eq": "eq_cistern_l06",
+        "from_port": "water_out",
+        "to_eq": "eq_valve_l06",
+        "to_port": "water_in",
+        "rated_lpm": 60.0
+      },
+      {
+        "edge_id": "we_valve_filter",
+        "from_eq": "eq_valve_l06",
+        "from_port": "water_out",
+        "to_eq": "eq_filter_l05",
+        "to_port": "water_in",
+        "rated_lpm": 60.0
+      },
+      {
+        "edge_id": "we_filter_ration",
+        "from_eq": "eq_filter_l05",
+        "from_port": "water_out",
+        "to_eq": "eq_ration_station_l01",
+        "to_port": "water_in",
+        "rated_lpm": 24.0
+      },
+      {
+        "edge_id": "we_filter_exchanger",
+        "from_eq": "eq_filter_l05",
+        "from_port": "water_out",
+        "to_eq": "eq_exchanger_l05",
+        "to_port": "water_in",
+        "rated_lpm": 24.0
+      },
+      {
+        "edge_id": "we_filter_chiller",
+        "from_eq": "eq_filter_l05",
+        "from_port": "water_out",
+        "to_eq": "eq_chiller_l10",
+        "to_port": "water_in",
+        "rated_lpm": 24.0
       }
     ]
   },
