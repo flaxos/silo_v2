@@ -1,10 +1,14 @@
 {
-  "version": "0.2.0",
-  "description": "Master asset manifest for SILO v2. Maps raw AI-generated sheets/images in art/raw/ to compiled, Godot-ready diffuse, normal, emission, and CanvasTexture resources in assets/.",
+  "version": "0.4.0",
+  "description": "Master asset manifest for SILO v2. Maps raw AI-generated sheets/images in art/raw/ to compiled, Godot-ready diffuse, normal, emission, and CanvasTexture resources in assets/. Includes equipment_meta anchors/hitboxes/ports and workbench component artwork (ADR-036, ADR-043).",
   "quota_budget": {
     "sprint_0_max_generations": 13,
     "vertical_slice_target_generations": 17,
-    "notes": "Includes 4 targeted lore-authentic specialty backdrops (seamless Spine chasm, Crown Cafeteria w/ Surface Screen, Security Jail, Colossal Generator Cavern) plus Style-A Art Pack 1."
+    "sprint_8_max_generations": 8,
+    "v3_1_max_generations": 1,
+    "v3_5_max_generations": 2,
+    "v3_6_max_generations": 1,
+    "notes": "Includes 4 targeted lore-authentic specialty backdrops, Style-A Art Pack 1, Sprint 8 Art Pack 2, V3-1 3x2 interactive equipment sheet, V3-5 2x 3x2 component workbench & reserve infrastructure prop sheets, and V3-6 neutral concrete modular shell backdrop."
   },
   "assets": [
     {
@@ -114,6 +118,40 @@
       "generate_godot_tres": true,
       "normal_strength": 2.4,
       "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_deep_generator": {
+          "footprint_tiles": [4, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.46, -0.44, 0.92, 0.88],
+          "ports": [
+            { "id": "pwr_out", "type": "power", "dir": "out", "norm": [0.42, -0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [-0.38, -0.26] }
+          ]
+        },
+        "prop_air_scrubber": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, 0.12] },
+            { "id": "air_out", "type": "air", "dir": "out", "norm": [0.0, -0.44] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.40, -0.20] }
+          ]
+        },
+        "prop_server_rack": {
+          "footprint_tiles": [2, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.36, -0.44, 0.72, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.34, 0.32] },
+            { "id": "data_trunk_a", "type": "data", "dir": "out", "norm": [0.34, -0.28] },
+            { "id": "data_trunk_b", "type": "data", "dir": "out", "norm": [0.34, 0.12] }
+          ]
+        }
+      },
       "prompt_items": "Row 1 left: heavy bolted cast-iron electrical turbine generator with copper coils and warm amber gauge; Row 1 center: bulky industrial air-scrubber filtration unit with circular intake fan blades and riveted ducts; Row 1 right: heavy reinforced steel bulkhead blast door with yellow-black hazard striping and red status lock LED; Row 2 left: industrial caged steel freight elevator lift car with open iron grille frame and warm overhead work bulb; Row 2 center: tall dark gunmetal retro mainframe server cabinet with glowing phosphor-green and cyan LED arrays and tape reels; Row 2 right: compact wall-mounted armored crimson emergency strobe beacon light in a protective iron cage"
     },
     {
@@ -197,6 +235,485 @@
       "normal_strength": 2.6,
       "emission_threshold": 0.68,
       "prompt_subject": "colossal double-height subterranean main steam/geothermal turbine generator cavern anchoring the bottom of the silo with giant riveted turbine housing, copper coils, towering steam pipes, two-tier grated catwalks, and warm floodlights"
+    },
+    {
+      "id": "portraits_crowd_agitators_sheet",
+      "kind": "portrait_sheet",
+      "tier": "characters",
+      "raw_path": "art/raw/portraits_crowd_agitators_sheet_raw.png",
+      "out_dir": "assets/portraits",
+      "grid": [3, 3],
+      "cells": [
+        "portrait_crowd_agitator_deep",
+        "portrait_crowd_informant_porter",
+        "portrait_crowd_whistleblower",
+        "portrait_crowd_agitator_hydro",
+        "portrait_crowd_shadow_security",
+        "portrait_crowd_shadow_council",
+        "portrait_crowd_shadow_medical",
+        "portrait_crowd_shadow_engineering",
+        "portrait_crowd_informant_splicer"
+      ],
+      "target_size": [256, 256],
+      "cell_inset_px": 5,
+      "generate_normal": false,
+      "generate_emission": false,
+      "generate_godot_tres": false,
+      "palette_harmonize_strength": 0.10,
+      "prompt_subjects": "Sprint 2 3x3 contact sheet: deep boiler agitator, porter informant, whistleblower archivist, hydroponics union agitator, rival security/council/medical/engineering shadows, down-deep splicer informant"
+    },
+    {
+      "id": "room_crown_clinic",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_crown_clinic_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.2,
+      "emission_threshold": 0.70,
+      "prompt_subject": "sterile-industrial subterranean hospital and clinic ward with riveted steel medical cots, hung fabric privacy curtains, glass-fronted steel apothecary medicine cabinets, cool cyan-white overhead surgical fixtures, warm sodium wall sconces, tiled concrete floor, and a glowing vital-signs CRT monitor console on the right bulkhead"
+    },
+    {
+      "id": "room_security_post",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_security_post_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.5,
+      "emission_threshold": 0.68,
+      "prompt_subject": "armored subterranean Security HQ enforcement command post featuring a heavy reinforced poured-concrete command desk, a bank of glowing phosphor-green and amber CCTV surveillance CRTs mounted on dark gunmetal racks, steel tactical locker cabinets, heavy iron turnstile gate on the left, and warm caged ceiling lamps"
+    },
+    {
+      "id": "room_deep_workshop",
+      "kind": "room_backdrop",
+      "tier": "deep_mechanical",
+      "raw_path": "art/raw/room_deep_workshop_raw.png",
+      "out_dir": "assets/rooms/deep_mechanical",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.6,
+      "emission_threshold": 0.70,
+      "prompt_subject": "heavy deep-level subterranean engineering machine shop featuring bolted cast-iron metal lathes, overhead steel I-beam chain hoist pulley, oil-stained workbenches with organized wrench pegboards, spare riveted turbine gears strapped on pallets, caged warm amber drop lamps, and a recessed cyan diagnostic CRT terminal on the right wall"
+    },
+    {
+      "id": "room_deep_foundry",
+      "kind": "room_backdrop",
+      "tier": "deep_mechanical",
+      "raw_path": "art/raw/room_deep_foundry_raw.png",
+      "out_dir": "assets/rooms/deep_mechanical",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.7,
+      "emission_threshold": 0.66,
+      "prompt_subject": "cavernous deep-level subterranean scrap reclamation foundry and excavation bay with a heavy riveted iron smelting furnace glowing molten amber-orange behind protective grates, iron slag chutes, salvaged steel I-beams, soot-weathered concrete arches, overhead exhaust hood ductwork, and warm sodium caged work lamps"
+    },
+    {
+      "id": "room_crown_council_chamber",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_crown_council_chamber_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.3,
+      "emission_threshold": 0.72,
+      "prompt_subject": "austere subterranean Council Chamber and Mayor assembly hall featuring tall ribbed poured-concrete arches, tiered dark steel-and-oak council benches, elevated central speaker podium, warm recessed sodium wall sconces, and a recessed backlit panoramic Silo sector blueprint status display board on the rear concrete wall"
+    },
+    {
+      "id": "room_topside_sensor_dome",
+      "kind": "room_backdrop",
+      "tier": "crown",
+      "raw_path": "art/raw/room_topside_sensor_dome_raw.png",
+      "out_dir": "assets/rooms/crown",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.5,
+      "emission_threshold": 0.66,
+      "prompt_subject": "armored subterranean Topside Airlock and Surface Sensor Dome chamber featuring a massive circular bolted steel airlock decontamination bulkhead on the left, heavy vertical atmospheric pressure manifold pipes, a recessed glowing cyan surface-optics radar CRT console on the right wall, and caged amber and cyan status beacons"
+    },
+    {
+      "id": "portraits_diversity_sheet",
+      "kind": "portrait_sheet",
+      "tier": "characters",
+      "raw_path": "art/raw/portraits_diversity_sheet_raw.png",
+      "out_dir": "assets/portraits",
+      "grid": [3, 3],
+      "cells": [
+        "portrait_div_elder_council",
+        "portrait_div_clinic_nurse",
+        "portrait_div_young_porter",
+        "portrait_div_deep_welder",
+        "portrait_div_hydro_botanist",
+        "portrait_div_security_warden",
+        "portrait_div_it_archivist",
+        "portrait_div_foundry_smith",
+        "portrait_div_mid_teacher"
+      ],
+      "target_size": [256, 256],
+      "cell_inset_px": 5,
+      "generate_normal": false,
+      "generate_emission": false,
+      "generate_godot_tres": false,
+      "palette_harmonize_strength": 0.10,
+      "prompt_subjects": "Row 1: (1) weathered 64s senior council clerk woman in charcoal wool vest with spectacles, (2) calm 34s hospital clinic nurse man in muted grey-teal medical smock, (3) determined 22s young porter runner woman with knit cap and canvas strap; Row 2: (4) scarred 42s deep-deck pipe welder man with welding goggles pushed onto forehead, (5) observant 36s hydroponics botanist woman in dusty olive apron, (6) stoic 52s security warden woman in slate reinforced collar; Row 3: (7) sharp 48s IT tape archivist man illuminated by subtle phosphor green glow, (8) soot-streaked 44s foundry smith woman in heavy leather-and-canvas apron, (9) kind 39s mid-deck school teacher man in faded slate coveralls"
+    },
+    {
+      "id": "props_decals_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_decals_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "decal_grime_stain",
+        "decal_riot_graffiti",
+        "decal_barricade_scrap",
+        "decal_spark_conduit",
+        "decal_warning_hazard",
+        "decal_steam_vent"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.3,
+      "emission_threshold": 0.68,
+      "prompt_items": "Row 1 left: jagged dark oil and rust grime drip stain cluster on a cracked metal plate; Row 1 center: weathered rebellious concrete wall stencil and red-amber protest smear stripes (no readable letters or words); Row 1 right: makeshift welded scrap iron doorway barricade with crossed steel beams and sandbags; Row 2 left: ruptured armored wall electrical junction conduit box arcing bright amber-white sparks; Row 2 center: bent industrial yellow-and-black hazard stripe floor stanchion barrier with a small glowing amber light; Row 2 right: corroded riveted high-pressure steam manifold valve venting pale grey vapor plume"
+    },
+    {
+      "id": "props_pivot_equipment_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_pivot_equipment_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "prop_breaker_panel",
+        "prop_data_relay",
+        "prop_water_pump_skid",
+        "prop_supply_rack",
+        "prop_maint_workbench",
+        "prop_cctv_camera_node"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_breaker_panel": {
+          "footprint_tiles": [2, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.36, -0.44, 0.72, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [0.0, -0.44] },
+            { "id": "pwr_out_a", "type": "power", "dir": "out", "norm": [-0.34, 0.32] },
+            { "id": "pwr_out_b", "type": "power", "dir": "out", "norm": [0.34, 0.32] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.26] }
+          ]
+        },
+        "prop_data_relay": {
+          "footprint_tiles": [2, 2],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.36, -0.38, 0.72, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.26] },
+            { "id": "data_in", "type": "data", "dir": "in", "norm": [0.0, -0.42] },
+            { "id": "data_out", "type": "data", "dir": "out", "norm": [0.36, 0.16] }
+          ]
+        },
+        "prop_water_pump_skid": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.38, 0.88, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, -0.10] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.14] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.26] }
+          ]
+        },
+        "prop_supply_rack": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.44, 0.88, 0.88],
+          "ports": [
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.40, -0.30] }
+          ]
+        },
+        "prop_maint_workbench": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, 0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.40, -0.18] }
+          ]
+        },
+        "prop_cctv_camera_node": {
+          "footprint_tiles": [1, 1],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.32, -0.32, 0.64, 0.64],
+          "ports": [
+            { "id": "data_in", "type": "data", "dir": "in", "norm": [-0.36, 0.0] }
+          ]
+        }
+      },
+      "prompt_items": "Row 1 left: heavy bolted dark gunmetal industrial electrical breaker switchboard cabinet with thick mechanical knife levers, yellow-black hazard trim, analog load dial, and glowing amber and green indicator lamps; Row 1 center: compact riveted wall-mounted retro-industrial IT data trunk relay junction box with bundled braided cables, copper terminals, and glowing phosphor-cyan status LEDs; Row 1 right: rugged bolted cast-iron centrifugal water pump skid unit mounted on steel rails with rusted pressure manifold pipes, round brass pressure gauge, and copper drive motor; Row 2 left: sturdy industrial steel spare-parts warehouse storage shelving rack loaded with olive metal gasket crates, copper wire coils, and sealed tool chests; Row 2 center: oil-stained riveted steel engineering maintenance workbench with heavy vise, pegboard of wrenches, diagnostic multimeter CRT scope glowing green, and caged amber desk lamp; Row 2 right: armored wall-mounted subterranean industrial CCTV surveillance camera housing on a bolted iron bracket with dark glass lens and a single glowing cyan-green status LED"
+    },
+    {
+      "id": "props_components_workbench_sheet",
+      "kind": "prop_sheet",
+      "tier": "components",
+      "raw_path": "art/raw/props_components_workbench_sheet_raw.png",
+      "out_dir": "assets/components",
+      "grid": [3, 2],
+      "cells": [
+        "comp_impeller_seal",
+        "comp_motor_winding",
+        "comp_power_contactor",
+        "comp_signal_repeater",
+        "comp_pressure_sensor",
+        "comp_tape_bus"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "cell_inset_px": 10,
+      "center_in_frame": true,
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "workbench_component_sheet": true,
+      "prompt_items": "Row 1 left: close-up heavy bolted cast-bronze and dark vulcanized rubber rotary impeller bearing pressure seal ring with machined steel flange and grease accents; Row 1 center: close-up dense wound copper electromagnetic stator motor coil assembly mounted in a dark riveted iron core with braided insulated power leads; Row 1 right: close-up heavy industrial dark gunmetal high-voltage electrical knife-switch contactor module with thick copper busbars, ceramic insulators, and a glowing warm amber pilot lamp; Row 2 left: close-up retro-industrial armored IT trunk signal repeater circuit module with brass coaxial jacks, dark steel heatsink fins, and glowing phosphor-cyan status LEDs; Row 2 center: close-up weathered brushed-brass and gunmetal analog manifold airflow and pressure dial gauge with glass face, copper capillary tube, and phosphor-green dial glow; Row 2 right: close-up dark gunmetal retro mainframe magnetic tape bus controller module with twin compact tape reels, steel latch, and glowing phosphor-green LED strip"
+    },
+    {
+      "id": "props_pipes_tanks_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_pipes_tanks_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "prop_reserve_scrubber",
+        "prop_aux_capacitor_bank",
+        "prop_manifold_valve",
+        "prop_pressure_cistern",
+        "prop_busbar_junction",
+        "prop_coolant_unit"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_reserve_scrubber": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.14] },
+            { "id": "air_out", "type": "air", "dir": "out", "norm": [0.0, -0.44] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        },
+        "prop_aux_capacitor_bank": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_out", "type": "power", "dir": "out", "norm": [0.40, -0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [-0.36, -0.26] }
+          ]
+        },
+        "prop_manifold_valve": {
+          "footprint_tiles": [2, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.38, -0.38, 0.76, 0.76],
+          "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.40, 0.0] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.0] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.34, -0.24] }
+          ]
+        },
+        "prop_pressure_cistern": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.42, 0.12] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.42, 0.12] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.20] }
+          ]
+        },
+        "prop_busbar_junction": {
+          "footprint_tiles": [2, 2],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.36, -0.38, 0.72, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [0.0, -0.42] },
+            { "id": "pwr_out_a", "type": "power", "dir": "out", "norm": [-0.34, 0.30] },
+            { "id": "pwr_out_b", "type": "power", "dir": "out", "norm": [0.34, 0.30] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.24] }
+          ]
+        },
+        "prop_coolant_unit": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.38, 0.84, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.10] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.16] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        }
+      },
+      "prompt_items": "Row 1 left: tall cylindrical cryo-reserve atmospheric air scrubber and condenser unit in weathered riveted dark gunmetal steel with brass intake louvres, vertical copper manifold pipe, frosted steel bands, and glowing phosphor-cyan status indicator; Row 1 center: heavy subterranean auxiliary flywheel-capacitor backup power bank cabinet with twin vertical dark steel energy drums, thick exposed copper busbars, analog load meter, and warm amber indicator lamp; Row 1 right: heavy cast-iron industrial high-pressure pipe manifold assembly with rusted spoked red-iron shutoff handwheel valve, bolted steel flanges, and small brass gauge; Row 2 left: horizontal riveted dark gunmetal pressurized reserve cistern storage tank mounted on bolted steel cradle legs with glass fluid sight-level tube and top relief valve; Row 2 center: compact armored wall-mounted heavy electrical busbar distribution junction box with thick braided copper cable conduits, yellow-black hazard trim, and glowing amber and green pilot LEDs; Row 2 right: compact industrial subterranean thermal coolant chiller skid with ribbed dark steel radiator fins, insulated copper pipes, bolted steel frame, and glowing cyan dial gauge"
+    },
+    {
+      "id": "room_modular_shell",
+      "kind": "room_backdrop",
+      "tier": "shared",
+      "raw_path": "art/raw/room_modular_shell_raw.png",
+      "out_dir": "assets/rooms/shared",
+      "target_size": [1024, 576],
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.72,
+      "prompt_subject": "an empty, clean modular subterranean concrete-and-steel utility bay shell ready for custom machinery installation, featuring broad weathered poured-concrete structural arches along the rear wall, flat reinforced steel grated floor slab with bolted anchor rails, exposed overhead utility cable trays and empty mounting brackets, two caged warm sodium-amber overhead work lamps, vertical steel bulkhead piers on left and right, and a wide open unobstructed center floor with NO large machines, NO desks, NO crates, and NO people"
+    },
+    {
+      "id": "props_fluid_thermal_logistics_sheet",
+      "kind": "prop_sheet",
+      "tier": "shared",
+      "raw_path": "art/raw/props_fluid_thermal_logistics_sheet_raw.png",
+      "out_dir": "assets/props",
+      "grid": [3, 2],
+      "cells": [
+        "prop_water_filter_bank",
+        "prop_heat_exchanger",
+        "prop_steam_vent_manifold",
+        "prop_parts_lathe",
+        "prop_cargo_dispatch_desk",
+        "prop_ration_dispenser"
+      ],
+      "chroma_key": "#FF00FF",
+      "chroma_tolerance": 0.24,
+      "target_size": [256, 256],
+      "cell_inset_px": 2,
+      "center_in_frame": true,
+      "generate_normal": true,
+      "generate_emission": true,
+      "generate_godot_tres": true,
+      "normal_strength": 2.4,
+      "emission_threshold": 0.68,
+      "equipment_meta": {
+        "prop_water_filter_bank": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.44, 0.88, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.34] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.42, -0.10] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.42, -0.10] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.32] }
+          ]
+        },
+        "prop_heat_exchanger": {
+          "footprint_tiles": [3, 3],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.42, -0.44, 0.84, 0.88],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.32] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.22] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.22] }
+          ]
+        },
+        "prop_steam_vent_manifold": {
+          "footprint_tiles": [2, 2],
+          "anchor": "wall_mount",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.38, -0.36, 0.76, 0.72],
+          "ports": [
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.40, 0.0] },
+            { "id": "water_out", "type": "water", "dir": "out", "norm": [0.40, 0.0] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.30] }
+          ]
+        },
+        "prop_parts_lathe": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.40, 0.16] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.18] }
+          ]
+        },
+        "prop_cargo_dispatch_desk": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.36, 0.88, 0.72],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.36, 0.24] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.36, -0.20] }
+          ]
+        },
+        "prop_ration_dispenser": {
+          "footprint_tiles": [3, 2],
+          "anchor": "floor_center",
+          "floor_y_trim_px": 4,
+          "hitbox_norm": [-0.44, -0.38, 0.88, 0.76],
+          "ports": [
+            { "id": "pwr_in", "type": "power", "dir": "in", "norm": [-0.38, 0.20] },
+            { "id": "water_in", "type": "water", "dir": "in", "norm": [-0.38, -0.22] },
+            { "id": "data_tap", "type": "data", "dir": "in", "norm": [0.38, -0.22] }
+          ]
+        }
+      },
+      "prompt_items": "V3-7 3x2 sheet: dual-stage water filtration bank, ribbed subterranean thermal heat exchanger tower, twin-wheel pressure relief valve manifold, industrial parts fabrication lathe, quartermaster cargo dispatch console, potable water and ration bottling station"
     }
   ]
 }

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "hydro_thermal_07",
+  "title": "Hydro-Thermal Depot 07 — Water, Heat & Quartermaster",
+  "short_title": "HYDRO-THERMAL 07 (10R)",
+  "blueprint_id": "hydro_thermal_07",
+  "blueprint_path": "res://data/blueprints/hydro_thermal_07.json",
+  "default_seed": 7070,
+  "population": 96,
+  "campaign_cycles": 0,
+  "difficulty": "director",
+  "playable_roles": ["quartermaster", "engineering", "it", "observer"],
+  "default_role": "quartermaster",
+  "ticket_01": {
+    "id": "hydro_thermal_seal_crisis",
+    "title": "LEAKING DEEP WATER PUMP — CRAFT & HAUL SEAL",
+    "target_eq_id": "ht_pump",
+    "relay_eq_id": "ht_relay_mid",
+    "divert_eq_id": "ht_gen",
+    "required_item_id": "part_seal",
+    "warehouse_room_id": "ht_l02_supply"
+  },
+  "initial_overrides": [
+    {
+      "cmd": "inject_comp_wear",
+      "authority": "scenario_init",
+      "payload": {
+        "eq_id": "ht_pump",
+        "comp_id": "impeller_seal",
+        "health": 12.0
+      }
+    },
+    {
+      "cmd": "inject_comp_wear",
+      "authority": "scenario_init",
+      "payload": {
+        "eq_id": "ht_relay_mid",
+        "comp_id": "signal_repeater",
+        "health": 5.0
+      }
+    }
+  ],
+  "objectives": {
+    "quartermaster": ["craft_spare_parts_from_scrap", "deliver_seal_for_leaking_pump", "dispatch_ration_relief"],
+    "engineering": ["repair_leaking_water_pump", "keep_generator_bay_cool"],
+    "it": ["restore_mid_spine_relay", "resolve_hydro_disclosure"]
+  }
+}

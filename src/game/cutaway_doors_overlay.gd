@@ -17,11 +17,41 @@ const COL_LED_OPEN := Color(0.27, 0.86, 0.54, 1.0)
 const COL_LED_LOCKED := Color(0.92, 0.24, 0.22, 1.0)
 
 var doorways: Array[Dictionary] = [] # {x_left: float, x_right: float, floor_y: float, locked: bool}
+var _shockwaves: Array[Dictionary] = []
 
 
 func set_doorways(p_doorways: Array[Dictionary]) -> void:
 	doorways = p_doorways
 	queue_redraw()
+
+
+func trigger_slam_shockwave(world_pos: Vector2) -> void:
+	if _shockwaves.size() >= 12:
+		_shockwaves.pop_front()
+	_shockwaves.append({
+		"pos": world_pos,
+		"elapsed": 0.0,
+		"duration": 0.42,
+	})
+	queue_redraw()
+
+
+func update_effects(delta: float) -> void:
+	if _shockwaves.is_empty():
+		return
+	var dt := maxf(delta, 0.0)
+	var keep: Array[Dictionary] = []
+	for sw in _shockwaves:
+		var el := float(sw["elapsed"]) + dt
+		if el <= float(sw["duration"]):
+			sw["elapsed"] = el
+			keep.append(sw)
+	_shockwaves = keep
+	queue_redraw()
+
+
+func active_shockwave_count() -> int:
+	return _shockwaves.size()
 
 
 func _draw() -> void:
@@ -77,3 +107,12 @@ func _draw() -> void:
 		var led_col := COL_LED_LOCKED if locked else COL_LED_OPEN
 		draw_rect(Rect2(xl + 6.0, fy - door_h - header_h * 0.5 - 3.0, 8.0, 6.0), led_col, true)
 		draw_rect(Rect2(xr - 14.0, fy - door_h - header_h * 0.5 - 3.0, 8.0, 6.0), led_col, true)
+
+	# 7. Blast-door slam shockwave rings & metallic impact dust
+	for sw in _shockwaves:
+		var pos: Vector2 = sw["pos"]
+		var u := clampf(float(sw["elapsed"]) / float(sw["duration"]), 0.0, 1.0)
+		var radius := lerpf(16.0, 130.0, u)
+		var alpha := (1.0 - u) * 0.85
+		draw_arc(pos, radius, 0.0, TAU, 28, Color(0.95, 0.46, 0.28, alpha), 4.5)
+		draw_arc(pos, radius * 0.65, 0.0, TAU, 24, Color(0.92, 0.86, 0.78, alpha * 0.65), 2.5)

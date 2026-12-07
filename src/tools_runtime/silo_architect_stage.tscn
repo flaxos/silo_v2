@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/tools_runtime/silo_architect_stage.gd" id="1_arch"]
+
+[node name="SiloArchitectStage" type="Node2D"]
+script = ExtResource("1_arch")

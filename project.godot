@@ -7,9 +7,10 @@ config_version=5
 
 config/name="SILO v2"
 config/description="Subterranean institutional thriller and cutaway survival management game."
-config/version="0.1.0"
-run/main_scene="res://src/game/silo_stage.tscn"
+config/version="0.18.0-v3-9"
+run/main_scene="res://src/game/title_stage.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
+config/icon="res://assets/portraits/portrait_it_director.png"
 
 [display]
 
@@ -19,10 +20,17 @@ window/size/window_width_override=1600
 window/size/window_height_override=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
 
 [rendering]
 
 renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=1
 environment/defaults/default_clear_color=Color(0.031, 0.039, 0.047, 1)
 2d/snap/snap_2d_transforms_to_pixel=false

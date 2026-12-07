@@ -1,0 +1,68 @@
+{
+  "version": "0.1.0",
+  "player_director": {
+    "id": "it_director",
+    "name": "Rowan Mercer",
+    "title": "Head of Information Systems",
+    "age": 42,
+    "office_room": "l03_it_core",
+    "portrait": "res://assets/portraits/portrait_it_director.png"
+  },
+  "heads": [
+    {
+      "id": "engineering",
+      "name": "Maren Vance",
+      "title": "Chief Engineer",
+      "age": 54,
+      "office_room": "l08_engineering_shop",
+      "portrait": "res://assets/portraits/portrait_head_engineering.png",
+      "initial_loyalty": 62.0,
+      "initial_suspicion": 18.0,
+      "agenda": "Keep the Main Generator and Deep Pumps alive; resents Crown waste."
+    },
+    {
+      "id": "security",
+      "name": "Callum Graves",
+      "title": "Head of Security",
+      "age": 46,
+      "office_room": "l02_security_hq",
+      "portrait": "res://assets/portraits/portrait_head_security.png",
+      "initial_loyalty": 54.0,
+      "initial_suspicion": 28.0,
+      "agenda": "Enforce order on The Spine; watches IT overrides like a hawk."
+    },
+    {
+      "id": "medical",
+      "name": "Dr. Nadia Lin",
+      "title": "Chief Medical Officer",
+      "age": 44,
+      "office_room": "l02_medical_hospital",
+      "portrait": "res://assets/portraits/portrait_head_medical.png",
+      "initial_loyalty": 68.0,
+      "initial_suspicion": 12.0,
+      "agenda": "Prevent waterborne illness and worker exhaustion across all strata."
+    },
+    {
+      "id": "council",
+      "name": "Alder Thorne",
+      "title": "Council Mayor",
+      "age": 62,
+      "office_room": "l01_council_gallery",
+      "portrait": "res://assets/portraits/portrait_head_council.png",
+      "initial_loyalty": 58.0,
+      "initial_suspicion": 22.0,
+      "agenda": "Preserve Crown stability and public calm at any political cost."
+    },
+    {
+      "id": "deep_labor",
+      "name": "Tomas Korv",
+      "title": "Deep Labor Foreman",
+      "age": 38,
+      "office_room": "l07_deep_mess_hall",
+      "portrait": "res://assets/portraits/portrait_head_deep_labor.png",
+      "initial_loyalty": 46.0,
+      "initial_suspicion": 24.0,
+      "agenda": "Protect Down-Deep dorms, Porters, and mess rations from Crown neglect."
+    }
+  ]
+}

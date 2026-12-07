@@ -1,0 +1,835 @@
+{
+  "blueprint_id": "cold_reserve_09",
+  "equipment": [
+    {
+      "def_id": "eq_def_it_mainframe",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_it_mainframe",
+      "label": "Cold-Reserve IT Mainframe",
+      "local_pos": [
+        0.12,
+        0.24
+      ],
+      "room_id": "cr_l01_it_core"
+    },
+    {
+      "def_id": "eq_def_cctv_node",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_cctv_north",
+      "label": "North Quarters CCTV Node",
+      "local_pos": [
+        0.34,
+        -0.22
+      ],
+      "room_id": "cr_l02_hab_north"
+    },
+    {
+      "def_id": "eq_def_supply_rack",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_supply_rack",
+      "label": "Reserve Spare-Parts Rack",
+      "local_pos": [
+        -0.08,
+        0.24
+      ],
+      "room_id": "cr_l03_supply"
+    },
+    {
+      "def_id": "eq_def_cctv_node",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_cctv_south",
+      "label": "South Quarters CCTV Node",
+      "local_pos": [
+        0.34,
+        -0.22
+      ],
+      "room_id": "cr_l04_hab_south"
+    },
+    {
+      "def_id": "eq_def_maint_workbench",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_workbench",
+      "label": "Reserve Diagnostic Bench",
+      "local_pos": [
+        -0.14,
+        0.24
+      ],
+      "room_id": "cr_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_data_relay",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_relay_mid",
+      "label": "Mid-Spine Data Trunk Relay",
+      "local_pos": [
+        0.3,
+        -0.14
+      ],
+      "room_id": "cr_l04_workshop"
+    },
+    {
+      "def_id": "eq_def_cold_reserve_scrubber",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_scrubber_01",
+      "label": "Cryo-Reserve Scrubber",
+      "local_pos": [
+        -0.04,
+        0.24
+      ],
+      "room_id": "cr_l05_scrubber"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 64.0
+      },
+      "instance_id": "eq_cr_breaker_main",
+      "label": "Main Reserve Switchboard",
+      "local_pos": [
+        -0.3,
+        0.24
+      ],
+      "room_id": "cr_l05_switchgear"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 28.0
+      },
+      "instance_id": "eq_cr_breaker_life",
+      "label": "Cryo Life-Support Breaker",
+      "local_pos": [
+        0.02,
+        0.24
+      ],
+      "room_id": "cr_l05_switchgear"
+    },
+    {
+      "def_id": "eq_def_breaker_panel",
+      "initial_state": {
+        "closed": true,
+        "trip_rating_mw": 30.0
+      },
+      "instance_id": "eq_cr_breaker_ops",
+      "label": "IT & Operations Breaker",
+      "local_pos": [
+        0.32,
+        0.24
+      ],
+      "room_id": "cr_l05_switchgear"
+    },
+    {
+      "def_id": "eq_def_aux_capacitor_bank",
+      "initial_state": {
+        "rated_supply_mw": 22.0
+      },
+      "instance_id": "eq_cr_aux_bank",
+      "label": "Auxiliary Capacitor Bank",
+      "local_pos": [
+        0.0,
+        0.24
+      ],
+      "room_id": "cr_l06_aux_power"
+    },
+    {
+      "def_id": "eq_def_generator_turbine",
+      "initial_state": {
+        "rated_supply_mw": 46.0
+      },
+      "instance_id": "eq_cr_gen_primary",
+      "label": "Primary Reserve Turbine",
+      "local_pos": [
+        -0.18,
+        0.24
+      ],
+      "room_id": "cr_l06_turbine"
+    },
+    {
+      "def_id": "eq_def_water_pump",
+      "initial_state": {
+
+      },
+      "instance_id": "eq_cr_pump_01",
+      "label": "Reserve Coolant Pump Skid",
+      "local_pos": [
+        0.28,
+        0.24
+      ],
+      "room_id": "cr_l06_turbine"
+    }
+  ],
+  "grid": {
+    "bay_gap": 12.0,
+    "bay_width": 1024.0,
+    "bedrock_floor_height": 240.0,
+    "crown_cap_height": 240.0,
+    "level_height": 576.0,
+    "slab_gap": 18.0,
+    "spine_width": 768.0,
+    "wall_margin": 340.0,
+    "wing_slots": 1.0
+  },
+  "initial_inventories": {
+    "cr_l03_supply": {
+      "items": {
+        "crate_rations": 8.0,
+        "kit_medical": 4.0,
+        "part_coil": 2.0,
+        "part_relay": 4.0,
+        "part_seal": 4.0
+      },
+      "max_slots": 28.0
+    }
+  },
+  "level_labels": [
+    {
+      "label": "L01 · CROWN COMMAND & IT CORE",
+      "level": 1.0,
+      "tier": "crown"
+    },
+    {
+      "label": "L02 · NORTH QUARTERS & CRYO-MED",
+      "level": 2.0,
+      "tier": "mid_deck"
+    },
+    {
+      "label": "L03 · COLD-CROP HYDRO & SUPPLY",
+      "level": 3.0,
+      "tier": "mid_deck"
+    },
+    {
+      "label": "L04 · SOUTH QUARTERS & MAINT SHOP",
+      "level": 4.0,
+      "tier": "mid_deck"
+    },
+    {
+      "label": "L05 · CRYO-SCRUBBER & SWITCHGEAR",
+      "level": 5.0,
+      "tier": "deep_mechanical"
+    },
+    {
+      "label": "L06 · AUX CAPACITOR & TURBINE",
+      "level": 6.0,
+      "tier": "deep_mechanical"
+    }
+  ],
+  "networks": {
+    "data": [
+      {
+        "edge_id": "cr_de_01",
+        "from_eq": "eq_cr_it_mainframe",
+        "from_port": "data_trunk_a",
+        "to_eq": "eq_cr_cctv_north",
+        "to_port": "data_in"
+      },
+      {
+        "edge_id": "cr_de_02",
+        "from_eq": "eq_cr_it_mainframe",
+        "from_port": "data_trunk_a",
+        "to_eq": "eq_cr_supply_rack",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "cr_de_03",
+        "from_eq": "eq_cr_it_mainframe",
+        "from_port": "data_trunk_a",
+        "to_eq": "eq_cr_breaker_main",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "cr_de_04",
+        "from_eq": "eq_cr_it_mainframe",
+        "from_port": "data_trunk_b",
+        "to_eq": "eq_cr_relay_mid",
+        "to_port": "data_in"
+      },
+      {
+        "edge_id": "cr_de_05",
+        "from_eq": "eq_cr_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "eq_cr_scrubber_01",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "cr_de_06",
+        "from_eq": "eq_cr_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "eq_cr_breaker_life",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "cr_de_07",
+        "from_eq": "eq_cr_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "eq_cr_cctv_south",
+        "to_port": "data_in"
+      },
+      {
+        "edge_id": "cr_de_08",
+        "from_eq": "eq_cr_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "eq_cr_aux_bank",
+        "to_port": "data_tap"
+      },
+      {
+        "edge_id": "cr_de_09",
+        "from_eq": "eq_cr_relay_mid",
+        "from_port": "data_out",
+        "to_eq": "eq_cr_gen_primary",
+        "to_port": "data_tap"
+      }
+    ],
+    "power": [
+      {
+        "edge_id": "cr_pe_01",
+        "from_eq": "eq_cr_gen_primary",
+        "from_port": "pwr_out",
+        "rated_mw": 50.0,
+        "to_eq": "eq_cr_breaker_main",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_02",
+        "from_eq": "eq_cr_aux_bank",
+        "from_port": "pwr_out",
+        "rated_mw": 28.0,
+        "to_eq": "eq_cr_breaker_main",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_03",
+        "from_eq": "eq_cr_breaker_main",
+        "from_port": "pwr_out_a",
+        "rated_mw": 36.0,
+        "to_eq": "eq_cr_breaker_life",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_04",
+        "from_eq": "eq_cr_breaker_main",
+        "from_port": "pwr_out_b",
+        "rated_mw": 36.0,
+        "to_eq": "eq_cr_breaker_ops",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_05",
+        "from_eq": "eq_cr_breaker_life",
+        "from_port": "pwr_out_a",
+        "rated_mw": 22.0,
+        "to_eq": "eq_cr_scrubber_01",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_06",
+        "from_eq": "eq_cr_breaker_life",
+        "from_port": "pwr_out_b",
+        "rated_mw": 18.0,
+        "to_eq": "eq_cr_pump_01",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_07",
+        "from_eq": "eq_cr_breaker_ops",
+        "from_port": "pwr_out_a",
+        "rated_mw": 16.0,
+        "to_eq": "eq_cr_it_mainframe",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_08",
+        "from_eq": "eq_cr_breaker_ops",
+        "from_port": "pwr_out_b",
+        "rated_mw": 10.0,
+        "to_eq": "eq_cr_workbench",
+        "to_port": "pwr_in"
+      },
+      {
+        "edge_id": "cr_pe_09",
+        "from_eq": "eq_cr_breaker_ops",
+        "from_port": "pwr_out_b",
+        "rated_mw": 8.0,
+        "to_eq": "eq_cr_relay_mid",
+        "to_port": "pwr_in"
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_civic.tres",
+      "col_span": 1.0,
+      "department": "council",
+      "emission_png": "res://assets/rooms/crown/room_crown_civic_e.png",
+      "id": "cr_l01_command",
+      "level": 1.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Reserve Command Deck",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "council",
+        "workplace_crown"
+      ],
+      "tier": "crown",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/it_core/room_it_vault.tres",
+      "col_span": 1.0,
+      "department": "it",
+      "emission_png": "res://assets/rooms/it_core/room_it_vault_e.png",
+      "id": "cr_l01_it_core",
+      "level": 1.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#4BC8D6",
+          "energy": 1.1,
+          "pos": [
+            -0.2,
+            -0.22
+          ],
+          "scale": 2.1
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.05,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Cold-Reserve IT Core",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "it_core",
+        "workplace_it"
+      ],
+      "tier": "it_core",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "id": "cr_l02_hab_north",
+      "level": 2.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "North Reserve Quarters",
+      "props": [],
+      "room_light_mw": 2.0,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "housing",
+        "hab_mid"
+      ],
+      "tier": "mid_deck",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/crown/room_crown_clinic.tres",
+      "col_span": 1.0,
+      "department": "medical",
+      "emission_png": "res://assets/rooms/crown/room_crown_clinic_e.png",
+      "id": "cr_l02_clinic",
+      "level": 2.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "Cryo-Med Triage Ward",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "medical",
+        "workplace_mid"
+      ],
+      "tier": "crown",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_hydroponics.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_hydroponics_e.png",
+      "id": "cr_l03_hydro",
+      "level": 3.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            0.0,
+            -0.22
+          ],
+          "scale": 2.3
+        }
+      ],
+      "name": "Cold-Crop Hydroponics",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "hydroponics",
+        "food",
+        "workplace_mid"
+      ],
+      "tier": "mid_deck",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_workshop.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_workshop_e.png",
+      "id": "cr_l03_supply",
+      "level": 3.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.3,
+          "pos": [
+            -0.22,
+            -0.22
+          ],
+          "scale": 2.2
+        }
+      ],
+      "name": "Cold Reserve Supply Depot",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "supply_warehouse",
+        "workplace_mid"
+      ],
+      "tier": "mid_deck",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "col_span": 1.0,
+      "department": "deep_labor",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "id": "cr_l04_hab_south",
+      "level": 4.0,
+      "lighting_breaker_eq": "eq_cr_breaker_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.22
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#E8A24A",
+          "energy": 1.15,
+          "pos": [
+            0.24,
+            -0.22
+          ],
+          "scale": 2.0
+        }
+      ],
+      "name": "South Reserve Quarters",
+      "props": [],
+      "room_light_mw": 2.0,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "housing",
+        "hab_deep"
+      ],
+      "tier": "mid_deck",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_workshop.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_workshop_e.png",
+      "id": "cr_l04_workshop",
+      "level": 4.0,
+      "lighting_breaker_eq": "eq_cr_breaker_ops",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.3,
+          "pos": [
+            -0.22,
+            -0.22
+          ],
+          "scale": 2.2
+        }
+      ],
+      "name": "Reserve Machine Workshop",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "engineering_shop",
+        "foundry",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "id": "cr_l05_scrubber",
+      "level": 5.0,
+      "lighting_breaker_eq": "eq_cr_breaker_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.24
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#4BC8D6",
+          "energy": 0.85,
+          "pos": [
+            0.26,
+            -0.2
+          ],
+          "scale": 1.7
+        }
+      ],
+      "name": "Cryo-Scrubber Plenum Bay",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "air_scrubber",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "id": "cr_l05_switchgear",
+      "level": 5.0,
+      "lighting_breaker_eq": "eq_cr_breaker_main",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.24
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#4BC8D6",
+          "energy": 0.85,
+          "pos": [
+            0.26,
+            -0.2
+          ],
+          "scale": 1.7
+        }
+      ],
+      "name": "Reserve Switchgear Vault",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "power_control",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_foundry.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_foundry_e.png",
+      "id": "cr_l06_aux_power",
+      "level": 6.0,
+      "lighting_breaker_eq": "eq_cr_breaker_main",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.35,
+          "pos": [
+            0.0,
+            -0.22
+          ],
+          "scale": 2.4
+        }
+      ],
+      "name": "Auxiliary Capacitor Vault",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "power_gen",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "left"
+    },
+    {
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "col_span": 1.0,
+      "department": "engineering",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "id": "cr_l06_turbine",
+      "level": 6.0,
+      "lighting_breaker_eq": "eq_cr_breaker_life",
+      "lights": [
+        {
+          "color": "#E8A24A",
+          "energy": 1.25,
+          "pos": [
+            -0.24,
+            -0.24
+          ],
+          "scale": 2.2
+        },
+        {
+          "color": "#4BC8D6",
+          "energy": 0.85,
+          "pos": [
+            0.26,
+            -0.2
+          ],
+          "scale": 1.7
+        }
+      ],
+      "name": "Deep Reserve Turbine Deck",
+      "props": [],
+      "room_light_mw": 1.5,
+      "row_span": 1.0,
+      "slot": 0.0,
+      "tags": [
+        "power_gen",
+        "water_pump",
+        "workplace_deep"
+      ],
+      "tier": "deep_mechanical",
+      "wing": "right"
+    }
+  ],
+  "rules": {
+    "allow_lifts": false,
+    "max_levels": 12.0,
+    "min_levels": 3.0
+  },
+  "schema_version": "1.0.0",
+  "silo_name": "SUB-SECTOR 09 COLD RESERVE",
+  "spine": {
+    "chasm_emission": "res://assets/rooms/spine/spine_chasm_backdrop_e.png",
+    "chasm_tres": "res://assets/rooms/spine/spine_chasm_backdrop.tres",
+    "has_generator_gantry": false,
+    "spine_levels": 6.0
+  }
+}

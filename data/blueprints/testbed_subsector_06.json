@@ -1,0 +1,288 @@
+{
+  "schema_version": "1.0.0",
+  "blueprint_id": "testbed_subsector_06",
+  "silo_name": "SUB-SECTOR 06 TESTBED",
+  "rules": {
+    "allow_lifts": false,
+    "min_levels": 3,
+    "max_levels": 12
+  },
+  "grid": {
+    "bay_width": 1024,
+    "bay_gap": 12,
+    "spine_width": 768,
+    "wing_slots": 1,
+    "level_height": 576,
+    "slab_gap": 18,
+    "wall_margin": 320,
+    "crown_cap_height": 220,
+    "bedrock_floor_height": 220
+  },
+  "spine": {
+    "spine_levels": 4,
+    "has_generator_gantry": false,
+    "chasm_tres": "res://assets/rooms/spine/spine_chasm_backdrop.tres",
+    "chasm_emission": "res://assets/rooms/spine/spine_chasm_backdrop_e.png"
+  },
+  "level_labels": [
+    { "level": 1, "tier": "it_core", "label": "L01 · HABITATION & IT RELAY" },
+    { "level": 2, "tier": "mid_deck", "label": "L02 · SUPPLY BAY & WORKSHOP" },
+    { "level": 3, "tier": "deep_mechanical", "label": "L03 · AIR SCRUBBER & BREAKERS" },
+    { "level": 4, "tier": "deep_mechanical", "label": "L04 · TURBINE GENERATOR DECK" }
+  ],
+  "rooms": [
+    {
+      "id": "r_hab_deck",
+      "name": "Sector 6 Habitation Deck",
+      "level": 1,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "tags": ["housing", "hab_mid"],
+      "room_light_mw": 2.0,
+      "lighting_breaker_eq": "eq_breaker_life",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_residential.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_residential_e.png",
+      "lights": [
+        { "pos": [-0.24, -0.22], "color": "#E8A24A", "energy": 1.25, "scale": 2.2 },
+        { "pos": [0.24, -0.22], "color": "#E8A24A", "energy": 1.15, "scale": 2.0 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_it_relay",
+      "name": "Sub-Sector IT Relay Core",
+      "level": 1,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "it_core",
+      "department": "it",
+      "tags": ["it_core", "workplace_it"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_breaker_ops",
+      "backdrop_tres": "res://assets/rooms/it_core/room_it_vault.tres",
+      "emission_png": "res://assets/rooms/it_core/room_it_vault_e.png",
+      "lights": [
+        { "pos": [-0.22, -0.22], "color": "#4BC8D6", "energy": 1.10, "scale": 2.1 },
+        { "pos": [0.24, -0.22], "color": "#E8A24A", "energy": 1.05, "scale": 2.0 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_supply_bay",
+      "name": "Parts & Ration Supply Bay",
+      "level": 2,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "mid_deck",
+      "department": "deep_labor",
+      "tags": ["supply_warehouse", "porter_hub"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_breaker_life",
+      "backdrop_tres": "res://assets/rooms/mid_deck/room_mid_hydroponics.tres",
+      "emission_png": "res://assets/rooms/mid_deck/room_mid_hydroponics_e.png",
+      "lights": [
+        { "pos": [0.0, -0.22], "color": "#E8A24A", "energy": 1.25, "scale": 2.3 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_maint_shop",
+      "name": "Engineering Maintenance Shop",
+      "level": 2,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "tags": ["engineering_shop", "workplace_deep"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_breaker_ops",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_workshop.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_workshop_e.png",
+      "lights": [
+        { "pos": [-0.22, -0.22], "color": "#E8A24A", "energy": 1.30, "scale": 2.2 },
+        { "pos": [0.25, -0.20], "color": "#45D68A", "energy": 0.90, "scale": 1.8 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_scrubber_bay",
+      "name": "Sector 6 Air Scrubber Bay",
+      "level": 3,
+      "wing": "left",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "tags": ["air_scrubber", "life_support", "workplace_deep"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_breaker_life",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_pump_station.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_pump_station_e.png",
+      "lights": [
+        { "pos": [-0.25, -0.24], "color": "#E8A24A", "energy": 1.25, "scale": 2.2 },
+        { "pos": [0.28, -0.20], "color": "#4BC8D6", "energy": 0.85, "scale": 1.7 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_breaker_room",
+      "name": "Primary Switchboard & Relay Bay",
+      "level": 3,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "tags": ["substation", "breaker_room", "workplace_deep"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_breaker_main",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_workshop.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_workshop_e.png",
+      "lights": [
+        { "pos": [0.0, -0.22], "color": "#E8A24A", "energy": 1.30, "scale": 2.4 }
+      ],
+      "props": []
+    },
+    {
+      "id": "r_gen_deck",
+      "name": "Sub-Sector Turbine Generator Deck",
+      "level": 4,
+      "wing": "right",
+      "slot": 0,
+      "col_span": 1,
+      "row_span": 1,
+      "tier": "deep_mechanical",
+      "department": "engineering",
+      "tags": ["power_gen", "workplace_deep"],
+      "room_light_mw": 1.5,
+      "lighting_breaker_eq": "eq_gen_01",
+      "backdrop_tres": "res://assets/rooms/deep_mechanical/room_deep_foundry.tres",
+      "emission_png": "res://assets/rooms/deep_mechanical/room_deep_foundry_e.png",
+      "lights": [
+        { "pos": [-0.15, -0.22], "color": "#E8A24A", "energy": 1.40, "scale": 2.4 },
+        { "pos": [0.25, -0.18], "color": "#E8A24A", "energy": 1.15, "scale": 2.0 }
+      ],
+      "props": []
+    }
+  ],
+  "equipment": [
+    {
+      "instance_id": "eq_gen_01",
+      "label": "Turbine Generator",
+      "def_id": "eq_def_generator_turbine",
+      "room_id": "r_gen_deck",
+      "local_pos": [0.0, 0.24],
+      "initial_state": { "isolated": false, "rated_supply_mw": 46.0 }
+    },
+    {
+      "instance_id": "eq_breaker_main",
+      "label": "Main Power Breaker",
+      "def_id": "eq_def_breaker_panel",
+      "room_id": "r_breaker_room",
+      "local_pos": [-0.28, 0.24],
+      "initial_state": { "closed": true, "trip_rating_mw": 42.0 }
+    },
+    {
+      "instance_id": "eq_breaker_life",
+      "label": "Life-Support Breaker",
+      "def_id": "eq_def_breaker_panel",
+      "room_id": "r_breaker_room",
+      "local_pos": [0.02, 0.24],
+      "initial_state": { "closed": true, "trip_rating_mw": 21.0 }
+    },
+    {
+      "instance_id": "eq_breaker_ops",
+      "label": "Operations Breaker",
+      "def_id": "eq_def_breaker_panel",
+      "room_id": "r_breaker_room",
+      "local_pos": [0.30, 0.24],
+      "initial_state": { "closed": true, "trip_rating_mw": 24.0 }
+    },
+    {
+      "instance_id": "eq_scrubber_01",
+      "label": "Air Scrubber 01",
+      "def_id": "eq_def_air_scrubber",
+      "room_id": "r_scrubber_bay",
+      "local_pos": [-0.10, 0.24],
+      "initial_components": { "impeller_seal": { "health": 62.0 } },
+      "initial_state": { "isolated": false }
+    },
+    {
+      "instance_id": "eq_it_mainframe",
+      "label": "IT Relay Mainframe",
+      "def_id": "eq_def_it_mainframe",
+      "room_id": "r_it_relay",
+      "local_pos": [-0.14, 0.24],
+      "initial_state": { "isolated": false }
+    },
+    {
+      "instance_id": "eq_relay_l03",
+      "label": "Spine Data Relay",
+      "def_id": "eq_def_data_relay",
+      "room_id": "r_breaker_room",
+      "local_pos": [0.34, -0.14],
+      "initial_state": { "isolated": false }
+    },
+    {
+      "instance_id": "eq_supply_rack_01",
+      "def_id": "eq_def_supply_rack",
+      "room_id": "r_supply_bay",
+      "local_pos": [-0.08, 0.24],
+      "initial_state": {}
+    },
+    {
+      "instance_id": "eq_maint_bench_01",
+      "def_id": "eq_def_maint_workbench",
+      "room_id": "r_maint_shop",
+      "local_pos": [-0.06, 0.26],
+      "initial_state": { "isolated": false }
+    },
+    {
+      "instance_id": "eq_cctv_hab",
+      "def_id": "eq_def_cctv_node",
+      "room_id": "r_hab_deck",
+      "local_pos": [0.34, -0.22],
+      "initial_state": {}
+    }
+  ],
+  "networks": {
+    "power": [
+      { "edge_id": "pe_gen_main", "from_eq": "eq_gen_01", "from_port": "pwr_out", "to_eq": "eq_breaker_main", "to_port": "pwr_in", "rated_mw": 46.0 },
+      { "edge_id": "pe_main_life", "from_eq": "eq_breaker_main", "from_port": "pwr_out_a", "to_eq": "eq_breaker_life", "to_port": "pwr_in", "rated_mw": 24.0 },
+      { "edge_id": "pe_main_ops", "from_eq": "eq_breaker_main", "from_port": "pwr_out_b", "to_eq": "eq_breaker_ops", "to_port": "pwr_in", "rated_mw": 24.0 },
+      { "edge_id": "pe_life_scrub", "from_eq": "eq_breaker_life", "from_port": "pwr_out_a", "to_eq": "eq_scrubber_01", "to_port": "pwr_in", "rated_mw": 22.0 },
+      { "edge_id": "pe_ops_it", "from_eq": "eq_breaker_ops", "from_port": "pwr_out_a", "to_eq": "eq_it_mainframe", "to_port": "pwr_in", "rated_mw": 14.0 },
+      { "edge_id": "pe_ops_relay", "from_eq": "eq_breaker_ops", "from_port": "pwr_out_b", "to_eq": "eq_relay_l03", "to_port": "pwr_in", "rated_mw": 8.0 },
+      { "edge_id": "pe_ops_bench", "from_eq": "eq_breaker_ops", "from_port": "pwr_out_b", "to_eq": "eq_maint_bench_01", "to_port": "pwr_in", "rated_mw": 8.0 }
+    ],
+    "data": [
+      { "edge_id": "de_it_relay", "from_eq": "eq_it_mainframe", "from_port": "data_trunk_a", "to_eq": "eq_relay_l03", "to_port": "data_in" },
+      { "edge_id": "de_relay_scrub", "from_eq": "eq_relay_l03", "from_port": "data_out", "to_eq": "eq_scrubber_01", "to_port": "data_tap" },
+      { "edge_id": "de_relay_gen", "from_eq": "eq_relay_l03", "from_port": "data_out", "to_eq": "eq_gen_01", "to_port": "data_tap" },
+      { "edge_id": "de_it_cctv_hab", "from_eq": "eq_it_mainframe", "from_port": "data_trunk_b", "to_eq": "eq_cctv_hab", "to_port": "data_in" }
+    ]
+  },
+  "initial_inventories": {
+    "r_supply_bay": {
+      "max_slots": 24,
+      "items": {
+        "part_seal": 3,
+        "part_relay": 3,
+        "part_coil": 1,
+        "crate_rations": 6
+      }
+    }
+  }
+}

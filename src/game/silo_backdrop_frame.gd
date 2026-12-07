@@ -79,17 +79,20 @@ func _draw() -> void:
 	var cap_mid_x := shaft_rect.position.x + shaft_rect.size.x * 0.5
 	var cap_bottom := shaft_rect.position.y - 64.0
 	var cap_top := cap_rect.position.y + 20.0
-	for dx in [-1900.0, -1350.0, -820.0, -340.0, 340.0, 820.0, 1350.0, 1900.0]:
+	var cap_half := shaft_rect.size.x * 0.48
+	for frac in [-0.90, -0.64, -0.38, -0.16, 0.16, 0.38, 0.64, 0.90]:
+		var dx := cap_half * float(frac)
 		draw_line(Vector2(cap_mid_x + dx, cap_bottom), Vector2(cap_mid_x + dx * 0.78, cap_top), COL_STEEL_TRIM, 7.0)
 	# Central topside sensor dome & hatch block
 	draw_rect(Rect2(cap_mid_x - 240.0, cap_top - 28.0, 480.0, 50.0), COL_STEEL_BEAM, true)
 	draw_rect(Rect2(cap_mid_x - 240.0, cap_top - 28.0, 480.0, 50.0), COL_STEEL_TRIM, false, 3.0)
 
-	# 5. Deep Sealed Bedrock Anchor Foundation below Generator Cavern
+	# 5. Deep Sealed Bedrock Anchor Foundation below bottom deck
 	var base_rect := Rect2(shaft_rect.position.x - 64.0, shaft_rect.end.y + 64.0, shaft_rect.size.x + 128.0, 210.0)
 	draw_rect(base_rect, Color(0.085, 0.10, 0.115, 1.0), true)
 	draw_rect(base_rect, COL_STEEL_BEAM, false, 5.0)
-	for dx in [-2000.0, -1400.0, -800.0, -300.0, 300.0, 800.0, 1400.0, 2000.0]:
+	for frac in [-0.92, -0.66, -0.38, -0.14, 0.14, 0.38, 0.66, 0.92]:
+		var dx := cap_half * float(frac)
 		draw_line(Vector2(cap_mid_x + dx, base_rect.position.y), Vector2(cap_mid_x + dx, base_rect.end.y), COL_STEEL_BEAM, 12.0)
 
 	# 6. Vertical outer utility riser pipes running along left/right concrete walls

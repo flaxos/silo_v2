@@ -7,13 +7,27 @@ const ZOOM_MIN: float = 0.11
 const ZOOM_MAX: float = 1.45
 const ZOOM_STEP: float = 1.16
 const SMOOTH_SPEED: float = 11.0
+const LEFT_DRAG_THRESHOLD_PX: float = 12.0
 
 var target_position: Vector2 = Vector2.ZERO
 var target_zoom: float = 0.24
 var world_bounds: Rect2 = Rect2(-2200, -600, 4400, 6200)
+var left_pan_enabled: bool = true
 
 var _dragging: bool = false
 var _last_drag_mouse: Vector2 = Vector2.ZERO
+var _left_pressed: bool = false
+var _left_dragging: bool = false
+var _left_press_pos: Vector2 = Vector2.ZERO
+var _left_drag_accum: float = 0.0
+var _touches: Dictionary = {} # touch_idx -> Vector2
+var _touch_drag_accum: float = 0.0
+var _last_pinch_dist: float = 0.0
+
+var shake_trauma: float = 0.0
+var _shake_intensity: float = 12.0
+var _shake_decay: float = 3.2
+var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
@@ -35,6 +49,16 @@ func fly_to(world_pos: Vector2, desired_zoom: float) -> void:
 	target_zoom = clampf(desired_zoom, ZOOM_MIN, ZOOM_MAX)
 
 
+func add_shake(intensity: float = 12.0, duration: float = 0.28) -> void:
+	_shake_intensity = maxf(intensity, 1.0)
+	_shake_decay = 1.0 / maxf(duration, 0.05)
+	shake_trauma = 1.0
+
+
+func is_gesture_active() -> bool:
+	return _touches.size() >= 2 or _touch_drag_accum > 10.0 or _left_drag_accum >= LEFT_DRAG_THRESHOLD_PX
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -42,18 +66,71 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragging = mb.pressed
 			_last_drag_mouse = mb.position
 			get_viewport().set_input_as_handled()
+		elif left_pan_enabled and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_left_pressed = true
+				_left_dragging = false
+				_left_press_pos = mb.position
+				_last_drag_mouse = mb.position
+				_left_drag_accum = 0.0
+			else:
+				_left_pressed = false
+				_left_dragging = false
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_at_cursor(ZOOM_STEP)
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_at_cursor(1.0 / ZOOM_STEP)
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _dragging:
+	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		var delta_screen := mm.position - _last_drag_mouse
-		_last_drag_mouse = mm.position
-		target_position = _clamp_pos(target_position - delta_screen / maxf(zoom.x, 0.05))
-		get_viewport().set_input_as_handled()
+		if _dragging:
+			var delta_screen := mm.position - _last_drag_mouse
+			_last_drag_mouse = mm.position
+			target_position = _clamp_pos(target_position - delta_screen / maxf(zoom.x, 0.05))
+			get_viewport().set_input_as_handled()
+		elif left_pan_enabled and _left_pressed:
+			if not _left_dragging and mm.position.distance_to(_left_press_pos) >= LEFT_DRAG_THRESHOLD_PX:
+				_left_dragging = true
+				var delta_first := mm.position - _last_drag_mouse
+				_last_drag_mouse = mm.position
+				_left_drag_accum = mm.position.distance_to(_left_press_pos)
+				target_position = _clamp_pos(target_position - delta_first / maxf(zoom.x, 0.05))
+				get_viewport().set_input_as_handled()
+			elif _left_dragging:
+				var delta_l := mm.position - _last_drag_mouse
+				_last_drag_mouse = mm.position
+				_left_drag_accum += delta_l.length()
+				target_position = _clamp_pos(target_position - delta_l / maxf(zoom.x, 0.05))
+				get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		_left_drag_accum = 0.0
+		if st.pressed:
+			_touches[st.index] = st.position
+			_touch_drag_accum = 0.0
+			if _touches.size() == 2:
+				var pts := _touches.values()
+				_last_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+		else:
+			_touches.erase(st.index)
+			_last_pinch_dist = 0.0
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _touches.size() == 1:
+			_touch_drag_accum += sd.relative.length()
+			if _touch_drag_accum > 10.0:
+				target_position = _clamp_pos(target_position - sd.relative / maxf(zoom.x, 0.05))
+				get_viewport().set_input_as_handled()
+		elif _touches.size() == 2:
+			var pts := _touches.values()
+			var dist := (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+			if _last_pinch_dist > 12.0 and dist > 12.0:
+				var factor := clampf(dist / _last_pinch_dist, 0.85, 1.18)
+				target_zoom = clampf(target_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+			_last_pinch_dist = dist
+			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -75,6 +152,17 @@ func _process(delta: float) -> void:
 	position = position.lerp(target_position, t)
 	var next_z := lerpf(zoom.x, target_zoom, t)
 	zoom = Vector2(next_z, next_z)
+
+	if shake_trauma > 0.001:
+		shake_trauma = maxf(0.0, shake_trauma - _shake_decay * delta)
+		_shake_phase += delta
+		var amp := _shake_intensity * shake_trauma * shake_trauma
+		offset = Vector2(sin(_shake_phase * 47.0), cos(_shake_phase * 59.0)) * amp
+		if shake_trauma <= 0.001:
+			shake_trauma = 0.0
+			offset = Vector2.ZERO
+	elif offset != Vector2.ZERO:
+		offset = Vector2.ZERO
 
 
 func _zoom_at_cursor(factor: float) -> void:

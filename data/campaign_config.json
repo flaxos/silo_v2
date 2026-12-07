@@ -1,0 +1,114 @@
+{
+  "version": "0.1.0",
+  "campaign_target_cycles": 30,
+  "shadow_vault_decrypt_discount": 0.65,
+  "elder_replacement_age": 72,
+  "acts": [
+    {
+      "act": 1,
+      "name": "ACT I: INHERITED DECAY",
+      "start_cycle": 0,
+      "wear_mult": 1.0,
+      "unrest_mult": 1.0,
+      "briefing": "Your dying predecessor handed over the Legacy Vault key. Keep life support running, groom an IT Shadow, and decrypt Layer 1 Vault protocols."
+    },
+    {
+      "act": 2,
+      "name": "ACT II: FACTION FRACTURE",
+      "start_cycle": 10,
+      "wear_mult": 1.32,
+      "unrest_mult": 1.15,
+      "briefing": "Rival Department Heads eye succession while Deep unrest rises. Layer 2 Vault protocols (Informants & Aptitude Rigging) are now decryptable."
+    },
+    {
+      "act": 3,
+      "name": "ACT III: THE GREAT STRAIN",
+      "start_cycle": 20,
+      "wear_mult": 1.65,
+      "unrest_mult": 1.30,
+      "briefing": "Aging Deep pumps and political reckoning collide. Layer 3 Vault protocols (Blackmail Coercion & Contraband Ops) are open — survive to Cycle 30!"
+    }
+  ],
+  "endless": {
+    "wear_mult_per_gen": 0.05,
+    "wear_mult_per_cycle_over_30": 0.004,
+    "max_wear_mult": 1.35
+  },
+  "protocols": [
+    {
+      "id": "telemetry_spoof",
+      "name": "Telemetry Spoofing",
+      "layer": 1,
+      "min_act": 1,
+      "compute_cost": 16.0,
+      "summary": "Unlocks Mask Fault & Fake Hazard Alarm spoofing on room terminals."
+    },
+    {
+      "id": "comms_wiretap",
+      "name": "Comms Wiretap & Framing",
+      "layer": 1,
+      "min_act": 1,
+      "compute_cost": 18.0,
+      "summary": "Unlocks Room Wiretapping and Department Framing / Spin Reports."
+    },
+    {
+      "id": "informant_network",
+      "name": "Covert Informant Network",
+      "layer": 2,
+      "min_act": 2,
+      "compute_cost": 22.0,
+      "summary": "Unlocks recruiting regular citizens as Informants + Whisper & Tail orders."
+    },
+    {
+      "id": "aptitude_rigging",
+      "name": "Aptitude Ledger Rigging",
+      "layer": 2,
+      "min_act": 2,
+      "compute_cost": 22.0,
+      "summary": "Unlocks doctoring rival Department Heads' Shadow shortlists & Topside Storm Spin."
+    },
+    {
+      "id": "vault_blackmail",
+      "name": "Vault Blackmail Protocols",
+      "layer": 3,
+      "min_act": 3,
+      "compute_cost": 26.0,
+      "summary": "Unlocks Coercing Department Heads & Leaking Vault Dossiers publicly."
+    },
+    {
+      "id": "contraband_ops",
+      "name": "Contraband & Emergency Handover",
+      "layer": 3,
+      "min_act": 3,
+      "compute_cost": 26.0,
+      "summary": "Unlocks planting Pre-Silo Contraband Relics on rivals & Emergency Purge Handover."
+    }
+  ],
+  "endings": {
+    "the_unseen_hand": {
+      "title": "THE UNSEEN HAND",
+      "subtitle": "Shadow Puppetmaster Victory",
+      "summary": "Through thirty Watch Cycles of whisper networks, doctored ledgers, and deft misdirection, the Silo survived intact — and nobody ever realized who truly pulled the cables."
+    },
+    "the_glass_silo": {
+      "title": "THE GLASS SILO",
+      "subtitle": "Transparent Reformer Victory",
+      "summary": "You kept the pumps turning, the Spine calm, and IT's cover spotless with minimal covert tampering. The Council praises a rare era of institutional trust."
+    },
+    "iron_spine": {
+      "title": "IRON SPINE",
+      "subtitle": "Authoritarian Lockdown Victory",
+      "summary": "The habitat endured to Cycle 30 through hard overrides, sealed blast doors, and relentless surveillance. Every department fears IT Core — and watches for a slip."
+    },
+    "purged_from_vault": {
+      "title": "PURGED FROM THE VAULT",
+      "subtitle": "Exposed & Deposed",
+      "summary": "Security breached IT Core and seized the air-gapped Vault key before you could deflect the audit. Your name is scrubbed from the terminal logs."
+    },
+    "dark_silo": {
+      "title": "DARK SILO",
+      "subtitle": "Habitat Collapse / Open Rebellion",
+      "summary": "Life support failed or unrest tore through the landings before the First Watch concluded. Emergency bulbs flicker out one tier at a time."
+    }
+  }
+}

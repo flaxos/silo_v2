@@ -1,0 +1,805 @@
+{
+  "schema_version": "1.0.0",
+  "items": {
+    "part_seal": {
+      "name": "Impeller & Pressure Seal",
+      "icon": "parts",
+      "mass": 1,
+      "category": "spare_part"
+    },
+    "part_relay": {
+      "name": "Contactor & Data Relay",
+      "icon": "power",
+      "mass": 1,
+      "category": "spare_part"
+    },
+    "part_coil": {
+      "name": "Heavy Copper Winding",
+      "icon": "parts",
+      "mass": 2,
+      "category": "spare_part"
+    },
+    "crate_rations": {
+      "name": "Ration Supply Crate",
+      "icon": "rations",
+      "mass": 2,
+      "category": "consumable"
+    },
+    "kit_medical": {
+      "name": "Medical Trauma Kit",
+      "icon": "water",
+      "mass": 1,
+      "category": "consumable"
+    },
+    "scrap_stock": {
+      "name": "Reclaimed Steel Stock",
+      "icon": "parts",
+      "mass": 2,
+      "category": "material"
+    }
+  },
+  "equipment_defs": {
+    "eq_def_generator_turbine": {
+      "id": "eq_def_generator_turbine",
+      "name": "Deep Turbine Generator",
+      "category": "power_gen",
+      "owner_dept": "engineering",
+      "asset_id": "prop_deep_generator",
+      "footprint_tiles": [4, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [256, 192],
+      "power_role": "generator",
+      "rated_supply_mw": 46.0,
+      "power_demand_mw": 0.0,
+      "heat_output_kw": 16.0,
+      "ports": [
+        { "id": "pwr_out", "type": "power", "dir": "out", "local_pos": [0.42, -0.10], "max_mw": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [-0.38, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "motor_winding",
+          "name": "Stator Copper Winding",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 18.0,
+          "wear_per_cycle": 2.4,
+          "symptom": { "output_mult_failed": 0.35, "power_draw_mult_failed": 1.0, "label": "Output sag & copper overheat" }
+        },
+        {
+          "id": "impeller_seal",
+          "name": "Turbine Steam Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.0,
+          "symptom": { "output_mult_failed": 0.60, "power_draw_mult_failed": 1.0, "label": "High steam bleed & vibration" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Governor Pressure Sensor",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.4,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Noisy telemetry drift (+/-45%)" }
+        }
+      ],
+      "sensor_outputs": ["output_mw", "turbine_wear", "governor_temp"],
+      "fx_profile": "heavy_generator"
+    },
+    "eq_def_breaker_panel": {
+      "id": "eq_def_breaker_panel",
+      "name": "Distribution Breaker Switchboard",
+      "category": "power_control",
+      "owner_dept": "engineering",
+      "asset_id": "prop_breaker_panel",
+      "footprint_tiles": [2, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [128, 192],
+      "power_role": "breaker",
+      "trip_rating_mw": 24.0,
+      "trip_delay_s": 3.0,
+      "power_demand_mw": 0.5,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [0.0, -0.44], "max_mw": 50.0 },
+        { "id": "pwr_out_a", "type": "power", "dir": "out", "local_pos": [-0.34, 0.32], "max_mw": 35.0 },
+        { "id": "pwr_out_b", "type": "power", "dir": "out", "local_pos": [0.34, 0.32], "max_mw": 35.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "power_contactor",
+          "name": "Main Knife Contactor",
+          "art_id": "comp_power_contactor",
+          "repair_item": "part_relay",
+          "repair_s": 12.0,
+          "wear_per_cycle": 2.0,
+          "symptom": { "output_mult_failed": 0.0, "open_circuit": true, "label": "Contact arc & open circuit" }
+        },
+        {
+          "id": "trip_sensor",
+          "name": "Thermal Load Shunt",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Erratic load shunt readout" }
+        }
+      ],
+      "sensor_outputs": ["load_mw", "breaker_state", "downstream_mw"],
+      "fx_profile": "electrical_panel"
+    },
+    "eq_def_air_scrubber": {
+      "id": "eq_def_air_scrubber",
+      "name": "Industrial Atmospheric Scrubber",
+      "category": "life_support",
+      "owner_dept": "engineering",
+      "asset_id": "prop_air_scrubber",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 14.0,
+      "air_scrub_output": 42.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, 0.12], "max_mw": 24.0 },
+        { "id": "air_out", "type": "air", "dir": "out", "local_pos": [0.0, -0.44] },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.20] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Blower Bearing & Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.8,
+          "symptom": { "output_mult_failed": 0.25, "power_draw_mult_failed": 1.25, "label": "Airflow choke (25%) & +25% overload draw" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Drive Motor Coil",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 18.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.0, "power_draw_mult_failed": 0.15, "label": "Seized motor rotor" }
+        },
+        {
+          "id": "air_sensor",
+          "name": "Intake Flow Sensor",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "False low-flow alarm" }
+        }
+      ],
+      "sensor_outputs": ["airflow_pct", "power_draw_mw", "vibration_wear"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_it_mainframe": {
+      "id": "eq_def_it_mainframe",
+      "name": "IT Core Telemetry Mainframe",
+      "category": "it_core",
+      "owner_dept": "it",
+      "asset_id": "prop_server_rack",
+      "footprint_tiles": [2, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [128, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 8.0,
+      "heat_output_kw": 6.5,
+      "data_role": "root",
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.34, 0.32], "max_mw": 16.0 },
+        { "id": "data_trunk_a", "type": "data", "dir": "out", "local_pos": [0.34, -0.28] },
+        { "id": "data_trunk_b", "type": "data", "dir": "out", "local_pos": [0.34, 0.12] }
+      ],
+      "components": [
+        {
+          "id": "tape_bus",
+          "name": "Core Tape Bus Array",
+          "art_id": "comp_tape_bus",
+          "repair_item": "part_relay",
+          "repair_s": 12.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.40, "label": "Compute bandwidth degradation" }
+        },
+        {
+          "id": "power_contactor",
+          "name": "UPS Power Module",
+          "art_id": "comp_power_contactor",
+          "repair_item": "part_relay",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 0.0, "open_circuit": true, "label": "Mainframe power drop" }
+        }
+      ],
+      "sensor_outputs": ["compute_mw", "trunk_status"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_data_relay": {
+      "id": "eq_def_data_relay",
+      "name": "Spine Data Trunk Relay",
+      "category": "data_relay",
+      "owner_dept": "it",
+      "asset_id": "prop_data_relay",
+      "footprint_tiles": [2, 2],
+      "anchor": "wall_mount",
+      "interaction_hitbox_px": [128, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 2.0,
+      "data_role": "bus",
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.36, 0.26], "max_mw": 8.0 },
+        { "id": "data_in", "type": "data", "dir": "in", "local_pos": [0.0, -0.42] },
+        { "id": "data_out", "type": "data", "dir": "out", "local_pos": [0.36, 0.16] }
+      ],
+      "components": [
+        {
+          "id": "signal_repeater",
+          "name": "Trunk Signal Repeater",
+          "art_id": "comp_signal_repeater",
+          "repair_item": "part_relay",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.8,
+          "symptom": { "output_mult_failed": 0.0, "label": "Downstream CCTV & sensor blackout" }
+        }
+      ],
+      "sensor_outputs": ["signal_integrity", "link_state"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_water_pump": {
+      "id": "eq_def_water_pump",
+      "name": "Centrifugal Water Pump Skid",
+      "category": "life_support",
+      "owner_dept": "engineering",
+      "asset_id": "prop_water_pump_skid",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 10.0,
+      "water_role": "pump",
+      "rated_water_lpm": 48.0,
+      "heat_output_kw": 4.5,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, -0.10], "max_mw": 18.0 },
+        { "id": "water_out", "type": "water", "dir": "out", "local_pos": [0.40, 0.14], "max_lpm": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Pump Impeller Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.4,
+          "symptom": { "output_mult_failed": 0.25, "power_draw_mult_failed": 1.25, "label": "Pressure loss & steam leak" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Pump Drive Motor",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 16.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.0, "label": "Pump stalled" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Manifold Pressure Gauge",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.2,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Sensor pressure drift" }
+        }
+      ],
+      "sensor_outputs": ["water_pressure", "power_draw_mw"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_supply_rack": {
+      "id": "eq_def_supply_rack",
+      "name": "Spare Parts Supply Rack",
+      "category": "logistics",
+      "owner_dept": "engineering",
+      "asset_id": "prop_supply_rack",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "storage_slots": 24,
+      "ports": [
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.30] }
+      ],
+      "components": [
+        {
+          "id": "manifest_scanner",
+          "name": "Stock Manifest Scanner",
+          "art_id": "comp_tape_bus",
+          "repair_item": "part_relay",
+          "repair_s": 6.0,
+          "wear_per_cycle": 0.8,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Unverified warehouse tally" }
+        }
+      ],
+      "sensor_outputs": ["stock_count"],
+      "fx_profile": "none"
+    },
+    "eq_def_maint_workbench": {
+      "id": "eq_def_maint_workbench",
+      "name": "Engineering Diagnostic Bench",
+      "category": "maintenance",
+      "owner_dept": "engineering",
+      "asset_id": "prop_maint_workbench",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 3.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, 0.10], "max_mw": 10.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.40, -0.18] }
+      ],
+      "components": [
+        {
+          "id": "scope_unit",
+          "name": "Diagnostic Oscilloscope",
+          "art_id": "comp_signal_repeater",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 0.5, "label": "Slower fault diagnosis" }
+        }
+      ],
+      "sensor_outputs": ["bench_power"],
+      "fx_profile": "electrical_panel"
+    },
+    "eq_def_cctv_node": {
+      "id": "eq_def_cctv_node",
+      "name": "Armored CCTV Camera Node",
+      "category": "surveillance",
+      "owner_dept": "it",
+      "asset_id": "prop_cctv_camera_node",
+      "footprint_tiles": [1, 1],
+      "anchor": "wall_mount",
+      "interaction_hitbox_px": [64, 64],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "data_role": "leaf",
+      "ports": [
+        { "id": "data_in", "type": "data", "dir": "in", "local_pos": [-0.36, 0.0] }
+      ],
+      "components": [
+        {
+          "id": "optic_feed",
+          "name": "Optic Sensor Tube",
+          "art_id": "comp_signal_repeater",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 0.0, "label": "Room CCTV blind spot" }
+        }
+      ],
+      "sensor_outputs": ["cctv_live"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_cold_reserve_scrubber": {
+      "id": "eq_def_cold_reserve_scrubber",
+      "name": "Cryo-Reserve Atmospheric Scrubber",
+      "category": "life_support",
+      "owner_dept": "engineering",
+      "asset_id": "prop_reserve_scrubber",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 12.0,
+      "air_scrub_output": 48.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.38, 0.14], "max_mw": 22.0 },
+        { "id": "air_out", "type": "air", "dir": "out", "local_pos": [0.0, -0.44] },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.22] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Cryo Blower Bearing Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 14.0,
+          "wear_per_cycle": 3.4,
+          "symptom": { "output_mult_failed": 0.25, "power_draw_mult_failed": 1.30, "label": "Cryo-condenser choke (25%) & +30% overload draw" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Condenser Drive Winding",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 18.0,
+          "wear_per_cycle": 1.5,
+          "symptom": { "output_mult_failed": 0.0, "power_draw_mult_failed": 0.15, "label": "Stalled cryo compressor" }
+        },
+        {
+          "id": "air_sensor",
+          "name": "Cryo Intake Pressure Gauge",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.1,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "False frost-block alarm" }
+        }
+      ],
+      "sensor_outputs": ["airflow_pct", "power_draw_mw", "vibration_wear"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_aux_capacitor_bank": {
+      "id": "eq_def_aux_capacitor_bank",
+      "name": "Auxiliary Flywheel-Capacitor Bank",
+      "category": "power_gen",
+      "owner_dept": "engineering",
+      "asset_id": "prop_aux_capacitor_bank",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "generator",
+      "rated_supply_mw": 22.0,
+      "power_demand_mw": 0.0,
+      "ports": [
+        { "id": "pwr_out", "type": "power", "dir": "out", "local_pos": [0.40, -0.10], "max_mw": 30.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [-0.36, -0.26] }
+      ],
+      "components": [
+        {
+          "id": "power_contactor",
+          "name": "Discharge Bus Contactor",
+          "art_id": "comp_power_contactor",
+          "repair_item": "part_relay",
+          "repair_s": 12.0,
+          "wear_per_cycle": 1.8,
+          "symptom": { "output_mult_failed": 0.0, "open_circuit": true, "label": "Reserve bus contactor arc & drop" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Flywheel Stator Coil",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 16.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.45, "power_draw_mult_failed": 1.0, "label": "Reserve output sag & winding heat" }
+        }
+      ],
+      "sensor_outputs": ["output_mw", "reserve_charge"],
+      "fx_profile": "heavy_generator"
+    },
+    "eq_def_water_cistern": {
+      "id": "eq_def_water_cistern",
+      "name": "Pressurized Reserve Water Cistern",
+      "category": "water_infra",
+      "owner_dept": "engineering",
+      "asset_id": "prop_pressure_cistern",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "water_role": "cistern",
+      "cistern_capacity_l": 400.0,
+      "cistern_max_discharge_lpm": 36.0,
+      "ports": [
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.42, 0.12], "max_lpm": 60.0 },
+        { "id": "water_out", "type": "water", "dir": "out", "local_pos": [0.42, 0.12], "max_lpm": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.20] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Cistern Hatch Gasket",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 12.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.60, "water_leak": true, "label": "Cistern flange weep & pressure bleed" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Cistern Level Gauge",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Erratic cistern level gauge" }
+        }
+      ],
+      "sensor_outputs": ["water_level", "water_pressure"],
+      "fx_profile": "none"
+    },
+    "eq_def_water_valve": {
+      "id": "eq_def_water_valve",
+      "name": "Water Isolation Valve Manifold",
+      "category": "water_infra",
+      "owner_dept": "engineering",
+      "asset_id": "prop_manifold_valve",
+      "footprint_tiles": [2, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [128, 128],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "water_role": "valve",
+      "ports": [
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.40, 0.0], "max_lpm": 60.0 },
+        { "id": "water_out", "type": "water", "dir": "out", "local_pos": [0.40, 0.0], "max_lpm": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.34, -0.24] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Valve Packing Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.4,
+          "symptom": { "output_mult_failed": 0.70, "water_leak": true, "label": "Manifold stem leak" }
+        }
+      ],
+      "sensor_outputs": ["valve_state", "water_pressure"],
+      "fx_profile": "none"
+    },
+    "eq_def_water_filter": {
+      "id": "eq_def_water_filter",
+      "name": "Dual-Stage Water Filtration Bank",
+      "category": "water_infra",
+      "owner_dept": "engineering",
+      "asset_id": "prop_water_filter_bank",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 4.0,
+      "water_role": "filter",
+      "water_demand_lpm": 2.0,
+      "heat_output_kw": 2.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.36, 0.34], "max_mw": 10.0 },
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.42, -0.10], "max_lpm": 60.0 },
+        { "id": "water_out", "type": "water", "dir": "out", "local_pos": [0.42, -0.10], "max_lpm": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.32] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Clarifier Membrane Cartridge",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 12.0,
+          "wear_per_cycle": 2.6,
+          "symptom": { "output_mult_failed": 0.35, "label": "Fouled filter membrane — water purity drop" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Purity Optical Gauge",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.1,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "False turbidity reading" }
+        }
+      ],
+      "sensor_outputs": ["water_purity", "water_pressure"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_coolant_chiller": {
+      "id": "eq_def_coolant_chiller",
+      "name": "Thermal Coolant Chiller Skid",
+      "category": "thermal",
+      "owner_dept": "engineering",
+      "asset_id": "prop_coolant_unit",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 5.0,
+      "water_role": "consumer",
+      "water_demand_lpm": 8.0,
+      "cooling_kw": 22.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.38, 0.10], "max_mw": 12.0 },
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.38, -0.16], "max_lpm": 24.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.22] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Coolant Loop Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 12.0,
+          "wear_per_cycle": 2.2,
+          "symptom": { "output_mult_failed": 0.30, "water_leak": true, "label": "Coolant leak & loss of bay chilling" }
+        },
+        {
+          "id": "motor_winding",
+          "name": "Chiller Compressor Coil",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 16.0,
+          "wear_per_cycle": 1.4,
+          "symptom": { "output_mult_failed": 0.0, "label": "Compressor stalled — room heating up" }
+        }
+      ],
+      "sensor_outputs": ["cooling_kw", "bay_temp_c"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_heat_exchanger": {
+      "id": "eq_def_heat_exchanger",
+      "name": "Thermal Heat Exchanger Tower",
+      "category": "thermal",
+      "owner_dept": "engineering",
+      "asset_id": "prop_heat_exchanger",
+      "footprint_tiles": [3, 3],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 192],
+      "power_role": "consumer",
+      "power_demand_mw": 4.0,
+      "water_role": "consumer",
+      "water_demand_lpm": 6.0,
+      "cooling_kw": 26.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.36, 0.32], "max_mw": 10.0 },
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.38, -0.22], "max_lpm": 24.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.22] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Radiator Header Gasket",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 12.0,
+          "wear_per_cycle": 2.0,
+          "symptom": { "output_mult_failed": 0.35, "water_leak": true, "label": "Radiator weep & reduced cooling" }
+        },
+        {
+          "id": "pressure_sensor",
+          "name": "Thermal Probe Gauge",
+          "art_id": "comp_pressure_sensor",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 1.0, "sensor_corrupt": true, "label": "Thermal sensor drift" }
+        }
+      ],
+      "sensor_outputs": ["cooling_kw", "bay_temp_c"],
+      "fx_profile": "mechanical_scrubber"
+    },
+    "eq_def_steam_manifold": {
+      "id": "eq_def_steam_manifold",
+      "name": "Thermal & Pressure Bleed Manifold",
+      "category": "water_infra",
+      "owner_dept": "engineering",
+      "asset_id": "prop_steam_vent_manifold",
+      "footprint_tiles": [2, 2],
+      "anchor": "wall_mount",
+      "interaction_hitbox_px": [128, 128],
+      "power_role": "none",
+      "power_demand_mw": 0.0,
+      "water_role": "valve",
+      "cooling_kw": 8.0,
+      "ports": [
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.40, 0.0], "max_lpm": 60.0 },
+        { "id": "water_out", "type": "water", "dir": "out", "local_pos": [0.40, 0.0], "max_lpm": 60.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.30] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Twin Wheel Packing Seal",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.5,
+          "symptom": { "output_mult_failed": 0.65, "water_leak": true, "label": "Bleed manifold steam leak" }
+        }
+      ],
+      "sensor_outputs": ["valve_state", "bay_temp_c"],
+      "fx_profile": "none"
+    },
+    "eq_def_parts_lathe": {
+      "id": "eq_def_parts_lathe",
+      "name": "Parts Fabrication Lathe & Press",
+      "category": "logistics",
+      "owner_dept": "quartermaster",
+      "asset_id": "prop_parts_lathe",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 3.0,
+      "heat_output_kw": 6.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.40, 0.16], "max_mw": 10.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.18] }
+      ],
+      "components": [
+        {
+          "id": "motor_winding",
+          "name": "Lathe Spindle Motor",
+          "art_id": "comp_motor_winding",
+          "repair_item": "part_coil",
+          "repair_s": 14.0,
+          "wear_per_cycle": 1.4,
+          "symptom": { "output_mult_failed": 0.0, "label": "Fabrication lathe stalled" }
+        }
+      ],
+      "sensor_outputs": ["craft_active"],
+      "fx_profile": "electrical_panel"
+    },
+    "eq_def_cargo_dispatch": {
+      "id": "eq_def_cargo_dispatch",
+      "name": "Quartermaster Cargo Dispatch Console",
+      "category": "logistics",
+      "owner_dept": "quartermaster",
+      "asset_id": "prop_cargo_dispatch_desk",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 1.5,
+      "heat_output_kw": 1.5,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.36, 0.24], "max_mw": 6.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.36, -0.20] }
+      ],
+      "components": [
+        {
+          "id": "tape_bus",
+          "name": "Manifest Pneumatic Relay",
+          "art_id": "comp_tape_bus",
+          "repair_item": "part_relay",
+          "repair_s": 8.0,
+          "wear_per_cycle": 1.0,
+          "symptom": { "output_mult_failed": 0.5, "label": "Delayed manifest relay" }
+        }
+      ],
+      "sensor_outputs": ["stock_count", "active_hauls"],
+      "fx_profile": "it_terminal"
+    },
+    "eq_def_ration_station": {
+      "id": "eq_def_ration_station",
+      "name": "Potable Water & Ration Bottling Station",
+      "category": "logistics",
+      "owner_dept": "quartermaster",
+      "asset_id": "prop_ration_dispenser",
+      "footprint_tiles": [3, 2],
+      "anchor": "floor_center",
+      "interaction_hitbox_px": [192, 128],
+      "power_role": "consumer",
+      "power_demand_mw": 2.0,
+      "water_role": "consumer",
+      "water_demand_lpm": 10.0,
+      "ports": [
+        { "id": "pwr_in", "type": "power", "dir": "in", "local_pos": [-0.38, 0.20], "max_mw": 8.0 },
+        { "id": "water_in", "type": "water", "dir": "in", "local_pos": [-0.38, -0.22], "max_lpm": 24.0 },
+        { "id": "data_tap", "type": "data", "dir": "in", "local_pos": [0.38, -0.22] }
+      ],
+      "components": [
+        {
+          "id": "impeller_seal",
+          "name": "Dispenser Manifold Valve",
+          "art_id": "comp_impeller_seal",
+          "repair_item": "part_seal",
+          "repair_s": 10.0,
+          "wear_per_cycle": 1.6,
+          "symptom": { "output_mult_failed": 0.35, "water_leak": true, "label": "Bottling nozzle leak" }
+        }
+      ],
+      "sensor_outputs": ["water_pressure", "ration_output"],
+      "fx_profile": "none"
+    }
+  }
+}

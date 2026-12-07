@@ -1,0 +1,297 @@
+{
+  "version": "0.1.0",
+  "opening_prompt_title": "HEAD OF IT — FIRST WATCH BRIEF: L06 WATER PUMP",
+  "opening_prompt_body": "You run SILO-09's cables, cameras, and official logs. Chief Engineer Vance is holding one [b][color=#F2B449]8.0 Spare-Parts[/color][/b] shipment while [b][color=#FF4D4A]L06 CCTV is offline[/color][/b] (dead trunk relay). Open [b][color=#4BC8D6]Ticket Desk [T][/color][/b] to check sensor drift, camera/badge logs, or Deep rumor word before you decide what departments learn.",
+  "contested_parts_shipment": {
+    "id": "contested_parts_shipment",
+    "title": "TICKET #01 — CONTESTED SPARE-PARTS SHIPMENT",
+    "room_id": "l06_water_reservoir_tanks",
+    "competing_room_id": "l09_main_generator_cavern",
+    "initial_pump_wear": 66.0,
+    "initial_cctv_online": false,
+    "shipment_parts_value": 8.0,
+    "deadline_cycles": 1.65,
+    "hold_extension_cycles": 0.55,
+    "hold_extension_compute": 4.0,
+    "alter_fallout_delay_cycles": 0.55,
+    "expire_fallout_delay_cycles": 0.45,
+    "cctv_repair_compute": 10.0,
+    "informant_query_compute": 8.0,
+    "stakeholders": {
+      "engineering": "Engineering (Vance): Holding 8.0 staged Parts; needs verified L06 wear before diverting from L09.",
+      "deep_labor": "Deep Labor (Korv): Watching pump logs for ration cuts; unbuffered warnings spark panic.",
+      "council": "Council (Mayor Thorne): Wants a calm Crown shift; pressuring IT to buffer bad news."
+    },
+    "channels": {
+      "sensor": "SENSOR TELEMETRY (NOISY): Pressure trend -12%, but gauges carry ~±18% drift — not proof for Vance.",
+      "camera_badges_offline": "CCTV & BADGE LOGS (OFFLINE): Dark camera blinds piston wear & crew door swipes. Repair (10C) or post an Informant in L06.",
+      "camera_badges_verified": "CCTV & BADGE LOGS (VERIFIED): Confirms 66%+ L06 piston wear; badge logs show Vance's crew visited 4 cycles ago.",
+      "informant_unverified": "DEEP WORD / INFORMANTS (UNCHECKED): Ask Deep contacts why shifts slowed (8C, or 0C w/ Deep Informant) to halve Labor backlash.",
+      "informant_verified": "DEEP WORD (VERIFIED): Deep stewards warned of water cuts — Honest filing Labor backlash cut >50%."
+    },
+    "honest": {
+      "compute_cost": 10.0,
+      "target_wear_drop": 34.0,
+      "eng_loyalty": 14.0,
+      "eng_susp": -10.0,
+      "global_susp": -4.0,
+      "council_loyalty": -12.0,
+      "council_susp": 8.0,
+      "deep_grievance_shock": 9.0,
+      "deep_grievance_buffered": 4.0,
+      "deep_labor_loyalty": -6.0,
+      "deep_labor_loyalty_buffered": -2.0,
+      "eng_directive": "Verified IT's L06 pump reading — diverted staged Parts to Water Reservoir (-34% wear).",
+      "council_directive": "Irritated by IT's unbuffered water disclosure — managing Crown ration chatter.",
+      "labor_directive": "Reacting to verified L06 pump shortfall — stewards pressing over possible water cuts."
+    },
+    "alter": {
+      "compute_cost": 8.0,
+      "competing_wear_drop": 26.0,
+      "repair_hold_cycles": 1.4,
+      "council_loyalty": 12.0,
+      "council_susp": -6.0,
+      "immediate_susp": 3.5,
+      "l06_wear_surge": 14.0,
+      "water_drop": 14.0,
+      "eng_loyalty": -16.0,
+      "eng_susp": 14.0,
+      "fallout_susp": 4.5,
+      "immediate_eng_directive": "Read IT's 'nominal' L06 report — sending the 8.0 Parts to L09 Main Generator instead.",
+      "immediate_council_directive": "Relieved by IT's smooth L06 filing — Crown & public calm preserved for this shift.",
+      "immediate_labor_directive": "Saw 'nominal' water telemetry — holding off ration protests for now.",
+      "fallout_eng_directive": "L06 reservoir buckled despite IT's 'nominal' sign-off! Auditing IT's Ticket #01 signature.",
+      "fallout_labor_directive": "Water pressure crashed right after a 'nominal' report — crews demand to know who doctored the logs.",
+      "vault_hook": "Your falsified IT signature is now permanently logged. Open VAULT [V] and decrypt Layer 1 (Telemetry Spoofing / Comms Wiretap) to deflect Vance's audit."
+    },
+    "expire": {
+      "competing_wear_drop": 22.0,
+      "repair_hold_cycles": 1.0,
+      "l06_wear_surge": 10.0,
+      "water_drop": 10.0,
+      "eng_loyalty": -10.0,
+      "eng_susp": 8.0,
+      "council_loyalty": -8.0,
+      "council_susp": 6.0,
+      "fallout_susp": 3.0,
+      "eng_directive": "IT missed the shipment cutoff — defaulted staged Parts to L09 while L06 deteriorated.",
+      "council_directive": "Cited IT inaction after deadline expired amid spreading Deep water rumors.",
+      "labor_directive": "Angry over stalled IT diagnostics as water pressure dropped across Lower tiers."
+    }
+  },
+  "recurring_cadence_cycles": 2.6,
+  "neglect_front_threshold": 2,
+  "neglect_suspicion_per_cycle": 1.6,
+  "neglect_unrest_per_cycle": 1.4,
+  "counter_espionage": {
+    "audit_suspicion_threshold": 50.0,
+    "falsified_audit_suspicion_threshold": 32.0,
+    "audit_probe_cooldown_cycles": 3.0,
+    "audit_probe_deadline_cycles": 1.5,
+    "scrub_compute": 16.0,
+    "scrub_suspicion": 3.5,
+    "deflect_compute": 14.0,
+    "deflect_loyalty_hit": -12.0,
+    "deflect_suspicion": 2.0,
+    "admit_suspicion": 9.0,
+    "admit_loyalty_hit": -12.0,
+    "canary_wiretap_suspicion_threshold": 55.0,
+    "canary_risk_per_cycle": 0.65,
+    "canary_trip_suspicion": 8.5,
+    "cancel_wiretap_compute": 2.0
+  },
+  "recurring_tickets": [
+    {
+      "id": "badge_ration_sync",
+      "title": "TICKET #02 — SHIFT BADGE & RATION TERMINAL SYNC",
+      "room_id": "l07_deep_mess_hall",
+      "primary_dept": "deep_labor",
+      "secondary_dept": "medical",
+      "deadline_cycles": 1.8,
+      "fallout_delay_cycles": 0.55,
+      "stakeholders": {
+        "engineering": "Deep Labor (Korv): Ration scanners are desynced — needs shift badges verified cleanly.",
+        "deep_labor": "Medical (Dr. Lin): Clinic recovery rations depend on accurate Deep Mess shift counts.",
+        "council": "Council (Mayor Thorne): Fears honest calibration will expose a Crown/Deep ration discrepancy."
+      },
+      "channels": {
+        "sensor": "TERMINAL TELEMETRY: Mess hall queue errors rising (-10% throughput); badge sync vs. supply pinch uncertain.",
+        "camera_badges_verified": "CCTV & BADGE LOGS (VERIFIED): 38 Deep shifts logged legitimately; scanner firmware lagged 1 Cycle.",
+        "informant_verified": "DEEP WORD (VERIFIED): Workers only want steady mess access — pre-briefing stewards calms backlash."
+      },
+      "honest": {
+        "compute_cost": 10.0,
+        "global_susp": -2.0,
+        "head_deltas": {"medical": [10.0, -4.0], "deep_labor": [10.0, -4.0], "council": [-8.0, 4.0]},
+        "grievance_stratum": 0,
+        "grievance_delta": 3.0,
+        "parts_note": "Restored accurate mess & clinic badge sync across L07 Mess Hall.",
+        "service_note": "Clinic & Deep Mess throughput stabilized; accurate ledger exposed pinch to Council.",
+        "trust_note": "Medical +10 & Deep Labor +10 Loyalty; Council -8 Loyalty (Crown grievance +3).",
+        "directives": {
+          "medical": "Synced clinic triage & mess counts accurately (+10 Medical Loyalty).",
+          "deep_labor": "Workers cleared the ration queue smoothly after honest badge fix.",
+          "council": "Irritated that synced ledgers exposed Crown ration buffer tightening."
+        }
+      },
+      "alter": {
+        "compute_cost": 8.0,
+        "immediate_susp": 2.5,
+        "immediate_head_deltas": {"council": [10.0, -4.0]},
+        "fallout_susp": 3.5,
+        "fallout_head_deltas": {"deep_labor": [-12.0, 8.0]},
+        "fallout_grievance_stratum": 2,
+        "fallout_grievance_delta": 8.0,
+        "parts_note": "Routed badge priority toward Crown ledgers to keep Council calm.",
+        "service_note": "Deep Mess scanners quietly shorted lower-tier shifts — delayed grievance +8%.",
+        "trust_note": "Council +10 Loyalty now; Deep Labor -12 Loyalty & +8 Suspicion after audit.",
+        "vault_hook": "Your falsified ration-sync signature is logged. Open VAULT [V] or clear Audit Probes on DESK [T].",
+        "directives": {
+          "council": "Quietly pleased that Crown meal allocations passed without noise.",
+          "deep_labor": "Shift crews caught the altered mess counts — demanding IT badge audits!"
+        }
+      },
+      "expire": {
+        "fallout_susp": 2.0,
+        "head_deltas": {"medical": [-9.0, 6.0], "deep_labor": [-10.0, 8.0]},
+        "grievance_stratum": 2,
+        "grievance_delta": 10.0,
+        "neglect_dept": "deep_labor",
+        "parts_note": "Ticket left unfiled — badge terminals locked out Deep Mess & Clinic queues.",
+        "service_note": "Workers queued behind dead scanners (+10% Deep grievance); Medical/Labor front opened.",
+        "trust_note": "Medical -9 & Deep Labor -10 Loyalty (+Multi-Front Neglect pressure).",
+        "directives": {
+          "medical": "Clinic triage & mess badges stalled waiting on IT — citing negligence.",
+          "deep_labor": "Opened neglect complaint after mess terminals locked out shift crews."
+        }
+      }
+    },
+    {
+      "id": "council_compliance_audit",
+      "title": "TICKET #03 — COUNCIL & SECURITY SPINE AUDIT FILING",
+      "room_id": "l01_council_gallery",
+      "primary_dept": "council",
+      "secondary_dept": "security",
+      "deadline_cycles": 1.8,
+      "fallout_delay_cycles": 0.55,
+      "stakeholders": {
+        "engineering": "Council (Mayor Thorne): Requests IT's signed Spine power & wear compliance ledger.",
+        "deep_labor": "Security (Graves): Cross-checking Core signatures against reported maintenance delays.",
+        "council": "Engineering (Vance): Warns any unbuffered wear metrics above 55% will spark Council scrutiny."
+      },
+      "channels": {
+        "sensor": "AUDIT LEDGER CHECK: Scheduled quarterly compliance export ready for IT Director sign-off.",
+        "camera_badges_verified": "CCTV & BADGE LOGS (VERIFIED): Confirms Spine patrol schedules and terminal uptime cleanly.",
+        "informant_verified": "DEEP WORD (VERIFIED): Security analysts are specifically checking IT signatures for mismatches."
+      },
+      "honest": {
+        "compute_cost": 10.0,
+        "global_susp": -5.0,
+        "head_deltas": {"council": [10.0, -8.0], "security": [8.0, -6.0], "engineering": [-8.0, 4.0]},
+        "unrest_delta": 4.0,
+        "parts_note": "Exported unedited Spine maintenance & power ledger under IT cover.",
+        "service_note": "Clean audit earned strong Council & Security cover (-5 Susp); exposed Engineering wear.",
+        "trust_note": "Council +10 & Security +8 Loyalty (-5 global Susp); Engineering -8 Loyalty (+4 Unrest).",
+        "directives": {
+          "council": "Approved IT's transparent quarterly compliance filing.",
+          "security": "Audit checklist clean — standing down routine IT terminal sweeps.",
+          "engineering": "Stung that IT's raw filing flagged workshop backlogs to the Council."
+        }
+      },
+      "alter": {
+        "compute_cost": 8.0,
+        "immediate_susp": 4.5,
+        "immediate_head_deltas": {"engineering": [8.0, -4.0]},
+        "unrest_delta": -4.0,
+        "fallout_susp": 4.0,
+        "fallout_head_deltas": {"security": [-12.0, 12.0], "council": [-6.0, 6.0]},
+        "parts_note": "Smoothed maintenance backlog lines to shield Engineering & calm Unrest (-4%).",
+        "service_note": "Compliance report passed shift review — leaves falsified IT signature exposed to Graves.",
+        "trust_note": "Engineering +8 now & -4 Unrest; Security -12 & Susp +12 once mismatch surfaces.",
+        "vault_hook": "Chief Graves may launch a Signature Audit Probe — prepare SCRUB or DEFLECT countermeasures.",
+        "directives": {
+          "engineering": "Appreciates the breathing room on wear numbers for this cycle.",
+          "security": "Graves spotted anomalies in IT's quarterly compliance export!"
+        }
+      },
+      "expire": {
+        "fallout_susp": 5.0,
+        "head_deltas": {"council": [-10.0, 8.0], "security": [-10.0, 10.0]},
+        "neglect_dept": "council",
+        "parts_note": "Quarterly IT compliance report missed deadline completely.",
+        "service_note": "Council & Security opened a formal Oversight Neglect front (+5 global Susp).",
+        "trust_note": "Council -10 & Security -10 Loyalty (+Multi-Front Neglect pressure).",
+        "directives": {
+          "council": "Formal Oversight Notice issued over unfiled IT compliance log.",
+          "security": "Monitoring IT Core traffic due to missed statutory audit filing."
+        }
+      }
+    },
+    {
+      "id": "pump_sensor_recal",
+      "title": "TICKET #04 — L08 AIR SCRUBBER SENSOR CALIBRATION",
+      "room_id": "l08_air_scrubbers",
+      "primary_dept": "engineering",
+      "secondary_dept": "deep_labor",
+      "deadline_cycles": 1.8,
+      "fallout_delay_cycles": 0.55,
+      "stakeholders": {
+        "engineering": "Engineering (Vance): Scrubber flow gauges are oscillating; needs IT calibration before servicing.",
+        "deep_labor": "Deep Labor (Korv): Hates sudden purge-vent noise on sleeping shifts in L07–L08 dorms.",
+        "council": "Medical (Dr. Lin): Needs clean scrubber uptime across lower living tiers."
+      },
+      "channels": {
+        "sensor": "SCRUBBER SENSOR DRIFT: CO2 intake reading +/-15% erratic across L08 filter banks.",
+        "camera_badges_verified": "CCTV & BADGE LOGS (VERIFIED): L08 filter drums clogged; crew ready as soon as IT clears lock.",
+        "informant_verified": "DEEP WORD (VERIFIED): Dorm shifts will tolerate venting if warned cleanly."
+      },
+      "honest": {
+        "compute_cost": 10.0,
+        "global_susp": -3.0,
+        "wear_room_id": "l08_air_scrubbers",
+        "wear_drop": 24.0,
+        "head_deltas": {"engineering": [10.0, -6.0], "deep_labor": [-5.0, 2.0]},
+        "grievance_stratum": 2,
+        "grievance_delta": 4.0,
+        "parts_note": "Calibrated L08 Air Scrubbers cleanly — Engineering serviced filter banks (-24% wear).",
+        "service_note": "Air filtration restored across Deep decks; brief purge cycle bumped Deep grievance +4%.",
+        "trust_note": "Engineering +10 Loyalty (-3 Susp); Deep Labor -5 Loyalty from shift disruption.",
+        "directives": {
+          "engineering": "L08 Air Scrubbers recalibrated & serviced (-24% wear).",
+          "deep_labor": "Workers grumbled over sudden purge-vent noise in L08 dorms."
+        }
+      },
+      "alter": {
+        "compute_cost": 8.0,
+        "immediate_susp": 3.0,
+        "immediate_head_deltas": {"deep_labor": [6.0, -2.0]},
+        "wear_room_id": "l08_air_scrubbers",
+        "fallout_wear_surge": 12.0,
+        "fallout_susp": 4.0,
+        "fallout_head_deltas": {"engineering": [-12.0, 10.0]},
+        "parts_note": "Clamped noisy scrubber graphs so Deep shifts stayed undisturbed (+6 Labor Loyalty).",
+        "service_note": "Engineering skipped L08 servicing — scrubber wear spiked +12% under falsified log!",
+        "trust_note": "Deep Labor +6 now; Engineering -12 & +10 Suspicion when clogged drums stalled.",
+        "vault_hook": "Altered scrubber calibration left IT's signature — monitor Audit Probes in DESK [T].",
+        "directives": {
+          "deep_labor": "Appreciated quiet shift cycle without purge alarms.",
+          "engineering": "Discovered clogged L08 drums behind 'green' IT telemetry!"
+        }
+      },
+      "expire": {
+        "wear_room_id": "l08_air_scrubbers",
+        "fallout_wear_surge": 12.0,
+        "fallout_susp": 2.5,
+        "head_deltas": {"engineering": [-9.0, 6.0], "medical": [-6.0, 4.0]},
+        "neglect_dept": "engineering",
+        "parts_note": "Ignored L08 Air Scrubber calibration ticket past deadline.",
+        "service_note": "Engineering flew blind — scrubber wear jumped +12%, opening Engineering neglect front.",
+        "trust_note": "Engineering -9 & Medical -6 Loyalty (+Multi-Front Neglect pressure).",
+        "directives": {
+          "engineering": "Scrubber diagnostics left broken — opening Engineering neglect complaint.",
+          "medical": "Concerned about declining Deep air quality from uncalibrated scrubbers."
+        }
+      }
+    }
+  ]
+}
