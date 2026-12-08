@@ -54,6 +54,7 @@ var _overview_zoom: float = 0.25
 var _ui_layer: CanvasLayer
 var _cutaway_hud: CutawayHudOverlay
 var _top_bar: PanelContainer
+var _top_hbox: HBoxContainer
 var _scenario_badge_lbl: Label
 var _role_badge_lbl: Label
 var _vitals_lbl: Label
@@ -68,8 +69,10 @@ var _guide_body_lbl: Label # Compat alias for V3-4 UAT
 var _guide_focus_btn: Button # Compat alias for V3-4 UAT
 var _discovered_scenarios: Array[String] = []
 var _menu_btn: Button
-var _level_rail: VBoxContainer
+var _level_rail: GridContainer
 var _lens_panel: PanelContainer
+var _lens_flow: HFlowContainer
+var _fit_btn: Button
 var _role_panel: RoleSlicePanel
 var _workbench_modal: EquipmentWorkbenchModal
 var _tutorial_overlay: TutorialOverlay
@@ -371,12 +374,26 @@ func close_pause_menu() -> void:
 		_pause_menu.close_menu(world_state)
 
 
+func _get_drawer_width(vp_x: float = 0.0) -> float:
+	if vp_x < 10.0:
+		vp_x = get_viewport_rect().size.x if is_inside_tree() else 1600.0
+	if vp_x < 10.0:
+		vp_x = 1600.0
+	if not SiloUITheme.touch_mode and vp_x >= 1480.0:
+		return 450.0
+	return clampf(vp_x * 0.35, 360.0, 420.0)
+
+
+func _get_active_drawer_width(vp_x: float = 0.0) -> float:
+	return _get_drawer_width(vp_x) if (_role_panel != null and _role_panel.visible) else 0.0
+
+
 func focus_room(room_id: String) -> void:
 	if room_id.is_empty() or not _room_rect_map.has(room_id) or _camera == null:
 		return
 	var r: Rect2 = _room_rect_map[room_id]
 	var target_zoom := 0.56 if world_state.resolver.level_count >= 6 else 0.48
-	var offset_x := 220.0 / maxf(target_zoom, 0.25) if _role_panel.visible else 0.0
+	var offset_x := (_get_active_drawer_width() * 0.5) / maxf(target_zoom, 0.25)
 	_camera.fly_to(r.get_center() + Vector2(offset_x, 0.0), target_zoom)
 	if _cutaway_hud != null:
 		_cutaway_hud.pulse_target(r.get_center(), SiloUITheme.COL_INTEL)
@@ -390,7 +407,7 @@ func fly_to_level(lvl: int) -> void:
 	var sg := float(grid.get("slab_gap", 18.0))
 	var y_mid := float(lvl - 1) * (lh + sg) + lh * 0.5
 	var z := 0.34
-	var offset_x := 220.0 / z if _role_panel.visible else 0.0
+	var offset_x := (_get_active_drawer_width() * 0.5) / z
 	_camera.fly_to(Vector2(offset_x, y_mid), z)
 
 
@@ -411,7 +428,7 @@ func focus_haul_route(src_room_id: String, dst_room_id: String) -> void:
 	var y_mid := (mid_lvl - 1.0) * (lh + sg) + lh * 0.5
 	var span := maxf(1.0, absf(float(dst_lvl - src_lvl)) + 1.4)
 	var z := clampf(0.84 / span, 0.22, 0.36)
-	var offset_x := 220.0 / z if _role_panel.visible else 0.0
+	var offset_x := (_get_active_drawer_width() * 0.5) / z
 	_camera.fly_to(Vector2(offset_x, y_mid), z)
 	if _cutaway_hud != null:
 		_cutaway_hud.pulse_target(Vector2(0.0, y_mid), SiloUITheme.COL_AMBER_HDR)
@@ -610,9 +627,7 @@ func trace_signal_to(target_id: String) -> Dictionary:
 
 
 func _build_ui() -> void:
-	var is_mobile := OS.has_feature("mobile") or OS.has_feature("android")
-	if is_mobile:
-		SiloUITheme.touch_mode = true
+	SiloUITheme.apply_mobile_display_settings(self, _ambient_modulate, Color(0.58, 0.62, 0.68, 1.0))
 
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.name = "SliceUI"
@@ -641,24 +656,24 @@ func _build_ui() -> void:
 	_top_bar.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 0, 10, 6))
 	root.add_child(_top_bar)
 
-	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 10)
-	_top_bar.add_child(tb)
+	_top_hbox = HBoxContainer.new()
+	_top_hbox.add_theme_constant_override("separation", 6 if SiloUITheme.touch_mode else 10)
+	_top_bar.add_child(_top_hbox)
 
-	_menu_btn = SiloUITheme.make_btn("MENU [ESC]", SiloUITheme.COL_BORDER_STEEL, 36.0, SiloUITheme.FS_META, "Pause operations, Save/Load, switch Scenario or Role, or return to Title.")
+	_menu_btn = SiloUITheme.make_btn(SiloUITheme.label_for_input("MENU [ESC]", "MENU"), SiloUITheme.COL_BORDER_STEEL, 36.0, SiloUITheme.FS_META, "Pause operations, Save/Load, switch Scenario or Role, or return to Title.")
 	_menu_btn.pressed.connect(open_pause_menu)
-	tb.add_child(_menu_btn)
+	_top_hbox.add_child(_menu_btn)
 
 	_scenario_badge_lbl = Label.new()
 	_scenario_badge_lbl.text = "SILO-09"
 	_scenario_badge_lbl.add_theme_font_override("font", SiloUITheme.sans_bold())
 	_scenario_badge_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_CARD)
 	_scenario_badge_lbl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
-	tb.add_child(_scenario_badge_lbl)
+	_top_hbox.add_child(_scenario_badge_lbl)
 
 	var role_pill := PanelContainer.new()
 	role_pill.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_CARD, SiloUITheme.COL_AMBER_HDR, 1, 4, 10, 4))
-	tb.add_child(role_pill)
+	_top_hbox.add_child(role_pill)
 
 	_role_badge_lbl = Label.new()
 	_role_badge_lbl.text = "CHIEF ENGINEER"
@@ -669,41 +684,44 @@ func _build_ui() -> void:
 
 	var sp_l := Control.new()
 	sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb.add_child(sp_l)
+	_top_hbox.add_child(sp_l)
 
 	_vitals_lbl = Label.new()
 	_vitals_lbl.text = ""
 	_vitals_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
 	_vitals_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 	_vitals_lbl.add_theme_color_override("font_color", SiloUITheme.COL_PROSE)
-	tb.add_child(_vitals_lbl)
+	_top_hbox.add_child(_vitals_lbl)
 
 	var sp_r := Control.new()
-	sp_r.custom_minimum_size = Vector2(12.0, 0.0)
-	tb.add_child(sp_r)
+	sp_r.custom_minimum_size = Vector2(8.0 if SiloUITheme.touch_mode else 12.0, 0.0)
+	_top_hbox.add_child(sp_r)
 
 	_clock_lbl = Label.new()
 	_clock_lbl.text = "C01/30 · 1x"
 	_clock_lbl.add_theme_font_override("font", SiloUITheme.mono_bold())
 	_clock_lbl.add_theme_font_size_override("font_size", SiloUITheme.FS_META)
 	_clock_lbl.add_theme_color_override("font_color", SiloUITheme.COL_AMBER_HDR)
-	tb.add_child(_clock_lbl)
+	_top_hbox.add_child(_clock_lbl)
 
 	var b_pause := SiloUITheme.make_btn("||", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Pause / Resume (Space)")
 	b_pause.pressed.connect(func() -> void: _dispatch_cmd(WorldState.CMD_TOGGLE_PAUSE, {}))
-	tb.add_child(b_pause)
+	_top_hbox.add_child(b_pause)
 	_speed_btns["pause"] = b_pause
 
 	for sv_val in [1.0, 2.0, 4.0]:
 		var sv := float(sv_val)
 		var sb := SiloUITheme.make_btn("%dx" % int(sv), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META)
 		sb.pressed.connect(func() -> void: _dispatch_cmd(WorldState.CMD_SET_CLOCK_SPEED, {"speed": sv}))
-		tb.add_child(sb)
+		_top_hbox.add_child(sb)
 		_speed_btns[int(sv)] = sb
 
 	_drawer_toggle_btn = SiloUITheme.make_btn("CONSOLE", SiloUITheme.COL_INTEL, 36.0, SiloUITheme.FS_META, "Show or hide the department console drawer.")
-	_drawer_toggle_btn.pressed.connect(func() -> void: _role_panel.visible = not _role_panel.visible)
-	tb.add_child(_drawer_toggle_btn)
+	_drawer_toggle_btn.pressed.connect(func() -> void:
+		_role_panel.visible = not _role_panel.visible
+		_relayout_responsive()
+	)
+	_top_hbox.add_child(_drawer_toggle_btn)
 
 	# 2. Unified Compact Top-Left Directive Card (replaces BOTH old Objective Banner & bottom Hint Strip!)
 	_directive_card = DirectiveCard.new()
@@ -727,17 +745,19 @@ func _build_ui() -> void:
 	_guide_focus_btn = _directive_card._focus_btn
 	_discovered_scenarios = ScenarioSchema.list_scenario_paths(true)
 
-	# 3. Left Floor Jump Rail (shown automatically on multi-deck silos >= 6 levels)
-	_level_rail = VBoxContainer.new()
+	# 3. Left Floor Jump Rail (2-col compact in touch/short viewports so 48px touch buttons never hit Lens Bar!)
+	_level_rail = GridContainer.new()
+	_level_rail.columns = 2 if SiloUITheme.touch_mode else 1
 	_level_rail.anchor_left = 0.0
 	_level_rail.anchor_top = 0.0
 	_level_rail.offset_left = 10.0
-	_level_rail.offset_top = _top_bar.offset_bottom + 12.0
-	_level_rail.offset_right = 64.0
-	_level_rail.add_theme_constant_override("separation", 4)
+	_level_rail.offset_top = _top_bar.offset_bottom + 10.0
+	_level_rail.offset_right = 118.0 if SiloUITheme.touch_mode else 64.0
+	_level_rail.add_theme_constant_override("h_separation", 4)
+	_level_rail.add_theme_constant_override("v_separation", 4)
 	root.add_child(_level_rail)
 
-	# 4. Bottom Strategic Lens Bar (clean & unobstructed — ZERO tip strip stacked on top of it!)
+	# 4. Bottom Strategic Lens Bar (HFlowContainer wraps cleanly above bottom margin without overlapping Console!)
 	_lens_panel = PanelContainer.new()
 	_lens_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_lens_panel.offset_left = 14.0
@@ -747,30 +767,34 @@ func _build_ui() -> void:
 	_lens_panel.add_theme_stylebox_override("panel", SiloUITheme.panel_style(SiloUITheme.COL_BG_DARK, SiloUITheme.COL_BORDER_STEEL, 1, 4, 8, 6))
 	root.add_child(_lens_panel)
 
-	var lh := HBoxContainer.new()
-	lh.add_theme_constant_override("separation", 6)
-	_lens_panel.add_child(lh)
+	_lens_flow = HFlowContainer.new()
+	_lens_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lens_flow.add_theme_constant_override("h_separation", 6)
+	_lens_flow.add_theme_constant_override("v_separation", 6)
+	_lens_panel.add_child(_lens_flow)
 	for spec in [
-		["normal", "F1 NORMAL", ""],
-		["power", "F2 POWER", "power"],
-		["air", "F3 AIR", "habitat"],
-		["water", "F4 WATER", "water"],
-		["data", "F5 DATA", "monitor"],
-		["heat", "F6 HEAT", "unrest"],
+		["normal", "F1 NORMAL", "NORMAL", ""],
+		["power", "F2 POWER", "POWER", "power"],
+		["air", "F3 AIR", "AIR", "habitat"],
+		["water", "F4 WATER", "WATER", "water"],
+		["data", "F5 DATA", "DATA", "monitor"],
+		["heat", "F6 HEAT", "HEAT", "unrest"],
 	]:
 		var lid := str(spec[0])
-		var lb := SiloUITheme.make_btn(str(spec[1]), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "", str(spec[2]))
+		var lb := SiloUITheme.make_btn(SiloUITheme.label_for_input(str(spec[1]), str(spec[2])), SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "", str(spec[3]))
+		lb.set_meta("desk_lbl", str(spec[1]))
+		lb.set_meta("touch_lbl", str(spec[2]))
 		lb.pressed.connect(func() -> void: _apply_lens(lid))
-		lh.add_child(lb)
+		_lens_flow.add_child(lb)
 		_lens_btns[lid] = lb
 
-	var b_fit := SiloUITheme.make_btn("FULL VIEW", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Zoom out to see the entire Silo cutaway.")
-	b_fit.pressed.connect(fly_to_overview)
-	lh.add_child(b_fit)
+	_fit_btn = SiloUITheme.make_btn("FULL VIEW", SiloUITheme.COL_BORDER_STEEL, 34.0, SiloUITheme.FS_META, "Zoom out to see the entire Silo cutaway.")
+	_fit_btn.pressed.connect(fly_to_overview)
+	_lens_flow.add_child(_fit_btn)
 
 	_hints_toggle_btn = SiloUITheme.make_btn("TIPS: ON", SiloUITheme.COL_INTEL, 34.0, SiloUITheme.FS_META, "Toggle or reset inline cutaway tips inside the Directive Card.")
 	_hints_toggle_btn.pressed.connect(_on_hints_toggle_pressed)
-	lh.add_child(_hints_toggle_btn)
+	_lens_flow.add_child(_hints_toggle_btn)
 
 	# 5. Right-Side Tabbed Role Console Drawer (OPS | SYSTEMS | LOG)
 	_role_panel = RoleSlicePanel.new()
@@ -778,7 +802,7 @@ func _build_ui() -> void:
 	_role_panel.anchor_right = 1.0
 	_role_panel.anchor_top = 0.0
 	_role_panel.anchor_bottom = 1.0
-	_role_panel.offset_left = -450.0
+	_role_panel.offset_left = -_get_drawer_width()
 	_role_panel.offset_top = _top_bar.offset_bottom
 	_role_panel.setup()
 	_role_panel.command_requested.connect(_dispatch_cmd)
@@ -786,7 +810,10 @@ func _build_ui() -> void:
 	_role_panel.trace_signal_requested.connect(func(tid: String) -> void: trace_signal_to(tid))
 	_role_panel.focus_room_requested.connect(focus_room)
 	_role_panel.focus_haul_route_requested.connect(focus_haul_route)
-	_role_panel.close_drawer_requested.connect(func() -> void: _role_panel.visible = false)
+	_role_panel.close_drawer_requested.connect(func() -> void:
+		_role_panel.visible = false
+		_relayout_responsive()
+	)
 	root.add_child(_role_panel)
 
 	# 6. Centered Chief Engineer Equipment Cutaway Workbench Modal
@@ -798,6 +825,9 @@ func _build_ui() -> void:
 			_refresh_guide_banner()
 			_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
 	)
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_relayout_responsive):
+		get_viewport().size_changed.connect(_relayout_responsive)
+	call_deferred("_relayout_responsive")
 	root.add_child(_workbench_modal)
 
 	# 7. Interactive Teaching Tutorial Overlay & Live UI Spotlights (renders cleanly over Workbench without stealing clicks!)
@@ -874,6 +904,108 @@ func _build_ui() -> void:
 	root.add_child(_pause_menu)
 
 
+func apply_display_settings(p_touch: bool, p_ui_scale: float = -1.0) -> void:
+	SiloUITheme.touch_mode = p_touch or SiloUITheme.is_mobile_device()
+	SiloUITheme.apply_mobile_display_settings(self, _ambient_modulate, Color(0.58, 0.62, 0.68, 1.0), p_ui_scale)
+	if _directive_card != null:
+		_directive_card.apply_touch_metrics()
+	if _tutorial_overlay != null:
+		_tutorial_overlay.apply_touch_metrics()
+	if _role_panel != null and _role_panel._close_btn != null:
+		_role_panel._close_btn.custom_minimum_size.y = SiloUITheme.btn_h(30.0)
+	if world_state != null:
+		_rebuild_level_rail()
+		_refresh_guide_banner()
+		if _role_panel != null:
+			_role_panel.refresh(world_state, selected_eq_id, selected_room_id, true)
+	_relayout_responsive()
+
+
+func _relayout_responsive() -> void:
+	if _top_bar == null:
+		return
+	var vp := get_viewport_rect().size if is_inside_tree() else Vector2(1600.0, 900.0)
+	if vp.x < 10.0 or vp.y < 10.0:
+		vp = Vector2(1600.0, 900.0)
+	var drawer_w := _get_drawer_width(vp.x)
+	var active_drawer_w := _get_active_drawer_width(vp.x)
+	var compact_vp := SiloUITheme.touch_mode or vp.x < 1420.0 or vp.y < 760.0
+
+	_top_bar.offset_bottom = SiloUITheme.btn_h(52.0) + 10.0
+	if _top_hbox != null:
+		_top_hbox.add_theme_constant_override("separation", 6 if compact_vp else 10)
+	if _menu_btn != null:
+		_menu_btn.text = SiloUITheme.label_for_input("MENU [ESC]", "MENU")
+		_menu_btn.custom_minimum_size.y = SiloUITheme.btn_h(36.0)
+	if _drawer_toggle_btn != null:
+		_drawer_toggle_btn.custom_minimum_size.y = SiloUITheme.btn_h(36.0)
+	for sk in _speed_btns.keys():
+		var sb: Button = _speed_btns[sk]
+		if sb != null:
+			sb.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+			if sk is String and sk == "pause":
+				sb.tooltip_text = SiloUITheme.adapt_copy_for_input("Pause / Resume (Space)")
+
+	if _role_panel != null:
+		_role_panel.offset_left = -drawer_w
+		_role_panel.offset_top = _top_bar.offset_bottom
+		if _role_panel._close_btn != null:
+			_role_panel._close_btn.custom_minimum_size.y = SiloUITheme.btn_h(30.0)
+		for tid in _role_panel._tab_btns.keys():
+			(_role_panel._tab_btns[tid] as Button).custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+
+	var two_col_rail := SiloUITheme.touch_mode or vp.y < 760.0
+	if _level_rail != null:
+		_level_rail.columns = 2 if two_col_rail else 1
+		_level_rail.offset_top = _top_bar.offset_bottom + 10.0
+		_level_rail.offset_right = 118.0 if two_col_rail else 64.0
+		for child in _level_rail.get_children():
+			if child is Button:
+				var cb := child as Button
+				cb.custom_minimum_size = Vector2(52.0 if two_col_rail else 46.0, SiloUITheme.btn_h(30.0 if cb.text == "ALL" else 28.0))
+
+	var rail_open := _level_rail != null and _level_rail.visible
+	var left_edge := (128.0 if two_col_rail else 74.0) if rail_open else 14.0
+	var right_limit := vp.x - active_drawer_w - 14.0
+	if _directive_card != null:
+		_directive_card.offset_left = left_edge
+		_directive_card.offset_top = _top_bar.offset_bottom + 10.0
+		_directive_card.set_available_width(maxf(320.0, right_limit - left_edge))
+
+	for lid in _lens_btns.keys():
+		var lb: Button = _lens_btns[lid]
+		if lb != null:
+			lb.text = SiloUITheme.label_for_input(str(lb.get_meta("desk_lbl", lb.text)), str(lb.get_meta("touch_lbl", lb.text)))
+			lb.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+	if _fit_btn != null:
+		_fit_btn.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+	if _hints_toggle_btn != null:
+		_hints_toggle_btn.custom_minimum_size.y = SiloUITheme.btn_h(34.0)
+
+	if _lens_panel != null and _lens_flow != null:
+		var avail_lens_w := maxf(340.0, right_limit - 14.0)
+		var row1_w := 24.0
+		for child in _lens_flow.get_children():
+			if child is Control:
+				row1_w += (child as Control).get_combined_minimum_size().x + 6.0
+		var target_lens_w := minf(row1_w, avail_lens_w)
+		_lens_panel.offset_left = 14.0
+		_lens_panel.offset_bottom = -14.0
+		_lens_flow.custom_minimum_size.x = maxf(320.0, target_lens_w - 18.0)
+		_lens_panel.offset_right = _lens_panel.offset_left + target_lens_w
+		var l_h := maxf(SiloUITheme.btn_h(40.0) + 20.0, _lens_panel.get_combined_minimum_size().y + 12.0)
+		_lens_panel.offset_top = -l_h
+
+	if _workbench_modal != null:
+		_workbench_modal.fit_viewport(vp)
+	if _pause_menu != null:
+		_pause_menu.fit_viewport(vp)
+		if _pause_menu.scenario_picker != null:
+			_pause_menu.scenario_picker.fit_viewport(vp)
+	if _outcome_modal != null:
+		_outcome_modal.fit_viewport(vp)
+
+
 func _rebuild_level_rail() -> void:
 	if _level_rail == null or world_state == null:
 		return
@@ -882,10 +1014,8 @@ func _rebuild_level_rail() -> void:
 		c.queue_free()
 	var lvls := world_state.resolver.level_count
 	_level_rail.visible = lvls >= 6
-	if _directive_card != null:
-		_directive_card.offset_left = 74.0 if _level_rail.visible else 14.0
-		_directive_card.offset_right = 610.0 if _level_rail.visible else 550.0
 	if not _level_rail.visible:
+		_relayout_responsive()
 		return
 	var b_all := SiloUITheme.make_btn("ALL", SiloUITheme.COL_AMBER_HDR, 30.0, SiloUITheme.FS_META, "Overview of all %d levels." % lvls)
 	b_all.pressed.connect(fly_to_overview)
@@ -895,6 +1025,7 @@ func _rebuild_level_rail() -> void:
 		var bl := SiloUITheme.make_btn("L%02d" % lvl, SiloUITheme.COL_BORDER_STEEL, 28.0, SiloUITheme.FS_META, "Jump camera to Level %02d." % lvl)
 		bl.pressed.connect(func() -> void: fly_to_level(cap_l))
 		_level_rail.add_child(bl)
+	_relayout_responsive()
 
 
 func _refresh_guide_banner() -> void:
@@ -1023,10 +1154,10 @@ func _rebuild_cutaway(reset_camera: bool = false) -> void:
 		var vp := get_viewport_rect().size
 		if vp.x < 10.0 or vp.y < 10.0:
 			vp = Vector2(1600.0, 900.0)
-		var usable_w := maxf(vp.x - 460.0, 480.0)
+		var usable_w := maxf(vp.x - _get_active_drawer_width(vp.x) - 10.0, 480.0)
 		var usable_h := maxf(vp.y - 120.0, 360.0)
 		var z := clampf(minf(usable_w / maxf(_outer_rect.size.x, 1.0), usable_h / maxf(_outer_rect.size.y, 1.0)) * 0.94, 0.11, 0.55)
-		var center := _outer_rect.get_center() + Vector2(220.0 / maxf(z, 0.12), 0.0)
+		var center := _outer_rect.get_center() + Vector2((_get_active_drawer_width(vp.x) * 0.5) / maxf(z, 0.12), 0.0)
 		_overview_center = center
 		_overview_zoom = z
 		_camera.configure_bounds(_outer_rect, center, z)
@@ -1311,10 +1442,11 @@ func _refresh_visuals(delta: float) -> void:
 		var vp := get_viewport_rect().size
 		if vp.x < 10.0 or vp.y < 10.0:
 			vp = Vector2(1600.0, 900.0)
-		var left_x := 72.0 if (_level_rail != null and _level_rail.visible) else 14.0
-		var right_x := (vp.x - 456.0) if (_role_panel != null and _role_panel.visible) else (vp.x - 14.0)
+		var rail_cols_2 := _level_rail != null and _level_rail.columns >= 2
+		var left_x := (124.0 if rail_cols_2 else 72.0) if (_level_rail != null and _level_rail.visible) else 14.0
+		var right_x := vp.x - _get_active_drawer_width(vp.x) - 10.0
 		var top_y := (_top_bar.offset_bottom + 8.0) if _top_bar != null else 68.0
-		var bot_y := (vp.y - (SiloUITheme.btn_h(40.0) + 34.0))
+		var bot_y := (_lens_panel.position.y - 8.0) if (_lens_panel != null and _lens_panel.visible and _lens_panel.position.y > 100.0) else (vp.y - (SiloUITheme.btn_h(40.0) + 34.0))
 		var safe := Rect2(left_x, top_y, maxf(200.0, right_x - left_x), maxf(160.0, bot_y - top_y))
 		var blocking := (_workbench_modal != null and _workbench_modal.visible) or (_pause_menu != null and _pause_menu.visible) or (_outcome_modal != null and _outcome_modal.visible)
 		var avoid := _directive_card.get_global_rect() if (_directive_card != null and _directive_card.visible) else Rect2()
@@ -1402,22 +1534,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		_mouse_screen_pos = (event as InputEventMouseMotion).position
+		var mm := event as InputEventMouseMotion
+		if mm.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		_mouse_screen_pos = mm.position
 		var wp := _screen_to_world(_mouse_screen_pos)
 		_hovered_eq_id = _pick_equipment_at(wp)
 		_hovered_room_id = _pick_room_at(wp)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if not st.pressed:
+			_hovered_eq_id = ""
+			_hovered_room_id = ""
+			_mouse_screen_pos = Vector2(-999.0, -999.0)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_tutorial_camera_interacted = true
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			var tap_thresh := 22.0 if SiloUITheme.touch_mode else 12.0
 			if mb.pressed:
 				_left_pressed = true
 				_left_press_pos = mb.position
 			else:
-				if _left_pressed and mb.position.distance_to(_left_press_pos) < 12.0 and not _camera.is_gesture_active():
+				if _left_pressed and mb.position.distance_to(_left_press_pos) < tap_thresh and not _camera.is_gesture_active():
 					_handle_world_click(_screen_to_world(mb.position))
-				elif _left_pressed and (_camera.is_gesture_active() or mb.position.distance_to(_left_press_pos) >= 12.0):
+				elif _left_pressed and (_camera.is_gesture_active() or mb.position.distance_to(_left_press_pos) >= tap_thresh):
 					_tutorial_camera_interacted = true
 				_left_pressed = false
 
@@ -1446,10 +1588,17 @@ func _handle_world_click(world_pos: Vector2) -> void:
 
 
 func _pick_equipment_at(world_pos: Vector2) -> String:
+	var cam_z := _camera.zoom.x if _camera != null else 1.0
+	var best_id := ""
+	var best_dist_sq := INF
 	for iid in _equipment_views.keys():
-		if (_equipment_views[iid] as EquipmentNodeView).get_world_hitbox().has_point(world_pos):
-			return str(iid)
-	return ""
+		var ev := _equipment_views[iid] as EquipmentNodeView
+		if ev.get_world_hitbox(cam_z, SiloUITheme.touch_mode).has_point(world_pos):
+			var d_sq := ev.global_position.distance_squared_to(world_pos)
+			if d_sq < best_dist_sq:
+				best_dist_sq = d_sq
+				best_id = str(iid)
+	return best_id
 
 
 func _pick_room_at(world_pos: Vector2) -> String:

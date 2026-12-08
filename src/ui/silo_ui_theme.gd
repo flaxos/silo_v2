@@ -46,6 +46,66 @@ static var touch_mode: bool = false
 static var ui_scale: float = 1.0
 static var _icon_cache: Dictionary = {}
 
+const MOBILE_UI_SCALE := 1.25
+const MOBILE_AMBIENT_BOOST := 1.18
+const TOUCH_HITBOX_SCREEN_PX := 56.0
+
+
+static func is_mobile_device() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("android")
+
+
+static func compute_responsive_ui_scale(owner_node: Node, requested_scale: float = -1.0) -> float:
+	if requested_scale > 0.5:
+		return clampf(requested_scale, 1.0, 1.50)
+	if not touch_mode:
+		return 1.0
+	var win_w := 1600.0
+	if owner_node != null and owner_node.is_inside_tree() and owner_node.get_window() != null:
+		var wsz := owner_node.get_window().size
+		if wsz.x > 100:
+			win_w = float(wsz.x)
+	if win_w >= 1500.0:
+		return MOBILE_UI_SCALE
+	if win_w >= 1200.0:
+		return 1.12
+	return 1.0
+
+
+static func apply_mobile_display_settings(owner_node: Node, ambient: CanvasModulate = null, base_ambient_color: Color = Color.WHITE, requested_scale: float = -1.0) -> void:
+	if is_mobile_device():
+		touch_mode = true
+	ui_scale = compute_responsive_ui_scale(owner_node, requested_scale)
+	if owner_node != null and owner_node.is_inside_tree() and owner_node.get_viewport() == owner_node.get_tree().root and owner_node.get_window() != null:
+		owner_node.get_window().content_scale_factor = ui_scale
+	if ambient != null:
+		if touch_mode:
+			ambient.color = Color(
+				minf(base_ambient_color.r * MOBILE_AMBIENT_BOOST, 1.0),
+				minf(base_ambient_color.g * MOBILE_AMBIENT_BOOST, 1.0),
+				minf(base_ambient_color.b * MOBILE_AMBIENT_BOOST, 1.0),
+				base_ambient_color.a
+			)
+		else:
+			ambient.color = base_ambient_color
+
+
+static func label_for_input(desktop_label: String, touch_label: String) -> String:
+	return touch_label if touch_mode else desktop_label
+
+
+static func adapt_copy_for_input(txt: String) -> String:
+	if not touch_mode or txt.is_empty():
+		return txt
+	var out := txt
+	for tok in [" [ESC]", " [Tab]", " [Hotkey: Tab]", " (Space)", " [F1]", " [F2]", " [F3]", " [F4]", " [F5]", " [F6]"]:
+		out = out.replace(tok, "")
+	for k in range(1, 7):
+		out = out.replace("[F%d]" % k, "")
+	out = out.replace("Right-click", "Pinch or drag").replace("right-click", "pinch or drag")
+	out = out.replace("Click ", "Tap ").replace(" click ", " tap ")
+	return out.strip_edges()
+
 
 static func icon(key: String) -> Texture2D:
 	if _icon_cache.has(key):
@@ -216,7 +276,7 @@ static func make_btn(text_label: String, accent: Color, min_h: float = 30.0, fon
 	var h := btn_h(min_h)
 	btn.custom_minimum_size = Vector2(0.0, h)
 	if not tip.is_empty():
-		btn.tooltip_text = tip
+		btn.tooltip_text = adapt_copy_for_input(tip)
 	if not icon_key.is_empty():
 		var tx := icon(icon_key)
 		if tx != null:

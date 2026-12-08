@@ -1,22 +1,41 @@
 # CURRENT_SPRINT.md — Active Sprint Tracker
 
 ```text
-ACTIVE SPRINT: V3-14 — Unified 3-Role SILO-09 Triangle (IT <-> Engineering <-> Quartermaster) (AUTOMATED GATES & LIVE VULKAN QA PASSED — READY FOR FINAL PR)
-NEXT SPRINT:   Owner Human Playtest Sign-Off & Post-Pivot Horizon Planning
-BRANCH:        feat/v3-14-unified-three-role-silo09 (branched off merged main @ b7d0099)
+ACTIVE SPRINT: V3-15 — Mobile Touch Ergonomics, Zoom-Aware Hitboxes, Responsive Phone Layouts & v0.22.0 APK (AUTOMATED GATES, APK VERIFY & LIVE VULKAN QA PASSED — PR OPEN)
+NEXT SPRINT:   Owner Physical Android Playtest Sign-Off & GitHub Release Publish (`./tools/release_sprint.sh v0.22.0 --publish` on main)
+BRANCH:        feat/v3-15-mobile-touch-ergonomics (branched off merged main @ 5c6450e)
 RECOVERY TAG:  baseline/pre-pivot-legacy-it -> 01efbc8 (PR #13, GitHub Release v0.9.0-sprint9 PUBLISHED)
-ART QUOTA:     V3-14 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
-TESTS:         1,269 passed, 0 failed across 29 suites (+46 V3-14 tests; 0 script errors)
-AUTO UAT:      155 passed, 0 failed across S0-S9 + V3-1..V3-14 live-scene UAT suites (`builds/uat_report_v0.22.0-v3-14.txt`, 0 script errors)
-50-YR SOAK:    20 / 20 seeds PASSED in 803.0s (10 Legacy IT + 10 Multi-Role Systemic 600-cycle runs; 99.6%–100.0% air, 57%–100% water, 100% conservation, caps <= 64)
-ANDROID APK:   Skipped per owner preference until requested (`--verify-only` gate)
-PERF:          1,200-dweller step_fixed(0.20) = 0.965 ms (legacy < 2.000 ms) / 1.521 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (`1.193 ms` legacy / `1.523 ms` 31R systemic)
-SIGN-OFF:      All Automated V3-0..V3-14 Gates + Live Vulkan 1600x900 Desktop QA PASSED
+ART QUOTA:     V3-15 spent 0 / 0 AI generations (80/80 `--validate-only PASS`, 20/20 `--sync-catalog-anchors PASS`)
+TESTS:         1,309 passed, 0 failed across 30 suites (+40 V3-15 tests; 0 script errors)
+AUTO UAT:      157 passed, 0 failed across S0-S9 + V3-1..V3-15 live-scene UAT suites (`builds/uat_report_v0.22.0.txt`, 0 script errors)
+ANDROID APK:   VERIFIED SIGNED DEBUG APK (`builds/silo_v2_v0.22.0.apk`, 79M, versionCode=22 versionName="0.22.0"; apksigner + aapt2 PASS; `--publish` queued post-PR merge)
+PERF:          1,200-dweller step_fixed(0.20) = 0.917 ms (legacy < 2.000 ms) / 1.596 ms (31R systemic < 2.500 ms) in `test_runner.gd`; `profile_1200_dwellers.gd` PASS (`1.068 ms` legacy / `1.606 ms` 31R systemic)
+SIGN-OFF:      All Automated V3-0..V3-15 Gates, Signed APK Build & Live Vulkan 1280x720 QA PASSED
 ```
 
 ---
 
-## Completed Sprint: `V3-14` — Unified 3-Role `SILO-09` Triangle (`IT <-> Engineering <-> Quartermaster`) *(AUTOMATED GATES & LIVE VULKAN QA PASSED — PR PENDING)*
+## Completed Sprint: `V3-15` — Mobile Touch Ergonomics, Zoom-Aware Hitboxes, Responsive Scaling & `v0.22.0` APK *(AUTOMATED GATES & APK VERIFY PASSED — PR PENDING)*
+
+### Completed Deliverables
+- [x] **Version Bump (`0.22.0`, `versionCode=22`) & Semver Release Check (`project.godot`, `export_presets.cfg`, `tests/simulation/test_v3_8_soak_onboarding_release.gd`):**
+  - Bumped `project.godot` (`config/version="0.22.0"`) and `export_presets.cfg` (`version/code=22`, `version/name="0.22.0"`, Windows `0.22.0.0` / `0.22.0`) and generalized the stale hardcoded `0.17.0-` / `0.18.0-` check in `test_v3_8_soak_onboarding_release.gd` to validate semver `>= 0.17.0`.
+- [x] **Zoom-Aware Touch Machine Hitboxes & Multi-Touch Camera Gestures (`EquipmentNodeView`, `CutawayCamera`, `VerticalSliceStage`):**
+  - Added `EquipmentNodeView.get_world_hitbox(cam_zoom_x, touch_enabled)` expanding touch world hitboxes to maintain at least `56.0 px` (`SiloUITheme.TOUCH_HITBOX_SCREEN_PX`) on-screen target size at any camera zoom, paired with nearest-center tie-breaking in `VerticalSliceStage._pick_equipment_at()`.
+  - Updated `CutawayCamera` with `TOUCH_DRAG_THRESHOLD_PX := 20.0`, `_had_multi_touch` latch preventing accidental pinch-lift clicks, null-viewport `_mark_input_handled()` safety, and `DEVICE_ID_EMULATION` (`-1`) mouse filtering so Android touch screens never double-pan; plus `22 px` touch tap tolerance and touch-lift sticky tooltip clearing in `VerticalSliceStage`.
+- [x] **Readable Mobile Scaling (`1.25x` Touch / Compact), Ambient Boost, Clip-Free Responsive Layouts & Non-Keyboard Copy (`SiloUITheme`, `TitleStage`, `SiloArchitectStage`, `VerticalSliceStage`, `RoleSlicePanel`, `EquipmentWorkbenchModal`, `ScenarioRolePicker`, `PauseMenuOverlay`, `SystemicOutcomeModal`, `DirectiveCard`, `TutorialOverlay`):**
+  - Added `SiloUITheme.MOBILE_UI_SCALE := 1.25`, `MOBILE_AMBIENT_BOOST := 1.18`, `compute_responsive_ui_scale()`, `apply_mobile_display_settings()`, `label_for_input()`, and `adapt_copy_for_input()`, wired across `TitleStage` (scroll-safe column layout), `VerticalSliceStage` (`size_changed` relayout, `360–420 px` responsive `RoleSlicePanel`, 2-column `L01–L10` rail above bottom bar, exact horizontal `HFlowContainer` width calculation so `LensBar` stays 1 crisp row clear of the drawer, dynamic camera drawer offset), `EquipmentWorkbenchModal` (`fit_viewport()` + clipped ellipsis titles + scroll-safe layout), `ScenarioRolePicker`, `PauseMenuOverlay`, `SystemicOutcomeModal`, `DirectiveCard`, `TutorialOverlay`, and `SiloArchitectStage`.
+  - Stripped desktop-only keyboard/mouse hints (`[ESC]`, `F1`–`F6`, `Click`) in `touch_mode` (`Tap`, `Zoom`, plain close/action labels).
+- [x] **Verification, Live `1280×720` Vulkan QA & Signed `v0.22.0` APK (`tests/simulation/test_v3_15_mobile_touch_ergonomics.gd`, `tools/uat_runner.gd`, `./tools/release_sprint.sh v0.22.0`, `tools/profile_1200_dwellers.gd`):**
+  - `1,309/1,309` headless tests across `30` suites (`+40` `V3-15` assertions; `0` failed, `0` script errors), `157/157` live-scene UAT (`builds/uat_report_v0.22.0.txt`), `80/80` art `--validate-only`, `20/20` catalog sync, `4/4` blueprints (`0/0`), `profile_1200_dwellers.gd` `PASS` (`1.068 ms` legacy / `1.606 ms` 31R systemic), `./tools/release_sprint.sh v0.22.0` `PASS` producing signed APK `builds/silo_v2_v0.22.0.apk` (`79M`, `versionCode=22`, `versionName="0.22.0"`), and `1280×720` live Vulkan QA (`builds/desktop-uat/20261207T212016Z-ozelgbti/report.md`: `action-002.png` + `action-003.png` `2/2` checkpoints visually verified).
+
+### Verification Split & Known Issues
+- **Automated Tests, UAT, Profiler, Release APK Pipeline & Live Vulkan `1280×720` Desktop QA:** **PASSED** (`1,309/1,309` tests, `157/157` UAT, `builds/silo_v2_v0.22.0.apk` `apksigner`/`aapt2` verified, `0` script errors, `0` audio refs `DEC-10`, `0 / 0` art quota).
+- **Physical Android Hardware Touch Playtest & GitHub Release Upload (`--publish`):** **QUEUED FOR OWNER** (APK built and verified locally on `feat/v3-15-mobile-touch-ergonomics`; run `./tools/release_sprint.sh v0.22.0 --publish` on `main` after PR merge to attach the APK to GitHub Releases).
+
+---
+
+## Completed Sprint: `V3-14` — Unified 3-Role `SILO-09` Triangle (`IT <-> Engineering <-> Quartermaster`) *(MERGED INTO `main` @ `5c6450e`)*
 
 ### Completed Deliverables
 - [x] **Unified 26-Machine Canonical `SILO-09` Blueprint & Playable `Quartermaster` Entry (`data/blueprints/silo_09_canonical.json`, `data/scenarios/silo_09_campaign.json`):**

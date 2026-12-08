@@ -120,9 +120,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var is_mobile := OS.has_feature("mobile") or OS.has_feature("android")
-	if is_mobile:
-		SiloUITheme.touch_mode = true
+	SiloUITheme.apply_mobile_display_settings(self)
 
 	_ui_layer = CanvasLayer.new()
 	_ui_layer.name = "ArchitectUI"

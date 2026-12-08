@@ -17,6 +17,7 @@ var current_action_id: String = ""
 var focus_room_id: String = ""
 var collapsed: bool = false
 var tip_visible: bool = false
+var max_expanded_width: float = EXPANDED_MIN_W
 
 var guide_title_lbl: Label
 var guide_body_lbl: Label
@@ -183,12 +184,18 @@ func set_collapsed(val: bool) -> void:
 
 
 func _apply_width_bounds() -> void:
-	var target_w := COLLAPSED_MIN_W if collapsed else EXPANDED_MIN_W
+	var max_w := maxf(COLLAPSED_MIN_W, max_expanded_width)
+	var target_w := minf(COLLAPSED_MIN_W, max_w) if collapsed else minf(EXPANDED_MIN_W, max_w)
 	custom_minimum_size.x = target_w
 	offset_right = offset_left + target_w
 	reset_size()
 	if size.x < target_w:
 		size.x = target_w
+
+
+func set_available_width(max_w: float) -> void:
+	max_expanded_width = maxf(320.0, max_w)
+	_apply_width_bounds()
 
 
 func apply_touch_metrics() -> void:
@@ -221,8 +228,8 @@ func refresh_directive(objective: Dictionary, hint: Dictionary) -> void:
 
 	visible = true
 	if has_obj:
-		guide_title_lbl.text = head
-		guide_body_lbl.text = body
+		guide_title_lbl.text = SiloUITheme.adapt_copy_for_input(head)
+		guide_body_lbl.text = SiloUITheme.adapt_copy_for_input(body)
 		guide_body_lbl.visible = not body.is_empty()
 		_focus_btn.visible = not focus_room_id.is_empty()
 		_accent_col = SiloUITheme.COL_CRIT if sev == "crit" else (
@@ -245,9 +252,9 @@ func refresh_directive(objective: Dictionary, hint: Dictionary) -> void:
 	_tip_sep.visible = has_hint and has_obj
 	if has_hint:
 		_tip_tag_lbl.text = "TIP · %s" % str(hint.get("tag", "GUIDE")).to_upper()
-		_tip_title_lbl.text = str(hint.get("title", ""))
-		_tip_body_lbl.text = str(hint.get("body", ""))
-		var act_lbl := str(hint.get("action_label", ""))
+		_tip_title_lbl.text = SiloUITheme.adapt_copy_for_input(str(hint.get("title", "")))
+		_tip_body_lbl.text = SiloUITheme.adapt_copy_for_input(str(hint.get("body", "")))
+		var act_lbl := SiloUITheme.adapt_copy_for_input(str(hint.get("action_label", "")))
 		_tip_action_btn.visible = not act_lbl.is_empty() and not current_action_id.is_empty()
 		_tip_action_btn.text = act_lbl
 

@@ -7,7 +7,7 @@ config_version=5
 
 config/name="SILO v2"
 config/description="Subterranean institutional thriller and cutaway survival management game."
-config/version="0.18.0-v3-9"
+config/version="0.22.0"
 run/main_scene="res://src/game/title_stage.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
 config/icon="res://assets/portraits/portrait_it_director.png"

@@ -129,9 +129,18 @@ func set_hovered(hov: bool) -> void:
 			_overlay.queue_redraw()
 
 
-func get_world_hitbox() -> Rect2:
+func get_world_hitbox(cam_zoom_x: float = 1.0, touch_enabled: bool = false) -> Rect2:
 	var pad := 10.0
-	return Rect2(global_position - visual_size * 0.5 - Vector2(pad, pad), visual_size + Vector2(pad * 2.0, pad * 2.0))
+	var box_size := visual_size + Vector2(pad * 2.0, pad * 2.0)
+	if touch_enabled:
+		var safe_z := clampf(cam_zoom_x, 0.11, 2.0)
+		var min_world := SiloUITheme.TOUCH_HITBOX_SCREEN_PX / safe_z
+		var touch_pad := maxf(14.0, 18.0 / safe_z)
+		box_size = Vector2(
+			maxf(visual_size.x + touch_pad * 2.0, min_world),
+			maxf(visual_size.y + touch_pad * 2.0, min_world)
+		)
+	return Rect2(global_position - box_size * 0.5, box_size)
 
 
 func get_port_world_pos(port_id: String) -> Vector2:
